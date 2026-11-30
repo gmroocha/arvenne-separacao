@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Valores da nota passo a passo (30/11/2026) — **migration `20261130100000_valores_nota.sql` ainda não aplicada**
+## Valores da nota passo a passo (30/11/2026) — **aplicada em 30/11 com o "sim" do Gustavo** (`20261130100000_valores_nota.sql`)
 
 - Etapa Nota fiscal: os valores viraram um caminho numerado: **Pedido pago** (peças a preço cheio, desconto, frete, pago) → **Saíram depois** (cada peça com o motivo: Reembolso, Trocada, Desistiu, Retirada) → **Entraram** (peça que entrou e saiu de novo leva "Saiu depois") → **Vendas somadas** → **Vai na nota**: os 4 campos do Bling na ordem da tela "Cálculo do imposto" (Total Produtos, Valor do Frete, Desconto, Total da Nota), cada um com Copiar (só números e vírgula) e a conta "Produtos + Frete − Desconto = Total" embaixo. Sem mudança depois do pagamento, só o bloco do Bling. "A devolver / Falta receber" quando o acerto está aberto.
 - **Aviso amarelo** "os valores não batem" quando as peças do pacote (com desconto) + frete ≠ total cobrado, ou quando uma peça que saiu numa troca concluída continua no pacote (mostra a peça). Origem: ARV-1308 (o ANF81-16 trocado por 3 anéis voltou ao pedido e a troca continuou valendo; corrigido à mão em 30/11 com o "sim" do Gustavo: troca cancelada, os 3 anéis retirados, reembolso R$ 180,55). ARV-1319 (já na Postagem) também acusa R$ 26,84 de diferença: conferir.
