@@ -855,6 +855,7 @@ type Adicoes = {
     termometro_etapa: { Args: { p_status: string | null; p_horas: number | null }; Returns: string | null }
     tg_itens_limpa_por: { Args: Record<PropertyKey, never>; Returns: string | null }
     troca_carrinho_aplicar: { Args: { p_peca: string | null; p_opcao: string | null }; Returns: undefined | null }
+    valores_nota: { Args: { p_pedido: string | null }; Returns: Json | null }
   }
 }
 

@@ -237,6 +237,40 @@ export function usePedido(id: string | undefined) {
   })
 }
 
+// Valores da nota fiscal, passo a passo (função valores_nota): os 4 campos do Bling, o pedido como foi pago, o que
+// saiu e entrou depois e o aviso quando as peças do pacote não batem com o que foi cobrado. A tela só exibe.
+export type PecaNota = { sku: string | null; nome: string; variante: string | null; foto_url: string | null; qtd: number; valor: number; texto?: string | null }
+export type ValoresNota = {
+  nota: { qtd_pecas: number; produtos: number; frete: number; desconto: number; total: number; frete_pago_por: string | null }
+  original: { qtd_pecas: number; produtos: number; frete: number; desconto: number; total: number } | null
+  saiu: (PecaNota & { motivo: "credito" | "troca" | "desistiu" | "outro" })[]
+  saiu_qtd: number
+  saiu_total: number
+  entrou: (PecaNota & { saiu_depois: boolean })[]
+  entrou_qtd: number
+  entrou_total: number
+  partes: { numero: string; qtd_pecas: number; valor: number }[]
+  pago: number | null
+  acerto: number | null
+  diferenca: number
+  suspeitas: PecaNota[]
+}
+
+export function useValoresNota(pedidoId: string) {
+  return useQuery({
+    // Debaixo de ["pedido", id]: o tempo real e as gravações do pedido já releem.
+    queryKey: ["pedido", pedidoId, "valores-nota"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("valores_nota", { p_pedido: pedidoId })
+      if (error) {
+        if (semFuncao(error)) return { semBanco: true as const }
+        throw error
+      }
+      return { semBanco: false as const, valores: data as unknown as ValoresNota | null }
+    },
+  })
+}
+
 export function useRomaneio(token: string | undefined) {
   return useQuery({
     queryKey: ["romaneio", token],

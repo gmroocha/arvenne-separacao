@@ -16,7 +16,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { MarcaCheck } from "@/components/comum/Bolha"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import type { CamposPedido, PedidoDetalhe } from "@/lib/api"
+import { useValoresNota, type CamposPedido, type PedidoDetalhe } from "@/lib/api"
+import { Skeleton } from "@/components/ui/skeleton"
+import ValoresNota from "./ValoresNota"
 import { buscarCnpj } from "@/lib/cnpj"
 import { avisoChaveNota, chaveNotaValida, formatarChaveNota, limparChaveNota } from "@/lib/chaveNota"
 import { copiar } from "@/lib/copiar"
@@ -378,6 +380,18 @@ export default function NotaFrete({ pedido, patch }: Props) {
         { rotulo: "Total", valor: reais(pedido.total) },
       ]
   const numeroDaVenda = (id?: string | null) => partes.find((p) => p.id === id)?.numero
+  // Valores passo a passo (valores_nota). Sem a migration, a lista antiga continua.
+  const consulta = useValoresNota(pedido.id)
+  const valores = consulta.data && !consulta.data.semBanco ? consulta.data.valores : null
+  const usarAntigo = consulta.data?.semBanco === true || consulta.isError
+  const camposBling: Dado[] = valores
+    ? [
+        { rotulo: "Total Produtos", valor: reais(valores.nota.produtos) },
+        { rotulo: "Valor do Frete", valor: reais(valores.nota.frete) },
+        { rotulo: "Desconto", valor: reais(valores.nota.desconto) },
+        { rotulo: "Total da Nota", valor: reais(valores.nota.total) },
+      ]
+    : []
 
   const dadosNota: Dado[] = [
     { rotulo: "Nome ou razão social", valor: pedido.cliente_razao_social ?? pedido.cliente_nome },
@@ -385,8 +399,8 @@ export default function NotaFrete({ pedido, patch }: Props) {
     ...(pedido.cliente_ie ? [{ rotulo: "Inscrição estadual", valor: pedido.cliente_ie }] : []),
     { rotulo: "Endereço", valor: endereco || null },
     { rotulo: "CEP", valor: cep },
-    ...valoresNota,
   ]
+  const copiaNota = [...dadosNota, ...(valores ? camposBling : valoresNota)]
 
   // Pedido LR: peças com nota ficam num bloco separado (uma linha por peça, com o recado); as outras, uma linha por
   // código somando as quantidades. "Copiar SKUs" copia só a lista sem nota.
@@ -436,12 +450,22 @@ export default function NotaFrete({ pedido, patch }: Props) {
 
       <Passo numero={1} icone={<FileText />} titulo="Nota fiscal" feito={nf} feitoEm={pedido.nf_emitida_em} aoDesfazer={() => patch({ nf_emitida_em: null })} textoDesfazer="Desfazer nota emitida">
         <div className="flex flex-col">
-          {dadosNota.map((d) => (
+          {[...dadosNota, ...(usarAntigo ? valoresNota : [])].map((d) => (
             <LinhaDado key={d.rotulo} {...d} />
           ))}
         </div>
+        {valores ? (
+          <ValoresNota valores={valores} />
+        ) : (
+          !usarAntigo && (
+            <div className="flex flex-col gap-2" aria-label="Carregando valores">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-44 w-full rounded-xl" />
+            </div>
+          )
+        )}
         <div className="flex flex-wrap items-center gap-2">
-          <CopiarTudo dados={dadosNota} />
+          <CopiarTudo dados={copiaNota} />
           {LINK_BLING && (
             <Button variant="outline" size="toque" asChild>
               <a href={LINK_BLING} target="_blank" rel="noreferrer">

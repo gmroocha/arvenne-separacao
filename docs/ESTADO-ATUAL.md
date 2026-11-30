@@ -1,5 +1,12 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Valores da nota passo a passo (30/11/2026) — **migration `20261130100000_valores_nota.sql` ainda não aplicada**
+
+- Etapa Nota fiscal: os valores viraram um caminho numerado: **Pedido pago** (peças a preço cheio, desconto, frete, pago) → **Saíram depois** (cada peça com o motivo: Reembolso, Trocada, Desistiu, Retirada) → **Entraram** (peça que entrou e saiu de novo leva "Saiu depois") → **Vendas somadas** → **Vai na nota**: os 4 campos do Bling na ordem da tela "Cálculo do imposto" (Total Produtos, Valor do Frete, Desconto, Total da Nota), cada um com Copiar (só números e vírgula) e a conta "Produtos + Frete − Desconto = Total" embaixo. Sem mudança depois do pagamento, só o bloco do Bling. "A devolver / Falta receber" quando o acerto está aberto.
+- **Aviso amarelo** "os valores não batem" quando as peças do pacote (com desconto) + frete ≠ total cobrado, ou quando uma peça que saiu numa troca concluída continua no pacote (mostra a peça). Origem: ARV-1308 (o ANF81-16 trocado por 3 anéis voltou ao pedido e a troca continuou valendo; corrigido à mão em 30/11 com o "sim" do Gustavo: troca cancelada, os 3 anéis retirados, reembolso R$ 180,55). ARV-1319 (já na Postagem) também acusa R$ 26,84 de diferença: conferir.
+- Conta toda na função `valores_nota(p_pedido)` (jsonb, security invoker, GRANT só authenticated/service_role; ~25 ms no PGlite com pedido real). Desconto da nota = Produtos + Frete − Total. Caminho fecha: original − saiu + entrou = peças do pedido. Sem a migration a tela mostra a lista antiga.
+- Testes: `tests/banco/valores-nota.test.mjs`. Simulador: `valores_nota` liberada como leitura em `scripts/simulacao/rede.mjs`.
+
 ## Pedido de venda da LR direto no Bling (26/11/2026) — **aplicada e função `bling` publicada em 26/11 com o "sim" do Gustavo** (`20261129090000_bling.sql`)
 
 - O passo 2 da etapa Nota fiscal ("Pedido de venda LR") ganhou o botão **Gerar no Bling** (abre uma janela com as peças do pedido: código, quantidade e preço editáveis, tirar/incluir linha, colar lista). E existe a página **PDV LR** (`/pdv-lr`, só gestor, menu "PDV LR"): mesmo montador, vazio, para qualquer pedido manual, mais a conexão com o Bling, os últimos pedidos gerados e os códigos lembrados. O fluxo manual (copiar SKUs, digitar o nº) continua igual.
