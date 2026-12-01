@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Somar pedido pago a outro (01/12/2026) — **migration NÃO aplicada** (`20261201090000_somar_pedido.sql`)
+## Somar pedido pago a outro (01/12/2026) — **aplicada em 01/12 com o "sim" do Gustavo** (`20261201090000_somar_pedido.sql`)
 
 - Menu ⋯ do pedido (só gestor): **"Somar a outro pedido"**. O pedido atual (pago, da Shopify ou não, na esteira, antes da postagem) vira parte do principal escolhido: status `somada`, peças vivas vão ao principal como adicionais **mantendo o progresso** (achada, conferida, bipada) e o preço pago. O principal volta para a etapa da peça mais atrasada (`avancar_pecas`; em Avisar/Aguardando cliente continua lá) e **perde a nota fiscal, o pedido LR, a embalagem e o frete** (a chave e o número da nota ficam, como em `mover_etapa`). Caso real: Cátia, ARV-1316 + ARV-1327.
 - Funções `somar_pedido(pedido, principal)` e `desfazer_soma(pedido)` (security definer, `exigir_gestor()`, GRANT só authenticated). Recusas do somado: troca não cancelada, acerto/devolução/crédito, nota (`nf_emitida_em` ou `nf_chave`), embalado/frete gerado, postado/rastreio, ou já tem pedidos somados nele (sem cadeia). Principal: pago, na esteira e não postado. Cliente ou CEP diferentes só avisam na tela.
