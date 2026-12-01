@@ -42,6 +42,18 @@ async function montar(cfg) {
     const tw = (await one("select total from v_pedidos where id=$1", [w.id])).total
     await one("select somar_venda($1,$2,$3)", [w.id, cfg.pixSomada ? "Pix" : "Cartão", tw])
   }
+  for (const [k, ps] of (cfg.pedidosSomados ?? []).entries()) {
+    // Pedido da Shopify já pago, com desconto por linha e frete, somado ao principal (somar_pedido): o dinheiro dele vira uma parte.
+    const pago = ps.itens.map((i) => Math.round(i.preco * (100 - ps.desconto)) / 100)
+    const frete = cfg.simples ? 0 : ps.frete
+    const total = ps.itens.reduce((s, i, n) => s + Math.round(pago[n] * 100) * i.qtd, 0) / 100 + frete
+    const s = await one(`insert into pedidos (origem,status,cliente_nome,valor_total,valor_pago,pago_em,shopify_order_id,numero,frete_cobrado,frete_pago_por)
+      values ('shopify','novo','Cliente',$1,$1,now()-interval '1 minute',$2,$3,$4,$5) returning id`, [total, 5000 + k, `ARV-Z${k}`, frete, frete > 0 ? "cliente" : "arvenne"])
+    for (const [n, i] of ps.itens.entries())
+      await db.query("insert into pedido_itens (pedido_id,origem,nome,sku,qtd,preco,preco_pago,ordem) values ($1,'shopify','Peça',$2,$3,$4,$5,$6)", [s.id, `Z${k}${n}`, i.qtd, i.preco, pago[n], n])
+    await db.query("update pedidos set status='separacao' where id=$1", [s.id])
+    await one("select somar_pedido($1,$2)", [s.id, p.id])
+  }
   return p.id
 }
 
@@ -137,15 +149,20 @@ const operacao = fc.oneof(
   fc.record({ tipo: fc.constant("desfazer") }),
   fc.record({ tipo: fc.constant("frete"), gratis: fc.boolean(), valor: fc.integer({ min: 1, max: 10_000 }).map((v) => v / 100) }),
 )
+const pedidoSomado = fc.record({
+  desconto: fc.integer({ min: 0, max: 30 }), frete: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 6_000 }).map((c) => c / 100)),
+  itens: fc.array(peca, { minLength: 1, maxLength: 3 }),
+})
 const cenario = fc.record({
   simples: fc.boolean(), shopify: fc.boolean(),
+  pedidosSomados: fc.array(pedidoSomado, { minLength: 0, maxLength: 2 }),
   desconto: fc.integer({ min: 0, max: 30 }), pix: fc.boolean(),
   descontoSomada: fc.integer({ min: 0, max: 20 }), pixSomada: fc.boolean(),
   principal: fc.array(peca, { minLength: 1, maxLength: 3 }),
   somada: fc.array(peca, { minLength: 0, maxLength: 2 }),
   ops: fc.array(operacao, { minLength: 1, maxLength: 8 }),
 }).map((x) => x.simples
-  ? { ...x, desconto: 0, pix: false, descontoSomada: 0, pixSomada: false, ops: x.ops.map((o) => o.tipo === "trocar" ? { ...o, cobertura: 0 } : o) }
+  ? { ...x, desconto: 0, pix: false, descontoSomada: 0, pixSomada: false, pedidosSomados: x.pedidosSomados.map((s) => ({ ...s, desconto: 0, frete: 0 })), ops: x.ops.map((o) => o.tipo === "trocar" ? { ...o, cobertura: 0 } : o) }
   : x)
 
 test("propriedade: dinheiro se conserva em qualquer sequência de somada, troca, retirada, frete e acerto", async () => {

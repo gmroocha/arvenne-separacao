@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Check, ExternalLink, MapPin, MessageCircle, Package, Send, Truck } from "lucide-react"
+import { Check, ExternalLink, MapPin, MessageCircle, Package, Send, TriangleAlert, Truck } from "lucide-react"
 import { TituloSecao } from "@/components/comum/TituloSecao"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -58,6 +58,8 @@ export function Embalagem({ pedido, patch }: Props) {
 
 // Um botão só: "Postado" leva o pedido para Concluídos (o banco avança sozinho). O link de rastreio é colado aqui.
 export function Postagem({ pedido, patch }: Props) {
+  // Pedido da Shopify somado a este: a Shopify não sabe que vai no mesmo pacote, então a equipe marca o envio lá também.
+  const avisosShopify = (pedido.partes ?? []).filter((p) => p.pedido_somado && p.origem === "shopify")
   return (
     <div className="flex flex-col gap-4">
       <TituloSecao as="h3">
@@ -70,6 +72,14 @@ export function Postagem({ pedido, patch }: Props) {
         <li>Confira se a etiqueta de envio bate com o pedido.</li>
         <li>Leve o pacote aos Correios ou deixe para a coleta.</li>
       </ul>
+      {avisosShopify.length > 0 && (
+        <Alert variant="warning">
+          <TriangleAlert />
+          <AlertDescription>
+            {avisosShopify.length === 1 ? "Marque também o pedido" : "Marque também os pedidos"} {avisosShopify.map((p) => p.numero).join(", ")} como {avisosShopify.length === 1 ? "enviado" : "enviados"} na Shopify, com o mesmo rastreio.
+          </AlertDescription>
+        </Alert>
+      )}
       <CampoSalvo
         id="postagem-link"
         rotulo="Link de rastreio (opcional)"

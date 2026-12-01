@@ -19,6 +19,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { useValoresNota, type CamposPedido, type PedidoDetalhe } from "@/lib/api"
 import { Skeleton } from "@/components/ui/skeleton"
 import ValoresNota from "./ValoresNota"
+import { rotuloParte } from "@/lib/partes"
 import { buscarCnpj } from "@/lib/cnpj"
 import { avisoChaveNota, chaveNotaValida, formatarChaveNota, limparChaveNota } from "@/lib/chaveNota"
 import { copiar } from "@/lib/copiar"
@@ -380,6 +381,7 @@ export default function NotaFrete({ pedido, patch }: Props) {
         { rotulo: "Total", valor: reais(pedido.total) },
       ]
   const numeroDaVenda = (id?: string | null) => partes.find((p) => p.id === id)?.numero
+  const rotuloDaVenda = (id?: string | null) => rotuloParte(partes.find((p) => p.id === id) ?? { pedido_somado: false })
   // Valores passo a passo (valores_nota). Sem a migration, a lista antiga continua.
   const consulta = useValoresNota(pedido.id)
   const valores = consulta.data && !consulta.data.semBanco ? consulta.data.valores : null
@@ -438,7 +440,7 @@ export default function NotaFrete({ pedido, patch }: Props) {
               <span className="flex flex-col items-end text-sm tabular-nums">
                 {reais(i.preco)}
                 {i.adicional && numeroDaVenda(i.venda_origem_id) && (
-                  <span className="text-xs text-muted-foreground">Venda {numeroDaVenda(i.venda_origem_id)}</span>
+                  <span className="text-xs text-muted-foreground">{rotuloDaVenda(i.venda_origem_id)} {numeroDaVenda(i.venda_origem_id)}</span>
                 )}
               </span>
             </LinhaPeca>

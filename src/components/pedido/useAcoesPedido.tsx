@@ -1,16 +1,19 @@
 import { useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
-import { CheckCheck, ClipboardList, ExternalLink, FolderOpen, Link2, MessageCircle, RotateCcw, XCircle } from "lucide-react"
+import { CheckCheck, ClipboardList, Combine, ExternalLink, FolderOpen, Link2, MessageCircle, RotateCcw, Undo2, XCircle } from "lucide-react"
 import type { GrupoAcoes } from "@/components/MenuAcoes"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { useMoverEtapa, useMudarStatus, useReiniciar } from "@/lib/api"
+import { useMoverEtapa, useMudarStatus, useReiniciar, useSouGestor } from "@/lib/api"
 import { mensagemRomaneio } from "@/lib/agente"
+import DesfazerSoma from "@/components/pedido/DesfazerSoma"
+import { podeDesfazer } from "@/lib/partes"
+import SomarAOutroPedido from "@/components/pedido/SomarAOutroPedido"
 import { useReabrirConcluido } from "@/components/pedido/useReabrirConcluido"
 import { copiar } from "@/lib/copiar"
 import { linkWhatsApp } from "@/lib/formato"
 import { ETAPAS_MOVER, ICONE_ETAPA, NOME_ETAPA, passoAtual, passoDe, passosDe, temEnviarRastreio, type StatusPedido } from "@/lib/status"
-import type { Pedido } from "@/lib/tipos"
+import type { ParteSomada, Pedido } from "@/lib/tipos"
 
 type Opcoes = {
   aoVerDados?: () => void // só nas etapas de foco, onde a lateral de dados some
@@ -25,6 +28,8 @@ export type PedidoMenu = Pick<Pedido, "id" | "status" | "fase" | "shopify_url" |
   numero?: string
   cliente_nome?: string | null
   cliente_telefone?: string | null
+  // Pedidos e vendas somados a este (tela do pedido): cada pedido somado pode ter a soma desfeita pelo gestor.
+  partes?: ParteSomada[]
 }
 
 // O que o diálogo de "Mover para outra etapa" explica: o que será marcado como feito (para frente) ou zerado (para trás).
@@ -48,6 +53,9 @@ export function useAcoesPedido(pedido: PedidoMenu, opcoes: Opcoes = {}) {
   const reabrir = useReabrirConcluido(pedido) // pedido concluído: só o gestor volta para uma etapa anterior
   const [cancelando, setCancelando] = useState(false)
   const [reiniciando, setReiniciando] = useState<boolean | null>(null) // true = pedido todo, false = só a etapa
+  const gestor = useSouGestor()
+  const [somando, setSomando] = useState(false) // diálogo "Somar a outro pedido" (só gestor)
+  const [desfazendo, setDesfazendo] = useState<ParteSomada | null>(null) // diálogo "Desfazer soma" (só gestor)
   const [movendo, setMovendo] = useState<StatusPedido | null>(null) // destino pedido em "Mover para…" ou "Concluir pedido"
   const naEsteira = pedido.fase === "expedicao"
   const origem = passoAtual(pedido)
@@ -63,6 +71,10 @@ export function useAcoesPedido(pedido: PedidoMenu, opcoes: Opcoes = {}) {
         ...(opcoes.abrir ? [{ rotulo: "Abrir pedido", icone: FolderOpen, aoClicar: () => navegar(`/pedidos/${pedido.id}`) }] : []),
         ...(opcoes.aoVerDados ? [{ rotulo: "Ver dados do pedido", icone: ClipboardList, aoClicar: opcoes.aoVerDados }] : []),
         ...(naEsteira ? [{ rotulo: "Concluir pedido", icone: CheckCheck, aoClicar: () => setMovendo("enviado") }] : []),
+        ...(naEsteira && gestor === true && pedido.status !== "enviar_rastreio" ? [{ rotulo: "Somar a outro pedido", icone: Combine, aoClicar: () => setSomando(true) }] : []),
+        ...(naEsteira && pedido.status !== "enviar_rastreio"
+          ? (pedido.partes ?? []).filter((p) => podeDesfazer(p, gestor)).map((p) => ({ rotulo: `Desfazer soma de ${p.numero}`, icone: Undo2, aoClicar: () => setDesfazendo(p) }))
+          : []),
       ],
     },
     {
@@ -108,6 +120,8 @@ export function useAcoesPedido(pedido: PedidoMenu, opcoes: Opcoes = {}) {
   const dialogos: ReactNode = (
     <>
       {reabrir.dialogo}
+      {somando && <SomarAOutroPedido pedidoId={pedido.id} aberto={somando} aoMudar={setSomando} />}
+      <DesfazerSoma parte={desfazendo} aoFechar={() => setDesfazendo(null)} />
       <Dialog open={movendo !== null} onOpenChange={(a) => !a && setMovendo(null)}>
         <DialogContent>
           <DialogHeader>

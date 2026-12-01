@@ -6,16 +6,18 @@ import MenuAcoes from "@/components/MenuAcoes"
 import { acaoEtiquetaPeca } from "@/components/etiquetas/useEtiquetaPeca"
 import { useImprimirEtiquetas } from "@/components/etiquetas/useImprimirEtiquetas"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import DesfazerSoma from "@/components/pedido/DesfazerSoma"
+import { podeDesfazer, rotuloParte } from "@/lib/partes"
 import RespDialog from "@/components/RespDialog"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { useMarcarFalta, useMudarStatus, type AcaoItem, type PedidoDetalhe } from "@/lib/api"
+import { useMarcarFalta, useMudarStatus, useSouGestor, type AcaoItem, type PedidoDetalhe } from "@/lib/api"
 import { avisoSemPecas, separarAdicionais } from "@/lib/etapa"
 import { etiquetasDe, skuCabe } from "@/lib/etiquetas"
 import { quando, reais } from "@/lib/formato"
 import { chaveModelo, numeroTamanho, separarTamanho } from "@/lib/variante"
-import type { Item } from "@/lib/tipos"
+import type { Item, ParteSomada } from "@/lib/tipos"
 import LinhaPeca from "./LinhaPeca"
 import { useFeedbackPeca } from "./useFeedbackPeca"
 import { useNotaPeca } from "@/components/pedido/useNotaPeca"
@@ -82,6 +84,8 @@ export default function Separacao({ pedido, acao, aoTrocar }: Props) {
   }
 
   const [verPartes, setVerPartes] = useState(false)
+  const [desfazendo, setDesfazendo] = useState<ParteSomada | null>(null)
+  const gestor = useSouGestor()
   // Imprimir todas as etiquetas do pedido de uma vez (uma por unidade): a etiqueta é colada na Conferência.
   const { zebra, imprimindo, dialogo: dialogoEtiquetas, imprimir, imprimirTeste } = useImprimirEtiquetas()
   const paraImprimir = itens.filter((i) => i.status === "pendente" || i.status === "encontrado")
@@ -233,16 +237,23 @@ export default function Separacao({ pedido, acao, aoTrocar }: Props) {
         </Collapsible>
       )}
 
-      <RespDialog aberto={verPartes} aoMudar={setVerPartes} titulo="Peças adicionais" descricao="Vendas somadas a este pedido">
+      <RespDialog aberto={verPartes} aoMudar={setVerPartes} titulo="Peças adicionais" descricao="Vendas e pedidos somados a este pedido">
         <ul className="flex flex-col gap-3 pt-2">
           {(pedido.partes ?? []).map((p) => (
             <li key={p.id} className="flex flex-col gap-0.5 rounded-lg bg-muted/50 px-3 py-2 text-sm">
-              <span className="font-semibold">Venda {p.numero}</span>
+              <span className="font-semibold">
+                {rotuloParte(p)} {p.numero}
+              </span>
               <span className="text-muted-foreground tabular-nums">
                 {[p.pago_em ? `paga ${quando(p.pago_em)}` : null, p.forma_pagamento, reais(p.valor_pago), `${p.qtd_pecas} ${p.qtd_pecas === 1 ? "peça" : "peças"}`]
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              {podeDesfazer(p, gestor) && (
+                <Button variant="ghost" size="toque" className="mt-1 w-fit" onClick={() => setDesfazendo(p)}>
+                  Desfazer soma
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -266,6 +277,8 @@ export default function Separacao({ pedido, acao, aoTrocar }: Props) {
           </div>
         )}
       </RespDialog>
+
+      <DesfazerSoma parte={desfazendo} aoFechar={() => setDesfazendo(null)} />
 
       {feedback.dialogo}
 

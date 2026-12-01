@@ -162,9 +162,10 @@ export function useContagens() {
 const COLUNAS_SOMAR =
   "id, numero, status, qtd_pecas, qtd_linhas, fotos, pedido_em, cliente_id, cliente_nome, cliente_telefone, cliente_email, cliente_cpf, cliente_razao_social, cliente_ie, entrega_cep, entrega_logradouro, entrega_numero, entrega_complemento, entrega_bairro, entrega_cidade, entrega_uf" as const
 
-export function useBuscaPedidosParaSomar(busca: string, ativo: boolean) {
+// `parado`: só pedidos que ainda não foram postados (a soma de um pedido a outro só vale antes da postagem); `exceto`: o próprio pedido.
+export function useBuscaPedidosParaSomar(busca: string, ativo: boolean, { parado = false, exceto }: { parado?: boolean; exceto?: string } = {}) {
   return useQuery({
-    queryKey: ["pedidos", "somar", busca],
+    queryKey: ["pedidos", "somar", busca, parado, exceto ?? null],
     enabled: ativo,
     placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -172,14 +173,28 @@ export function useBuscaPedidosParaSomar(busca: string, ativo: boolean) {
       let q = supabase
         .from("v_pedidos")
         .select(COLUNAS_SOMAR)
-        .in("status", STATUS_DA_FASE.expedicao)
+        .in("status", parado ? STATUS_DA_FASE.expedicao.filter((e) => e !== "enviar_rastreio") : STATUS_DA_FASE.expedicao)
         .order("pedido_em", { ascending: false })
         .limit(20)
+      if (exceto) q = q.neq("id", exceto)
       const t = busca.trim().replace(/[%,()]/g, " ")
       if (t) q = q.or(`numero.ilike.%${t}%,cliente_nome.ilike.%${t}%`)
       const { data, error } = await q
       if (error) throw error
       return data as unknown as Pedido[] // só as colunas acima (as que a tela de somar usa)
+    },
+  })
+}
+
+// O pedido a somar com as mesmas colunas da lista (diálogo "Somar a outro pedido").
+export function usePedidoParaSomar(id: string | null | undefined, ativo: boolean) {
+  return useQuery({
+    queryKey: ["pedido", "para-somar", id],
+    enabled: !!id && ativo,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("v_pedidos").select(COLUNAS_SOMAR).eq("id", id!).single()
+      if (error) throw error
+      return data as unknown as Pedido
     },
   })
 }
@@ -667,6 +682,35 @@ export type CamposPedido = Partial<
 export async function somarVenda(p: { venda: string; forma: string; valor: number; pagoEm: string }) {
   const { error } = await supabase.rpc("somar_venda", { p_venda: p.venda, p_forma: p.forma, p_valor: p.valor, p_pago_em: p.pagoEm })
   if (error) throw new Error(msgBanco(error))
+}
+
+// Soma um pedido já pago a outro (função somar_pedido, só gestor): as peças dele entram no principal como adicionais, com o
+// que já foi feito; o principal volta para a etapa da peça mais atrasada. Desfazer (desfazer_soma) devolve tudo, antes da postagem.
+export function useSomarPedido() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ pedido, principal }: { pedido: string; principal: string }) => {
+      await Promise.all([esperarFilaDoPedido(qc, pedido), esperarFilaDoPedido(qc, principal)])
+      const { error } = await supabase.rpc("somar_pedido", { p_pedido: pedido, p_principal: principal })
+      if (error) throw new Error(msgBanco(error))
+    },
+    onSuccess: () => toast.success("Pedido somado"),
+    onError: (e) => toast.error(msg(e)),
+    onSettled: () => [...TODAS, ["troca"]].forEach((queryKey) => qc.invalidateQueries({ queryKey })),
+  })
+}
+
+export function useDesfazerSoma() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ pedido }: { pedido: string }) => {
+      const { error } = await supabase.rpc("desfazer_soma", { p_pedido: pedido })
+      if (error) throw new Error(msgBanco(error))
+    },
+    onSuccess: () => toast.success("Soma desfeita"),
+    onError: (e) => toast.error(msg(e)),
+    onSettled: () => [...TODAS, ["troca"]].forEach((queryKey) => qc.invalidateQueries({ queryKey })),
+  })
 }
 
 export async function atualizarPedido(pedidoId: string, campos: CamposPedido) {

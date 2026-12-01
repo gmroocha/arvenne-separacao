@@ -11,10 +11,13 @@ export type DescontoTipo = "valor" | "percentual"
 export type FreteTipo = "PAC" | "SEDEX" | "retirada" | "outro"
 export type FretePagoPor = "cliente" | "arvenne"
 
-// Uma venda somada a um pedido (v_pedidos.partes).
+// Uma venda ou um pedido somado a um pedido (v_pedidos.partes). `pedido_somado`: veio de "Somar a outro pedido" (já era
+// um pedido pago, da Shopify ou não), e só esse tipo de soma se desfaz; `origem` é a do pedido somado.
 export type ParteSomada = {
   id: string
   numero: string
+  origem?: Origem
+  pedido_somado?: boolean
   pago_em: string | null
   forma_pagamento: string | null
   valor_pago: number | null

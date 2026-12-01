@@ -309,6 +309,7 @@ type Adicoes = {
         conferido_por: string | null
         bipado_por: string | null
         falta_por: string | null
+        ordem_origem: number | null
       }
       Insert: {
         id?: string
@@ -347,6 +348,7 @@ type Adicoes = {
         conferido_por?: string | null
         bipado_por?: string | null
         falta_por?: string | null
+        ordem_origem?: number | null
       }
       Update: {
         id?: string
@@ -385,6 +387,7 @@ type Adicoes = {
         conferido_por?: string | null
         bipado_por?: string | null
         falta_por?: string | null
+        ordem_origem?: number | null
       }
       Relationships: []
     }
@@ -459,6 +462,8 @@ type Adicoes = {
         responsaveis: Json
         entregue_em: string | null
         nf_chave: string | null
+        somada_status_anterior: string | null
+        somada_etapa_desvio: string | null
       }
       Insert: {
         id?: string
@@ -530,6 +535,8 @@ type Adicoes = {
         responsaveis?: Json
         entregue_em?: string | null
         nf_chave?: string | null
+        somada_status_anterior?: string | null
+        somada_etapa_desvio?: string | null
       }
       Update: {
         id?: string
@@ -601,6 +608,8 @@ type Adicoes = {
         responsaveis?: Json
         entregue_em?: string | null
         nf_chave?: string | null
+        somada_status_anterior?: string | null
+        somada_etapa_desvio?: string | null
       }
       Relationships: []
     }
@@ -820,6 +829,7 @@ type Adicoes = {
     autor_da_etapa: { Args: { p_pedido: string | null; p_etapa: string | null }; Returns: string | null }
     bling_situacao: { Args: Record<PropertyKey, never>; Returns: { conectado: boolean | null; contato_definido: boolean | null; contato_nome: string | null; expira_em: string | null }[] }
     decisao_troca: { Args: { p_pedido: string | null; p_status: string | null }; Returns: Json | null }
+    desfazer_soma: { Args: { p_pedido: string | null }; Returns: undefined | null }
     etapa_da_esteira: { Args: { p_status: string | null; p_antes: string | null }; Returns: string | null }
     etapa_da_ocorrencia: { Args: { p_motivo: string | null }; Returns: string | null }
     exigir_gestor: { Args: Record<PropertyKey, never>; Returns: undefined | null }
@@ -851,6 +861,7 @@ type Adicoes = {
     responsavel_padrao_de: { Args: { p_etapa: string | null }; Returns: string | null }
     responsavel_sugerido: { Args: { p_pedido: string | null; p_etapa: string | null; p_item?: string | null }; Returns: string | null }
     rotulo_motivo: { Args: { p_motivo: string | null }; Returns: string | null }
+    somar_pedido: { Args: { p_pedido: string | null; p_principal: string | null }; Returns: undefined | null }
     sou_sistema: { Args: Record<PropertyKey, never>; Returns: boolean | null }
     termometro_etapa: { Args: { p_status: string | null; p_horas: number | null }; Returns: string | null }
     tg_itens_limpa_por: { Args: Record<PropertyKey, never>; Returns: string | null }
