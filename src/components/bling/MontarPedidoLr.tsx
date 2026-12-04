@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { CircleCheck, ClipboardPaste, Plus, RefreshCw, Send, StickyNote, Trash2, TriangleAlert } from "lucide-react"
+import { CircleCheck, ClipboardPaste, Copy, Plus, RefreshCw, Send, StickyNote, Trash2, TriangleAlert } from "lucide-react"
 import CampoReais from "@/components/CampoReais"
 import Foto from "@/components/Foto"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { blingGerar, blingPreparar, lerLista, useBlingSituacao, type Conferencia, type Gerado } from "@/lib/bling"
+import { copiar } from "@/lib/copiar"
 import { lerNumero, quando, reais, reaisTexto } from "@/lib/formato"
 import { cn } from "@/lib/utils"
 
@@ -159,6 +160,8 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
       </Alert>
     )
 
+  // Códigos que o Bling não achou na última conferência, sem repetir, para copiar todos de uma vez.
+  const naoAchados = [...new Set(linhas.filter((l) => l.achou === false).map((l) => l.codigo.trim()).filter(Boolean))]
   const faltando = linhas.some((l) => l.achou === false)
   const podeGerar = conferencia !== null && !faltando && linhasValidas && !ocupado
   const pecas = linhas.reduce((n, l) => n + qtdDe(l), 0)
@@ -251,6 +254,25 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
         </div>
       )}
 
+      {conferencia && naoAchados.length > 0 && (
+        <Alert variant="destructive" aria-label="Códigos não encontrados no Bling">
+          <TriangleAlert />
+          <AlertTitle>
+            {naoAchados.length === 1 ? "1 código não encontrado no Bling" : `${naoAchados.length} códigos não encontrados no Bling`}
+          </AlertTitle>
+          <AlertDescription className="flex flex-col gap-2">
+            <ul className="flex flex-wrap gap-1.5" aria-label="Lista de códigos não encontrados">
+              {naoAchados.map((c) => (
+                <li key={c} className="rounded-md border px-2 py-0.5 font-mono text-sm text-foreground">{c}</li>
+              ))}
+            </ul>
+            <Button variant="outline" size="toque" className="w-full sm:w-fit"
+              onClick={() => copiar(naoAchados.join("\n"), naoAchados.length === 1 ? "Código copiado" : `${naoAchados.length} códigos copiados`)}>
+              <Copy /> {naoAchados.length === 1 ? "Copiar código" : "Copiar todos os códigos"}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {conferencia?.ja_gerado && (
         <Alert aria-label="Pedido já gerado">
           <TriangleAlert />

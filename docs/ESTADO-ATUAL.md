@@ -1,5 +1,9 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Pedido LR: códigos não encontrados juntos (04/12/2026)
+
+- Ao "Conferir no Bling" (PDV LR e janela do pedido), os códigos que o Bling não achou aparecem num aviso vermelho só, sem repetir, com o botão **"Copiar todos os códigos"** (um por linha). Some ao mexer nas linhas e não volta se a nova conferência achar tudo. Teste: `tests/e2e/bling.spec.mjs` ("códigos que o Bling não achou").
+
 ## Somar pedido pago a outro (01/12/2026) — **aplicada em 01/12 com o "sim" do Gustavo** (`20261201090000_somar_pedido.sql`)
 
 - Menu ⋯ do pedido (só gestor): **"Somar a outro pedido"**. O pedido atual (pago, da Shopify ou não, na esteira, antes da postagem) vira parte do principal escolhido: status `somada`, peças vivas vão ao principal como adicionais **mantendo o progresso** (achada, conferida, bipada) e o preço pago. O principal volta para a etapa da peça mais atrasada (`avancar_pecas`; em Avisar/Aguardando cliente continua lá) e **perde a nota fiscal, o pedido LR, a embalagem e o frete** (a chave e o número da nota ficam, como em `mover_etapa`). Caso real: Cátia, ARV-1316 + ARV-1327.

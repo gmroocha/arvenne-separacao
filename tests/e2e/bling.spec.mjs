@@ -204,6 +204,36 @@ test("página PDV LR: conectar (volta com code e state), escolher a Arvenne, col
   expect(sim.bloqueadas).toEqual([])
 })
 
+test("página PDV LR: códigos que o Bling não achou aparecem juntos e copiam de uma vez", async ({ page, context, baseURL }, info) => {
+  sim = await criarSimulacao({ status: "novo", papel: "gestor" })
+  sim.bling.produtos = { "BR-2": { nome: "Brinco Argola", preco: 8 } }
+  await sim.banco.query("insert into bling_conexao(id, access_token, refresh_token, expira_em, contato_id, contato_nome) values (true,'t','r', now() + interval '6 hours', 77, 'Arvenne Pratas')")
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await sim.instalar(context, baseURL)
+  await page.goto("/pdv-lr")
+  await page.getByRole("button", { name: "Colar lista" }).click()
+  await page.getByLabel("Lista de peças").fill("XX-1 x2\nBR-2 3\nYY-7 1")
+  await page.getByRole("button", { name: "Adicionar à lista" }).click()
+  await page.getByRole("button", { name: "Conferir no Bling" }).click()
+  const aviso = page.getByRole("alert", { name: "Códigos não encontrados no Bling" })
+  await expect(aviso).toContainText("2 códigos não encontrados no Bling")
+  await expect(aviso.getByRole("list", { name: "Lista de códigos não encontrados" }).getByRole("listitem")).toHaveText(["XX-1", "YY-7"])
+  await semRolagemLateral(page)
+  await capturarTemas(page, "pdv-lr-nao-encontrados", info, { fullPage: true })
+  await aviso.getByRole("button", { name: "Copiar todos os códigos" }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("XX-1\nYY-7")
+  await expect(page.getByRole("button", { name: "Gerar pedido no Bling" })).toBeDisabled()
+
+  // Corrigiu os dois: o aviso some depois de conferir de novo.
+  await page.getByLabel("Código no Bling da linha 1").fill("BR-2")
+  await page.getByRole("button", { name: "Remover linha 3" }).click()
+  await expect(aviso).toBeHidden()
+  await page.getByRole("button", { name: "Conferir no Bling" }).click()
+  await expect(page.getByLabel("Total no Bling")).toBeVisible()
+  await expect(aviso).toBeHidden()
+  expect(sim.bloqueadas).toEqual([])
+})
+
 test("página PDV LR: o botão Conectar pede a URL de autorização à função (sem segredo na tela)", async ({ page, context, baseURL }) => {
   sim = await criarSimulacao({ status: "novo", papel: "gestor" })
   await sim.instalar(context, baseURL)
