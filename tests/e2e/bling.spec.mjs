@@ -73,7 +73,7 @@ test("etapa Nota fiscal: gerar no Bling já com as peças do pedido, código lem
   })
   expect((await sim.one("select codigo_bling c from bling_codigos where sku='CO-3'")).c).toBe("COLAR-3")
   await expect(page.getByRole("dialog", { name: "Gerar pedido no Bling" })).toBeHidden()
-  await expect(page.getByText("Pedido nº 5001 gerado no Bling")).toBeVisible()
+  await expect(page.getByRole("region", { name: /Notifications/ }).getByText("Pedido nº 5001 gerado no Bling")).toBeVisible()
   expect(sim.bloqueadas).toEqual([])
 })
 
@@ -204,7 +204,7 @@ test("página PDV LR: conectar (volta com code e state), escolher a Arvenne, col
   expect(sim.bloqueadas).toEqual([])
 })
 
-test("página PDV LR: códigos que o Bling não achou aparecem juntos e copiam de uma vez", async ({ page, context, baseURL }, info) => {
+test("página PDV LR: códigos que o Bling não achou saem da lista e ficam só para copiar", async ({ page, context, baseURL }, info) => {
   sim = await criarSimulacao({ status: "novo", papel: "gestor" })
   sim.bling.produtos = { "BR-2": { nome: "Brinco Argola", preco: 8 } }
   await sim.banco.query("insert into bling_conexao(id, access_token, refresh_token, expira_em, contato_id, contato_nome) values (true,'t','r', now() + interval '6 hours', 77, 'Arvenne Pratas')")
@@ -218,18 +218,22 @@ test("página PDV LR: códigos que o Bling não achou aparecem juntos e copiam d
   const aviso = page.getByRole("alert", { name: "Códigos não encontrados no Bling" })
   await expect(aviso).toContainText("2 códigos não encontrados no Bling")
   await expect(aviso.getByRole("list", { name: "Lista de códigos não encontrados" }).getByRole("listitem")).toHaveText(["XX-1", "YY-7"])
+  // Só a peça achada fica na lista; o total é da função e o pedido já pode ser gerado.
+  await expect(page.getByLabel(/^Código no Bling da linha/)).toHaveCount(1)
+  await expect(page.getByLabel("Código no Bling da linha 1")).toHaveValue("BR-2")
+  await expect(page.getByLabel("Total no Bling")).toContainText(/R\$\s*24,00/)
   await semRolagemLateral(page)
   await capturarTemas(page, "pdv-lr-nao-encontrados", info, { fullPage: true })
   await aviso.getByRole("button", { name: "Copiar todos os códigos" }).click()
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("XX-1\nYY-7")
-  await expect(page.getByRole("button", { name: "Gerar pedido no Bling" })).toBeDisabled()
 
-  // Corrigiu os dois: o aviso some depois de conferir de novo.
-  await page.getByLabel("Código no Bling da linha 1").fill("BR-2")
-  await page.getByRole("button", { name: "Remover linha 3" }).click()
-  await expect(aviso).toBeHidden()
-  await page.getByRole("button", { name: "Conferir no Bling" }).click()
-  await expect(page.getByLabel("Total no Bling")).toBeVisible()
+  // Gera só com o que foi achado; os códigos continuam para copiar até limpar.
+  await page.getByRole("button", { name: "Gerar pedido no Bling" }).click()
+  await page.getByRole("dialog", { name: "Gerar o pedido no Bling?" }).getByRole("button", { name: "Gerar agora" }).click()
+  await expect(page.getByRole("alert", { name: "Pedido gerado no Bling" })).toContainText("nº 5001")
+  expect(gerou()[0].itens.map((i) => [i.codigo, i.qtd])).toEqual([["BR-2", 3]])
+  await expect(aviso).toBeVisible()
+  await aviso.getByRole("button", { name: "Limpar" }).click()
   await expect(aviso).toBeHidden()
   expect(sim.bloqueadas).toEqual([])
 })

@@ -64,6 +64,8 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
   const [confirmando, setConfirmando] = useState(false)
   const [repetir, setRepetir] = useState(false)
   const [gerado, setGerado] = useState<Gerado | null>(null)
+  // Página PDV LR: códigos que o Bling não achou saem da lista e ficam só aqui, para copiar.
+  const [naoAchados, setNaoAchados] = useState<string[]>([])
   const primeira = useRef(true)
 
   const editar = (id: number, campos: Partial<Linha>) => {
@@ -79,17 +81,24 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
     setOcupado("conferir")
     try {
       const r = await blingPreparar(itens(), pedidoId)
-      setLinhas((atual) =>
-        atual.map((l, i) => {
-          const c = r.linhas[i]
-          if (!c) return l
-          return {
-            ...l, codigo: c.codigo, lembrado: c.lembrado, achou: c.achou, descricao: c.descricao,
-            valor: l.valorEditado ? l.valor : c.valor != null ? reaisTexto(c.valor) : "",
-          }
-        }),
-      )
-      setConferencia(r)
+      const conferidas = linhas.map((l, i) => {
+        const c = r.linhas[i]
+        if (!c) return l
+        return {
+          ...l, codigo: c.codigo, lembrado: c.lembrado, achou: c.achou, descricao: c.descricao,
+          valor: l.valorEditado ? l.valor : c.valor != null ? reaisTexto(c.valor) : "",
+        }
+      })
+      // Na página PDV LR o que o Bling não achou sai da lista (o total da função já não conta essas linhas).
+      // Na janela do pedido a linha fica, para corrigir o código e lembrar para as próximas.
+      const fora = pedidoId ? [] : conferidas.filter((l) => l.achou === false)
+      if (fora.length) {
+        setNaoAchados((atual) => [...new Set([...atual, ...fora.map((l) => l.codigo.trim() || l.sku || "").filter(Boolean)])])
+        toast.warning(fora.length === 1 ? "1 código não encontrado saiu da lista" : `${fora.length} códigos não encontrados saíram da lista`)
+      }
+      const ficam = conferidas.filter((l) => !fora.includes(l))
+      setLinhas(ficam)
+      setConferencia(ficam.length ? r : null)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível falar com o Bling.")
     } finally {
@@ -144,24 +153,51 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
     }
   }
 
+  const avisoNaoAchados = naoAchados.length > 0 && (
+    <Alert variant="destructive" aria-label="Códigos não encontrados no Bling">
+      <TriangleAlert />
+      <AlertTitle>
+        {naoAchados.length === 1 ? "1 código não encontrado no Bling" : `${naoAchados.length} códigos não encontrados no Bling`}
+      </AlertTitle>
+      <AlertDescription className="flex flex-col gap-2">
+        <span>Saíram da lista do pedido. Copie para conferir o cadastro no Bling.</span>
+        <ul className="flex flex-wrap gap-1.5" aria-label="Lista de códigos não encontrados">
+          {naoAchados.map((c) => (
+            <li key={c} className="rounded-md border px-2 py-0.5 font-mono text-sm text-foreground">{c}</li>
+          ))}
+        </ul>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button variant="outline" size="toque" className="w-full sm:w-fit"
+            onClick={() => copiar(naoAchados.join("\n"), naoAchados.length === 1 ? "Código copiado" : `${naoAchados.length} códigos copiados`)}>
+            <Copy /> {naoAchados.length === 1 ? "Copiar código" : "Copiar todos os códigos"}
+          </Button>
+          <Button variant="ghost" size="toque" className="w-full text-muted-foreground sm:w-fit" onClick={() => setNaoAchados([])}>
+            Limpar
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
+  )
+
   if (gerado)
     return (
-      <Alert aria-label="Pedido gerado no Bling">
-        <CircleCheck />
-        <AlertTitle>Pedido nº {gerado.numero} gerado no Bling</AlertTitle>
-        <AlertDescription>
-          Total no Bling: {reais(gerado.total)}.
-          {!pedidoId && (
-            <Button className="mt-2 w-full sm:w-fit" variant="outline" size="toque" onClick={() => { setGerado(null); setLinhas([]); setConferencia(null); setRepetir(false) }}>
-              <Plus /> Montar outro pedido
-            </Button>
-          )}
-        </AlertDescription>
-      </Alert>
+      <div className="flex flex-col gap-3">
+        {avisoNaoAchados}
+        <Alert aria-label="Pedido gerado no Bling">
+          <CircleCheck />
+          <AlertTitle>Pedido nº {gerado.numero} gerado no Bling</AlertTitle>
+          <AlertDescription>
+            Total no Bling: {reais(gerado.total)}.
+            {!pedidoId && (
+              <Button className="mt-2 w-full sm:w-fit" variant="outline" size="toque" onClick={() => { setGerado(null); setLinhas([]); setConferencia(null); setRepetir(false); setNaoAchados([]) }}>
+                <Plus /> Montar outro pedido
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      </div>
     )
 
-  // Códigos que o Bling não achou na última conferência, sem repetir, para copiar todos de uma vez.
-  const naoAchados = [...new Set(linhas.filter((l) => l.achou === false).map((l) => l.codigo.trim()).filter(Boolean))]
   const faltando = linhas.some((l) => l.achou === false)
   const podeGerar = conferencia !== null && !faltando && linhasValidas && !ocupado
   const pecas = linhas.reduce((n, l) => n + qtdDe(l), 0)
@@ -254,25 +290,7 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
         </div>
       )}
 
-      {conferencia && naoAchados.length > 0 && (
-        <Alert variant="destructive" aria-label="Códigos não encontrados no Bling">
-          <TriangleAlert />
-          <AlertTitle>
-            {naoAchados.length === 1 ? "1 código não encontrado no Bling" : `${naoAchados.length} códigos não encontrados no Bling`}
-          </AlertTitle>
-          <AlertDescription className="flex flex-col gap-2">
-            <ul className="flex flex-wrap gap-1.5" aria-label="Lista de códigos não encontrados">
-              {naoAchados.map((c) => (
-                <li key={c} className="rounded-md border px-2 py-0.5 font-mono text-sm text-foreground">{c}</li>
-              ))}
-            </ul>
-            <Button variant="outline" size="toque" className="w-full sm:w-fit"
-              onClick={() => copiar(naoAchados.join("\n"), naoAchados.length === 1 ? "Código copiado" : `${naoAchados.length} códigos copiados`)}>
-              <Copy /> {naoAchados.length === 1 ? "Copiar código" : "Copiar todos os códigos"}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
+      {avisoNaoAchados}
       {conferencia?.ja_gerado && (
         <Alert aria-label="Pedido já gerado">
           <TriangleAlert />
