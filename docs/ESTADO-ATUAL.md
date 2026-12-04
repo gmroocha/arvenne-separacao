@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Pedido LR: adicionar a pedido existente (04/12/2026) — **sem migration; falta publicar a função Edge `bling` e testar num pedido "Em aberto" de teste**
+## Pedido LR: adicionar a pedido existente (04/12/2026) — **função Edge `bling` publicada em 04/12 com o "sim" do Gustavo; falta o primeiro uso num pedido "Em aberto" de teste**
 
 - No "Montar pedido LR" (página PDV LR e janela "Gerar no Bling" do pedido), depois de conferir, o botão **"Adicionar a pedido existente"** (ao lado do Gerar, mesma regra de liberar) abre "Adicionar a qual pedido?": lista dos últimos pedidos do app ou o **nº do pedido no Bling** (vale pedido criado direto no Bling). A função busca o pedido **de novo** no Bling e a tela mostra cliente, situação, o que já tem e o que vai entrar ("ANEL-001: 2 → 3" quando repete; "novo ×2" quando é peça nova). Sucesso: "Peças adicionadas ao pedido nº X" e "Total no Bling: R$ Y" (total relido do Bling). Na janela do pedido marca o passo "Pedido LR" com o nº escolhido e respeita "já gerado → confirmar".
 - Regras (todas na função Edge, a tela só exibe): só pedido **"Em aberto" (situação 6) e sem nota fiscal** muda (senão recusa com o motivo, sem chamar o Bling para gravar); mesmo produto **e** mesmo valor soma a quantidade, valor diferente vira linha nova; cliente diferente da Arvenne só avisa. Permissão igual ao Gerar (com pedido: quem o vê; sem pedido: gestor). Registro em `bling_pedidos` sem migration: atualiza a linha do pedido (itens e total) ou cria uma se o pedido nasceu fora do app.
