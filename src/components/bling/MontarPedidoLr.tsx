@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { CircleCheck, ClipboardPaste, Copy, Plus, RefreshCw, Send, StickyNote, Trash2, TriangleAlert } from "lucide-react"
+import { Check, CircleCheck, ClipboardPaste, Copy, Plus, RefreshCw, Send, StickyNote, Trash2, TriangleAlert, X } from "lucide-react"
 import CampoReais from "@/components/CampoReais"
 import Foto from "@/components/Foto"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -36,6 +36,8 @@ type Linha = {
   lembrar: boolean // marcar "Lembrar para as próximas"
 }
 
+type NaoAchado = { codigo: string; qtd: number; sku: string | null }
+
 let proximoId = 1
 const nova = (p: Partial<Linha> = {}): Linha => ({
   id: proximoId++, sku: null, codigo: "", qtd: "1", valor: "", valorEditado: false, nome: null, variante: null, foto: null, nota: null,
@@ -64,8 +66,9 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
   const [confirmando, setConfirmando] = useState(false)
   const [repetir, setRepetir] = useState(false)
   const [gerado, setGerado] = useState<Gerado | null>(null)
-  // Página PDV LR: códigos que o Bling não achou saem da lista e ficam só aqui, para copiar.
-  const [naoAchados, setNaoAchados] = useState<string[]>([])
+  // Página PDV LR: códigos que o Bling não achou saem da lista e ficam só aqui, para copiar, corrigir ou excluir.
+  const [naoAchados, setNaoAchados] = useState<NaoAchado[]>([])
+  const [corrigindo, setCorrigindo] = useState<{ codigo: string; texto: string } | null>(null)
   const primeira = useRef(true)
 
   const editar = (id: number, campos: Partial<Linha>) => {
@@ -73,15 +76,18 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
     setLinhas((atual) => atual.map((l) => (l.id === id ? { ...l, ...campos } : l)))
   }
   // Ao conferir só vai o preço digitado à mão (o resto vem do Bling); ao gerar vai o preço que a pessoa está vendo.
-  const itens = (todos = false) => linhas.map((l) => ({ sku: l.sku, codigo: l.codigo.trim(), qtd: qtdDe(l), valor: todos || l.valorEditado ? lerNumero(l.valor) : null }))
-  const linhasValidas = linhas.length > 0 && linhas.every((l) => qtdDe(l) >= 1 && (l.codigo.trim() || l.sku))
+  const itensDe = (base: Linha[], todos = false) => base.map((l) => ({ sku: l.sku, codigo: l.codigo.trim(), qtd: qtdDe(l), valor: todos || l.valorEditado ? lerNumero(l.valor) : null }))
+  const itens = (todos = false) => itensDe(linhas, todos)
+  const validas = (base: Linha[]) => base.length > 0 && base.every((l) => qtdDe(l) >= 1 && (l.codigo.trim() || l.sku))
+  const linhasValidas = validas(linhas)
 
-  async function conferir() {
-    if (!linhasValidas) return toast.error("Confira o código e a quantidade de cada linha.")
+  // `base`: as linhas a conferir (ao aprovar um código corrigido, a lista nova ainda não chegou ao estado).
+  async function conferir(base: Linha[] = linhas) {
+    if (!validas(base)) return toast.error("Confira o código e a quantidade de cada linha.")
     setOcupado("conferir")
     try {
-      const r = await blingPreparar(itens(), pedidoId)
-      const conferidas = linhas.map((l, i) => {
+      const r = await blingPreparar(itensDe(base), pedidoId)
+      const conferidas = base.map((l, i) => {
         const c = r.linhas[i]
         if (!c) return l
         return {
@@ -93,7 +99,17 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
       // Na janela do pedido a linha fica, para corrigir o código e lembrar para as próximas.
       const fora = pedidoId ? [] : conferidas.filter((l) => l.achou === false)
       if (fora.length) {
-        setNaoAchados((atual) => [...new Set([...atual, ...fora.map((l) => l.codigo.trim() || l.sku || "").filter(Boolean)])])
+        setNaoAchados((atual) => {
+          let novos = atual
+          for (const l of fora) {
+            const codigo = l.codigo.trim() || l.sku || ""
+            const igual = novos.find((x) => x.codigo.toLowerCase() === codigo.toLowerCase())
+            novos = igual
+              ? novos.map((x) => (x === igual ? { ...x, qtd: x.qtd + qtdDe(l) } : x))
+              : [...novos, { codigo, qtd: qtdDe(l), sku: l.sku }]
+          }
+          return novos
+        })
         toast.warning(fora.length === 1 ? "1 código não encontrado saiu da lista" : `${fora.length} códigos não encontrados saíram da lista`)
       }
       const ficam = conferidas.filter((l) => !fora.includes(l))
@@ -115,6 +131,26 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
     // Só na primeira vez em que o Bling está pronto; depois, conferir é com o botão.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [pronto])
+
+  // Código corrigido e aprovado: volta para a lista com a mesma quantidade e confere de novo (se o Bling
+  // ainda não achar, ele volta para o aviso). Código igual a uma linha da lista soma a quantidade.
+  function aprovarCorrecao(original: NaoAchado, texto: string) {
+    const codigo = texto.trim()
+    if (!codigo) return toast.error("Digite o código ou exclua.")
+    setCorrigindo(null)
+    setNaoAchados((atual) => atual.filter((x) => x !== original))
+    const igual = linhas.find((x) => (x.codigo.trim() || x.sku || "").toLowerCase() === codigo.toLowerCase())
+    const novas = igual
+      ? linhas.map((x) => (x === igual ? { ...x, qtd: String(qtdDe(x) + original.qtd) } : x))
+      : [...linhas, nova({ sku: original.sku, codigo, qtd: String(original.qtd) })]
+    setLinhas(novas)
+    setConferencia(null)
+    void conferir(novas)
+  }
+  function excluirNaoAchado(original: NaoAchado) {
+    setCorrigindo(null)
+    setNaoAchados((atual) => atual.filter((x) => x !== original))
+  }
 
   function colar() {
     const { linhas: lidas, ignoradas } = lerLista(texto)
@@ -160,15 +196,50 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
         {naoAchados.length === 1 ? "1 código não encontrado no Bling" : `${naoAchados.length} códigos não encontrados no Bling`}
       </AlertTitle>
       <AlertDescription className="flex flex-col gap-2">
-        <span>Saíram da lista do pedido. Copie para conferir o cadastro no Bling.</span>
+        <span>{gerado ? "Ficaram fora do pedido. Copie para conferir o cadastro no Bling." : "Saíram da lista do pedido. Toque num código para corrigir ou excluir."}</span>
         <ul className="flex flex-wrap gap-1.5" aria-label="Lista de códigos não encontrados">
-          {naoAchados.map((c) => (
-            <li key={c} className="rounded-md border px-2 py-0.5 font-mono text-sm text-foreground">{c}</li>
-          ))}
+          {naoAchados.map((x) =>
+            corrigindo?.codigo === x.codigo ? (
+              <li key={x.codigo} className="flex w-full items-center gap-1.5">
+                <Input
+                  autoFocus
+                  className="h-11 min-w-0 flex-1 font-mono text-foreground sm:max-w-56 lg:h-9"
+                  aria-label={`Corrigir o código ${x.codigo}`}
+                  value={corrigindo.texto}
+                  onChange={(e) => setCorrigindo({ codigo: x.codigo, texto: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") aprovarCorrecao(x, corrigindo.texto)
+                    if (e.key === "Escape") setCorrigindo(null)
+                  }}
+                />
+                <Button size="icon-toque" aria-label={`Aprovar o código corrigido de ${x.codigo}`} onClick={() => aprovarCorrecao(x, corrigindo.texto)}>
+                  <Check />
+                </Button>
+                <Button variant="outline" size="icon-toque" aria-label={`Excluir o código ${x.codigo}`} onClick={() => excluirNaoAchado(x)}>
+                  <Trash2 />
+                </Button>
+                <Button variant="ghost" size="icon-toque" className="text-muted-foreground" aria-label="Cancelar a correção" onClick={() => setCorrigindo(null)}>
+                  <X />
+                </Button>
+              </li>
+            ) : (
+              <li key={x.codigo}>
+                {gerado ? (
+                  <span className="inline-flex rounded-md border px-2 py-0.5 font-mono text-sm text-foreground">{x.codigo}</span>
+                ) : (
+                  <Button variant="outline" size="toque" className="font-mono text-foreground" disabled={!!ocupado} aria-label={`Corrigir ou excluir ${x.codigo}`}
+                    onClick={() => setCorrigindo({ codigo: x.codigo, texto: x.codigo })}>
+                    {x.codigo}
+                    {x.qtd > 1 && <span className="font-sans text-xs text-muted-foreground">×{x.qtd}</span>}
+                  </Button>
+                )}
+              </li>
+            ),
+          )}
         </ul>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button variant="outline" size="toque" className="w-full sm:w-fit"
-            onClick={() => copiar(naoAchados.join("\n"), naoAchados.length === 1 ? "Código copiado" : `${naoAchados.length} códigos copiados`)}>
+            onClick={() => copiar(naoAchados.map((x) => x.codigo).join("\n"), naoAchados.length === 1 ? "Código copiado" : `${naoAchados.length} códigos copiados`)}>
             <Copy /> {naoAchados.length === 1 ? "Copiar código" : "Copiar todos os códigos"}
           </Button>
           <Button variant="ghost" size="toque" className="w-full text-muted-foreground sm:w-fit" onClick={() => setNaoAchados([])}>
@@ -304,7 +375,7 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
         {conferencia && faltando && <p className="text-sm text-destructive">Corrija os códigos em destaque e confira de novo.</p>}
         {!conferencia && linhas.length > 0 && <p className="text-xs text-muted-foreground">Confira no Bling para ver o preço de cada peça e liberar o botão de gerar.</p>}
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button variant={conferencia ? "outline" : "default"} size="xl" className="w-full sm:w-fit" disabled={!linhasValidas || !!ocupado} onClick={conferir}>
+          <Button variant={conferencia ? "outline" : "default"} size="xl" className="w-full sm:w-fit" disabled={!linhasValidas || !!ocupado} onClick={() => conferir()}>
             {ocupado === "conferir" ? <Spinner /> : <RefreshCw />} Conferir no Bling
           </Button>
           <Button size="xl" className="w-full sm:w-fit" disabled={!podeGerar} onClick={() => { setRepetir(false); setConfirmando(true) }}>

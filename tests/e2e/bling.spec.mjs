@@ -204,9 +204,9 @@ test("página PDV LR: conectar (volta com code e state), escolher a Arvenne, col
   expect(sim.bloqueadas).toEqual([])
 })
 
-test("página PDV LR: códigos que o Bling não achou saem da lista e ficam só para copiar", async ({ page, context, baseURL }, info) => {
+test("página PDV LR: códigos que o Bling não achou saem da lista e ficam só para copiar, corrigir ou excluir", async ({ page, context, baseURL }, info) => {
   sim = await criarSimulacao({ status: "novo", papel: "gestor" })
-  sim.bling.produtos = { "BR-2": { nome: "Brinco Argola", preco: 8 } }
+  sim.bling.produtos = { "BR-2": { nome: "Brinco Argola", preco: 8 }, "AN-9": { nome: "Anel Nove", preco: 10 } }
   await sim.banco.query("insert into bling_conexao(id, access_token, refresh_token, expira_em, contato_id, contato_nome) values (true,'t','r', now() + interval '6 hours', 77, 'Arvenne Pratas')")
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
   await sim.instalar(context, baseURL)
@@ -217,7 +217,7 @@ test("página PDV LR: códigos que o Bling não achou saem da lista e ficam só 
   await page.getByRole("button", { name: "Conferir no Bling" }).click()
   const aviso = page.getByRole("alert", { name: "Códigos não encontrados no Bling" })
   await expect(aviso).toContainText("2 códigos não encontrados no Bling")
-  await expect(aviso.getByRole("list", { name: "Lista de códigos não encontrados" }).getByRole("listitem")).toHaveText(["XX-1", "YY-7"])
+  await expect(aviso.getByRole("list", { name: "Lista de códigos não encontrados" }).getByRole("listitem")).toHaveText(["XX-1×2", "YY-7"])
   // Só a peça achada fica na lista; o total é da função e o pedido já pode ser gerado.
   await expect(page.getByLabel(/^Código no Bling da linha/)).toHaveCount(1)
   await expect(page.getByLabel("Código no Bling da linha 1")).toHaveValue("BR-2")
@@ -227,14 +227,30 @@ test("página PDV LR: códigos que o Bling não achou saem da lista e ficam só 
   await aviso.getByRole("button", { name: "Copiar todos os códigos" }).click()
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("XX-1\nYY-7")
 
-  // Gera só com o que foi achado; os códigos continuam para copiar até limpar.
+  // Corrige XX-1 ali mesmo e aprova: volta para a lista com a quantidade (2) e confere sozinho.
+  await aviso.getByRole("button", { name: "Corrigir ou excluir XX-1" }).click()
+  await aviso.getByLabel("Corrigir o código XX-1").fill("AN-9")
+  await aviso.getByRole("button", { name: "Aprovar o código corrigido de XX-1" }).click()
+  await expect(page.getByLabel("Código no Bling da linha 2")).toHaveValue("AN-9")
+  await expect(page.getByLabel("Quantidade da linha 2")).toHaveValue("2")
+  await expect(page.getByLabel("Total no Bling")).toContainText(/R\$\s*44,00/) // 3 x 8 + 2 x 10
+  await expect(aviso.getByRole("listitem")).toHaveText(["YY-7"])
+  // Correção que o Bling ainda não acha volta para o aviso com o código novo; depois, excluir.
+  await aviso.getByRole("button", { name: "Corrigir ou excluir YY-7" }).click()
+  await aviso.getByLabel("Corrigir o código YY-7").fill("ZZ-0")
+  await capturarTemas(page, "pdv-lr-corrigir-codigo", info, { fullPage: true })
+  await aviso.getByLabel("Corrigir o código YY-7").press("Enter")
+  await expect(aviso.getByRole("listitem")).toHaveText(["ZZ-0"])
+  await expect(page.getByLabel(/^Código no Bling da linha/)).toHaveCount(2)
+  await aviso.getByRole("button", { name: "Corrigir ou excluir ZZ-0" }).click()
+  await aviso.getByRole("button", { name: "Excluir o código ZZ-0" }).click()
+  await expect(aviso).toBeHidden()
+
+  // Gera só com o que foi achado.
   await page.getByRole("button", { name: "Gerar pedido no Bling" }).click()
   await page.getByRole("dialog", { name: "Gerar o pedido no Bling?" }).getByRole("button", { name: "Gerar agora" }).click()
   await expect(page.getByRole("alert", { name: "Pedido gerado no Bling" })).toContainText("nº 5001")
-  expect(gerou()[0].itens.map((i) => [i.codigo, i.qtd])).toEqual([["BR-2", 3]])
-  await expect(aviso).toBeVisible()
-  await aviso.getByRole("button", { name: "Limpar" }).click()
-  await expect(aviso).toBeHidden()
+  expect(gerou()[0].itens.map((i) => [i.codigo, i.qtd])).toEqual([["BR-2", 3], ["AN-9", 2]])
   expect(sim.bloqueadas).toEqual([])
 })
 

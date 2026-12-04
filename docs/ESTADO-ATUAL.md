@@ -2,7 +2,7 @@
 
 ## Pedido LR: códigos não encontrados juntos (04/12/2026)
 
-- **Página PDV LR:** ao "Conferir no Bling", os códigos que o Bling não achou **saem da lista do pedido** e ficam só num aviso vermelho, sem repetir, com **"Copiar todos os códigos"** (um por linha) e "Limpar". O pedido segue só com as peças achadas (o total da função já não conta as não achadas). O aviso continua depois de gerar, até limpar ou "Montar outro pedido". Na janela do pedido (etapa Nota fiscal) a linha fica em destaque para corrigir o código, como antes. Teste: `tests/e2e/bling.spec.mjs` ("saem da lista e ficam só para copiar").
+- **Página PDV LR:** ao "Conferir no Bling", os códigos que o Bling não achou **saem da lista do pedido** e ficam só num aviso vermelho, sem repetir, com **"Copiar todos os códigos"** (um por linha) e "Limpar". O pedido segue só com as peças achadas (o total da função já não conta as não achadas). Cada código do aviso é um botão: tocar abre um campo para **corrigir** (✓ aprova, Enter também) ou **excluir** (lixeira); o código aprovado volta à lista com a mesma quantidade e confere sozinho (se o Bling ainda não achar, volta ao aviso já corrigido). O aviso continua depois de gerar, até limpar ou "Montar outro pedido". Na janela do pedido (etapa Nota fiscal) a linha fica em destaque para corrigir o código, como antes. Teste: `tests/e2e/bling.spec.mjs` ("saem da lista e ficam só para copiar, corrigir ou excluir").
 
 ## Somar pedido pago a outro (01/12/2026) — **aplicada em 01/12 com o "sim" do Gustavo** (`20261201090000_somar_pedido.sql`)
 
