@@ -19,7 +19,7 @@
 //    removido ou volta ao padrão, sem recuperação. Por isso NÃO usamos PUT.
 //  - PATCH /pedidos/vendas/{id} existe desde a v358 (nov/2026): "só os campos informados são alterados; em itens e
 //    parcelas, o item com id já cadastrado é atualizado, os demais permanecem, e o item sem id é incluído".
-//    Mandamos só `itens`: {id, quantidade} para a linha que somou, e a linha completa (sem id) para a peça nova.
+//    Mandamos só `itens`: a linha que somou inteira, com id e quantidade nova, e a linha completa (sem id) para a peça nova.
 //    Assim parcelas, transporte, desconto e observações do pedido ficam como estavam.
 //  - Os ids de situação são personalizáveis por conta (a doc diz isso); os da Bling "de fábrica" são 6 Em aberto,
 //    9 Atendido, 12 Cancelado, 15 Em andamento, 18 Venda agenciada, 21 Em digitação, 24 Verificado.
@@ -29,7 +29,7 @@
 //  - os nomes dos campos do GET /pedidos/vendas/{id}: situacao.id, notaFiscal.id, contato.nome, itens[].{id, codigo,
 //    descricao, quantidade, valor, produto.id}, total e totalProdutos;
 //  - que a situação "Em aberto" é o id 6 nesta conta (se não for, o app só recusa: nunca altera pedido que não conhece);
-//  - que o PATCH aceita item {id, quantidade} sem repetir o resto da linha (se recusar, a mensagem do Bling aparece traduzida).
+//  - que o PATCH aceita a linha existente com id (mandamos a linha inteira, por segurança; se recusar, a mensagem do Bling aparece traduzida).
 
 export const BLING_API = "https://api.bling.com.br/Api/v3"
 export const BLING_AUTORIZAR = "https://www.bling.com.br/Api/v3/oauth/authorize"
@@ -312,7 +312,8 @@ export function juntarItens(existentes: ItemBling[], novos: LinhaPedido[]): Item
   return lista
 }
 
-// Corpo do PATCH: só `itens`. Linha que já existia e mudou vai como {id, quantidade}; linha nova vai completa e sem id; o que
+// Corpo do PATCH: só `itens`. Linha que já existia e mudou vai inteira, com o id e a quantidade nova (se o Bling tratar
+// a linha como substituição, o preço e o produto continuam lá); linha nova vai completa e sem id; o que
 // não mudou nem entra (o Bling mantém). O resto do pedido (parcelas, transporte, observações...) nem é mencionado.
 export function corpoAtualizacao(junto: ItemJunto[]) {
   const itens: Record<string, unknown>[] = []
@@ -322,7 +323,7 @@ export function corpoAtualizacao(junto: ItemJunto[]) {
       itens.push(semId)
     } else if (item.quantidade !== antes) {
       if (item.id == null) throw new ErroBling("O Bling não deu o código de uma linha do pedido. Some a quantidade direto no Bling.", 502)
-      itens.push({ id: item.id, quantidade: item.quantidade })
+      itens.push({ ...item }) // a linha inteira (código, descrição, valor, produto) com o id e a quantidade nova
     }
   }
   return { itens }

@@ -345,7 +345,7 @@ test('adicionar: relê o pedido, faz o PATCH só de itens (soma a repetida, linh
     'GET /pedidos/vendas', 'GET /pedidos/vendas/555', 'PATCH /pedidos/vendas/555', 'GET /pedidos/vendas/555',
   ])
   expect(JSON.parse(alteracoes()[0].corpo)).toEqual({
-    itens: [{ id: 1, quantidade: 3 }, { codigo: 'BR-2', descricao: 'Brinco', quantidade: 2, valor: 8, produto: { id: 12 } }],
+    itens: [{ id: 1, codigo: 'ANEL-001', descricao: 'Anel Liso', quantidade: 3, valor: 12.5, produto: { id: 11 } }, { codigo: 'BR-2', descricao: 'Brinco', quantidade: 2, valor: 8, produto: { id: 12 } }],
   })
   expect(estado.pedido.itens.map((i) => i.quantidade)).toEqual([3, 2])
   expect(sim.tabelas.bling_codigos.find((c) => c.sku === 'BR-X')?.codigo_bling).toBe('BR-2')

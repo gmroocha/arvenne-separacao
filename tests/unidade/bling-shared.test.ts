@@ -188,10 +188,10 @@ describe("adicionar a pedido que já existe", () => {
     expect(totalDoJunto(j)).toBe(37.5 + 8 + 60) // 3 x 12,50 + 1 x 8 + 3 x 20
   })
 
-  test("corpo do PATCH: só itens; linha que somou vai com id e quantidade, linha nova completa e sem id, o resto nem é citado", () => {
+  test("corpo do PATCH: só itens; linha que somou vai inteira com id e quantidade nova, linha nova completa e sem id, o resto nem é citado", () => {
     const j = juntarItens(existentes, [anel(1), { produtoId: 13, codigo: "CO-3", descricao: "Colar", qtd: 1, valor: 20 }])
     expect(corpoAtualizacao(j)).toEqual({
-      itens: [{ id: 1, quantidade: 3 }, { codigo: "CO-3", descricao: "Colar", quantidade: 1, valor: 20, produto: { id: 13 } }],
+      itens: [{ ...existentes[0], quantidade: 3 }, { codigo: "CO-3", descricao: "Colar", quantidade: 1, valor: 20, produto: { id: 13 } }],
     })
     expect(Object.keys(corpoAtualizacao(j))).toEqual(["itens"]) // parcelas, transporte e observações ficam como estão
   })
