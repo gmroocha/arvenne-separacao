@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest"
 import {
-  aplicarCodigos, basicAuth, buscarContatos, buscarProdutos, corpoPedido, criarPedido, dataHoje, ErroBling, limparCodigo, observacaoPedido,
-  precisaRenovar, renovarToken, totalDasLinhas, traduzirErro, trocarCodigo, urlAutorizar, type FetchFn,
+  alterarItens, aplicarCodigos, basicAuth, buscarContatos, buscarPedido, buscarPedidoPorNumero, buscarProdutos, corpoAtualizacao, corpoPedido, criarPedido,
+  dataHoje, ErroBling, juntarItens, limparCodigo, observacaoPedido, podeAlterar, precisaRenovar, renovarToken, totalDasLinhas, totalDoJunto, traduzirErro,
+  trocarCodigo, urlAutorizar, type FetchFn,
 } from "../../supabase/functions/_shared/bling.ts"
 
 // `fetch` falso: nada de rede, de segredo nem de Bling de verdade.
@@ -152,6 +153,91 @@ describe("pedido de venda", () => {
   test("erro do Bling na criação vira mensagem com o campo recusado", async () => {
     const { f } = falso([() => ({ status: 400, corpo: { error: { type: "VALIDATION_ERROR", message: "x", description: "y", fields: [{ element: "itens[0].valor", msg: "valor inválido" }] } } })])
     await expect(criarPedido(f, "t", {})).rejects.toThrow(/itens\[0\]\.valor: valor inválido/)
+  })
+})
+
+describe("adicionar a pedido que já existe", () => {
+  const existentes = [
+    { id: 1, codigo: "ANEL-001", descricao: "Anel Liso", quantidade: 2, valor: 12.5, produto: { id: 11 } },
+    { id: 2, codigo: "BR-2", descricao: "Brinco", quantidade: 1, valor: 8, produto: { id: 12 } },
+  ]
+  const anel = (qtd: number, valor = 12.5) => ({ produtoId: 11, codigo: "ANEL-001", descricao: "Anel Liso", qtd, valor })
+
+  test("peça igual (mesmo produto e mesmo valor) soma a quantidade e mantém o id", () => {
+    const j = juntarItens(existentes, [anel(1)])
+    expect(j).toHaveLength(2)
+    expect(j[0]).toMatchObject({ antes: 2, item: { id: 1, quantidade: 3, valor: 12.5 } })
+    expect(j[1]).toMatchObject({ antes: 1, item: { id: 2, quantidade: 1 } })
+  })
+
+  test("o código casa sem diferenciar maiúsculas; valor diferente vira linha nova, sem id", () => {
+    const j = juntarItens(existentes, [{ ...anel(2), codigo: "anel-001", produtoId: 99 }, anel(1, 10)])
+    expect(j[0].item).toMatchObject({ id: 1, quantidade: 4 })
+    expect(j).toHaveLength(3)
+    expect(j[2]).toMatchObject({ antes: null, item: { codigo: "ANEL-001", quantidade: 1, valor: 10, produto: { id: 11 } } })
+    expect(j[2].item.id).toBeUndefined()
+  })
+
+  test("peça nova entra como linha; a mesma peça nova duas vezes soma na linha nova; centavos não enganam", () => {
+    const novo = { produtoId: 13, codigo: "CO-3", descricao: "Colar", qtd: 1, valor: 20 }
+    const j = juntarItens(existentes, [novo, { ...novo, qtd: 2 }, anel(1, 12.5000001)])
+    expect(j).toHaveLength(3)
+    expect(j[2]).toMatchObject({ antes: null, item: { codigo: "CO-3", quantidade: 3 } })
+    expect(j[0].item.quantidade).toBe(3)
+    expect(existentes[0].quantidade).toBe(2) // não mexe no que veio do Bling
+    expect(totalDoJunto(j)).toBe(37.5 + 8 + 60) // 3 x 12,50 + 1 x 8 + 3 x 20
+  })
+
+  test("corpo do PATCH: só itens; linha que somou vai com id e quantidade, linha nova completa e sem id, o resto nem é citado", () => {
+    const j = juntarItens(existentes, [anel(1), { produtoId: 13, codigo: "CO-3", descricao: "Colar", qtd: 1, valor: 20 }])
+    expect(corpoAtualizacao(j)).toEqual({
+      itens: [{ id: 1, quantidade: 3 }, { codigo: "CO-3", descricao: "Colar", quantidade: 1, valor: 20, produto: { id: 13 } }],
+    })
+    expect(Object.keys(corpoAtualizacao(j))).toEqual(["itens"]) // parcelas, transporte e observações ficam como estão
+  })
+
+  test("só pedido Em aberto (6) e sem nota fiscal pode mudar, com o motivo em português", () => {
+    expect(podeAlterar({ situacaoId: 6, notaFiscalId: null })).toEqual({ pode: true, motivo: null })
+    expect(podeAlterar({ situacaoId: 9, notaFiscalId: null })).toMatchObject({ pode: false, motivo: expect.stringMatching(/"Atendido".*Em aberto/) })
+    expect(podeAlterar({ situacaoId: 6, notaFiscalId: 321 })).toMatchObject({ pode: false, motivo: expect.stringMatching(/nota fiscal/) })
+    expect(podeAlterar({ situacaoId: null, notaFiscalId: null }).pode).toBe(false)
+    expect(podeAlterar({ situacaoId: 77, notaFiscalId: null }).motivo).toMatch(/situação 77/)
+  })
+
+  const DADOS = { id: 555, numero: 1234, situacao: { id: 6, valor: 0 }, contato: { id: 77, nome: "Arvenne Pratas" }, total: "41.50", itens: [{ id: 1, codigo: "ANEL-001", descricao: "Anel Liso", quantidade: "2", valor: "12.5", produto: { id: 11 } }] }
+
+  test("buscar pelo número: lista com ?numero= e depois o pedido pelo id; confere o número de cada item (filtro ignorado não pega pedido errado)", async () => {
+    const { f, chamadas } = falso([
+      () => ({ corpo: { data: [{ id: 700, numero: 1233 }, { id: 555, numero: 1234 }] } }),
+      () => ({ corpo: { data: DADOS } }),
+    ])
+    const p = await buscarPedidoPorNumero(f, "tok", "1234")
+    expect(chamadas[0].init?.method).toBe("GET")
+    expect(new URL(chamadas[0].url).pathname).toBe("/Api/v3/pedidos/vendas")
+    expect(new URL(chamadas[0].url).searchParams.get("numero")).toBe("1234")
+    expect(new URL(chamadas[1].url).pathname).toBe("/Api/v3/pedidos/vendas/555")
+    expect(p).toMatchObject({ id: 555, numero: "1234", contatoId: 77, contatoNome: "Arvenne Pratas", situacaoId: 6, notaFiscalId: null, total: 41.5 })
+    expect(p.itens).toEqual([{ id: 1, codigo: "ANEL-001", descricao: "Anel Liso", quantidade: 2, valor: 12.5, produto: { id: 11 } }])
+  })
+
+  test("número que o Bling não tem: erro claro, sem pegar outro pedido", async () => {
+    const { f, chamadas } = falso([() => ({ corpo: { data: [{ id: 700, numero: 1233 }] } })])
+    await expect(buscarPedidoPorNumero(f, "t", "1234")).rejects.toThrow(/Não achei o pedido nº 1234/)
+    expect(chamadas).toHaveLength(1)
+  })
+
+  test("nota fiscal no pedido é lida; alterar manda PATCH só com o corpo dado", async () => {
+    const { f, chamadas } = falso([() => ({ corpo: { data: { ...DADOS, notaFiscal: { id: 9 } } } }), () => ({ corpo: null })])
+    expect((await buscarPedido(f, "t", 555)).notaFiscalId).toBe(9)
+    await alterarItens(f, "t", 555, { itens: [{ id: 1, quantidade: 3 }] })
+    expect(chamadas[1].init?.method).toBe("PATCH")
+    expect(new URL(chamadas[1].url).pathname).toBe("/Api/v3/pedidos/vendas/555")
+    expect(JSON.parse(chamadas[1].init?.body as string)).toEqual({ itens: [{ id: 1, quantidade: 3 }] })
+  })
+
+  test("erro do Bling no PATCH vira mensagem em português", async () => {
+    const { f } = falso([() => ({ status: 400, corpo: { error: { fields: [{ element: "itens[0].quantidade", msg: "inválida" }] } } })])
+    await expect(alterarItens(f, "t", 1, { itens: [] })).rejects.toThrow(/itens\[0\]\.quantidade: inválida/)
   })
 })
 

@@ -24,11 +24,33 @@ export type Conferencia = {
 }
 export type Gerado = { ok: true; bling_id: number; numero: string; total: number; avisos: string[] }
 export type ContatoBling = { id: number; nome: string; documento: string }
+// Pedido de venda que já existe no Bling da LR: peças de agora, peças depois de adicionar e se pode mudar. Tudo calculado
+// pela função; a tela só exibe.
+export type LinhaVista = { codigo: string; descricao: string; qtd: number; valor: number }
+export type PedidoExistente = {
+  ok: true
+  bling_id: number
+  numero: string
+  contato_nome: string
+  cliente_diferente: boolean
+  situacao: string
+  pode_alterar: boolean
+  motivo: string | null
+  itens_atuais: LinhaVista[]
+  itens_depois: (LinhaVista & { antes: number | null })[]
+  total_atual: number | null
+  total_depois: number
+}
+type AlvoPedido = { numero?: string; blingId?: number }
 
 export const blingPreparar = (itens: LinhaPedidoLr[], pedidoId?: string) =>
   chamarFuncao<Conferencia>("bling", { acao: "preparar", pedido_id: pedidoId, itens })
 export const blingGerar = (a: { itens: LinhaPedidoLr[]; lembrar: { sku: string; codigo: string }[]; pedidoId?: string; confirmarRepetido?: boolean }) =>
   chamarFuncao<Gerado>("bling", { acao: "gerar", pedido_id: a.pedidoId, itens: a.itens, lembrar: a.lembrar, confirmar_repetido: a.confirmarRepetido })
+export const blingVerPedido = (a: AlvoPedido & { itens: LinhaPedidoLr[]; pedidoId?: string }) =>
+  chamarFuncao<PedidoExistente>("bling", { acao: "ver_pedido", numero: a.numero, bling_id: a.blingId, pedido_id: a.pedidoId, itens: a.itens })
+export const blingAdicionar = (a: AlvoPedido & { itens: LinhaPedidoLr[]; lembrar: { sku: string; codigo: string }[]; pedidoId?: string; confirmarRepetido?: boolean }) =>
+  chamarFuncao<Gerado>("bling", { acao: "adicionar", numero: a.numero, bling_id: a.blingId, pedido_id: a.pedidoId, itens: a.itens, lembrar: a.lembrar, confirmar_repetido: a.confirmarRepetido })
 export const blingConectarInicio = () => chamarFuncao<{ ok: true; url: string }>("bling", { acao: "conectar_inicio" })
 export const blingConectarFim = (code: string, state: string) => chamarFuncao<{ ok: true }>("bling", { acao: "conectar_fim", code, state })
 export const blingContatos = (busca: string) => chamarFuncao<{ ok: true; contatos: ContatoBling[] }>("bling", { acao: "contatos", busca })

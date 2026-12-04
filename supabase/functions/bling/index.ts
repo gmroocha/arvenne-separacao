@@ -9,21 +9,31 @@
 //   apagar_codigo    (gestor) sku
 //   preparar         pedido_id?, itens[{sku?,codigo?,qtd,valor?}]   → confere no Bling: código, nome, preço, total
 //   gerar            pedido_id?, itens[{sku?,codigo,qtd,valor?}], lembrar[{sku,codigo}], confirmar_repetido?
+//   ver_pedido       numero | bling_id, itens[...], pedido_id?  → o pedido de venda que já existe no Bling, com as peças
+//                    atuais, as de depois de adicionar e se pode mudar (só "Em aberto" e sem nota fiscal). Não grava nada.
+//   adicionar        numero | bling_id, itens[...], lembrar[...], pedido_id?, confirmar_repetido?  → relê o pedido no
+//                    Bling, soma as peças (PATCH só de itens), relê e devolve o total do Bling.
 // Com pedido_id, vale quem VÊ o pedido (RLS, com o login de quem chamou); sem ele, só o gestor.
 // Saída: { ok: true, ... } ou { erro } em português simples, com status 4xx/5xx.
 // Segredos (só no painel do Supabase): BLING_CLIENT_ID e BLING_CLIENT_SECRET.
 
 import { admin, comoUsuario, cors, json } from "../_shared/http.ts"
 import {
-  aplicarCodigos, buscarContatos, buscarProdutos, corpoPedido, criarPedido, dataHoje, ErroBling, limparCodigo, MAX_LINHAS,
-  observacaoPedido, precisaRenovar, renovarToken, totalDasLinhas, trocarCodigo, urlAutorizar, type Conexao, type FetchFn,
+  alterarItens, aplicarCodigos, buscarContatos, buscarPedido, buscarPedidoPorNumero, buscarProdutos, corpoAtualizacao, corpoPedido, criarPedido,
+  dataHoje, ErroBling, juntarItens, limparCodigo, linhasDoJunto, MAX_LINHAS, nomeSituacao, observacaoPedido, podeAlterar, precisaRenovar,
+  renovarToken, totalDasLinhas, totalDoJunto, trocarCodigo, urlAutorizar, type Conexao, type FetchFn, type PedidoBling,
 } from "../_shared/bling.ts"
 
 type Item = { sku?: unknown; codigo?: unknown; qtd?: unknown; valor?: unknown }
 type Corpo = {
   acao?: string; code?: string; state?: string; busca?: string; id?: unknown; nome?: unknown; sku?: unknown; codigo?: unknown
   pedido_id?: string; itens?: Item[]; lembrar?: { sku?: unknown; codigo?: unknown }[]; confirmar_repetido?: boolean
+  numero?: unknown; bling_id?: unknown
 }
+type Cliente = ReturnType<typeof comoUsuario>
+type Admin = ReturnType<typeof admin>
+type PedidoApp = { id: string; numero: string | null; cliente_nome: string | null; pedido_fornecedor_em: string | null }
+type Anterior = { bling_numero: string | null; bling_id: number; criado_em: string }
 type LinhaOk = { sku: string | null; codigo: string; qtd: number; valor: number | null }
 
 const f: FetchFn = (url, init) => fetch(url, init)
@@ -79,6 +89,78 @@ function linhasDe(itens: Item[] | undefined): LinhaOk[] {
     const sku = limparCodigo(i.sku) || null
     return { sku, codigo: limparCodigo(i.codigo) || sku || "", qtd, valor: valor == null ? null : Math.round(valor * 100) / 100 }
   })
+}
+
+// Pedido do app (com o login de quem chamou: a RLS responde se a pessoa o vê).
+async function pedidoDoApp(eu: Cliente, pedidoId: string): Promise<PedidoApp> {
+  if (!UUID.test(pedidoId)) throw new ErroBling("Pedido inválido.", 400)
+  const { data, error } = await eu.from("pedidos").select("id, numero, cliente_nome, pedido_fornecedor_em").eq("id", pedidoId).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) throw new ErroBling("Você não tem acesso a este pedido.", 403)
+  return data as PedidoApp
+}
+
+async function ultimoGerado(sb: Admin, pedido: PedidoApp | null): Promise<Anterior | null> {
+  if (!pedido) return null
+  return ((await sb.from("bling_pedidos").select("bling_numero, bling_id, criado_em").eq("pedido_id", pedido.id).order("criado_em", { ascending: false }).limit(1)).data?.[0] ?? null) as Anterior | null
+}
+
+// Confere as linhas no Bling. `usarMapa`: no preparar o código editado vence o lembrado; no gerar/adicionar o código já veio
+// conferido, então só confirmamos.
+async function resolverLinhas(sb: Admin, token: string, linhas: LinhaOk[], usarMapa: boolean) {
+  const skus = [...new Set(linhas.map((l) => l.sku).filter((s): s is string => !!s))]
+  const mapa: Record<string, string> = {}
+  if (skus.length) {
+    const { data } = await sb.from("bling_codigos").select("sku, codigo_bling").in("sku", skus)
+    for (const r of (data ?? []) as { sku: string; codigo_bling: string }[]) mapa[r.sku] = r.codigo_bling
+  }
+  const comCodigo = aplicarCodigos(linhas, usarMapa ? mapa : {})
+  const vistas = comCodigo.map((l) => ({ ...l, lembrado: !!(l.sku && mapa[l.sku] && l.codigo === mapa[l.sku]) }))
+  const produtos = await buscarProdutos(f, token, vistas.map((l) => l.codigo))
+  return vistas.map((l) => {
+    const p = produtos.get(l.codigo.toLowerCase())
+    return { ...l, produto: p ?? null, valor_final: l.valor ?? p?.preco ?? 0 }
+  })
+}
+
+// Lembra "SKU do app → código do Bling" que a pessoa trocou na tela.
+async function lembrarCodigos(sb: Admin, lista: Corpo["lembrar"], quem: string | null, avisos: string[]) {
+  const lembrar = (Array.isArray(lista) ? lista : [])
+    .map((l) => ({ sku: limparCodigo(l.sku), codigo: limparCodigo(l.codigo) })).filter((l) => l.sku && l.codigo && l.sku !== l.codigo).slice(0, MAX_LINHAS)
+  if (!lembrar.length) return
+  const { error } = await sb.from("bling_codigos").upsert(lembrar.map((l) => ({ sku: l.sku, codigo_bling: l.codigo, atualizado_por: quem, atualizado_em: new Date().toISOString() })))
+  if (error) { console.error("bling codigos", error.message); avisos.push("Não consegui lembrar os códigos trocados.") }
+}
+
+// Marca o passo "Pedido LR" no pedido do app. Com o login da pessoa: vale a RLS, o histórico (pedido_lr) e o avanço
+// automático da etapa no gatilho do banco.
+async function marcarPedidoDoApp(eu: Cliente, pedido: PedidoApp | null, numero: string, avisos: string[], feito: string) {
+  if (!pedido) return
+  const campos: Record<string, string> = { pedido_fornecedor_numero: numero }
+  if (!pedido.pedido_fornecedor_em) campos.pedido_fornecedor_em = new Date().toISOString()
+  const { error } = await eu.from("pedidos").update(campos).eq("id", pedido.id)
+  if (error) { console.error("bling pedido", error.message); avisos.push(`${feito}, mas não consegui marcar o passo como feito. Marque à mão.`) }
+}
+
+// Identifica o pedido de venda no Bling: pelo id (veio da lista do app) ou pelo número que a pessoa escreveu.
+function alvoDoPedido(corpo: Corpo): { blingId: number } | { numero: string } {
+  if (corpo.bling_id != null && corpo.bling_id !== "") {
+    const id = Number(corpo.bling_id)
+    if (!Number.isInteger(id) || id <= 0) throw new ErroBling("Pedido do Bling inválido.", 400)
+    return { blingId: id }
+  }
+  const numero = limparCodigo(corpo.numero)
+  if (!/^[0-9]{1,12}$/.test(numero)) throw new ErroBling("Informe o número do pedido no Bling (só números).", 400)
+  return { numero }
+}
+
+// Registro em `bling_pedidos` (sem migration): atualiza a linha do pedido se já existe (gerado pelo app), senão cria (pedido
+// que nasceu direto no Bling).
+async function registrarAdicao(sb: Admin, a: { pedidoId: string | null; bling: PedidoBling; itens: unknown[]; total: number; quem: string | null }) {
+  const { data } = await sb.from("bling_pedidos").select("id, pedido_id").eq("bling_id", a.bling.id)
+  const linha = ((data ?? []) as { id: string; pedido_id: string | null }[]).find((r) => (a.pedidoId ? r.pedido_id === a.pedidoId : true))
+  if (linha) return (await sb.from("bling_pedidos").update({ itens: a.itens, total: a.total }).eq("id", linha.id)).error
+  return (await sb.from("bling_pedidos").insert({ pedido_id: a.pedidoId, bling_id: a.bling.id, bling_numero: a.bling.numero, itens: a.itens, total: a.total, criado_por: a.quem })).error
 }
 
 Deno.serve(async (req) => {
@@ -156,36 +238,15 @@ Deno.serve(async (req) => {
 
     if (acao === "preparar" || acao === "gerar") {
       // Quem pode: com pedido, quem vê o pedido (a RLS responde pela própria pessoa); sem pedido, o gestor.
-      let pedido: { id: string; numero: string | null; cliente_nome: string | null; pedido_fornecedor_em: string | null } | null = null
-      if (corpo.pedido_id != null) {
-        if (!UUID.test(corpo.pedido_id)) return json({ erro: "Pedido inválido." }, 400)
-        const { data, error } = await eu.from("pedidos").select("id, numero, cliente_nome, pedido_fornecedor_em").eq("id", corpo.pedido_id).maybeSingle()
-        if (error) throw new Error(error.message)
-        if (!data) return json({ erro: "Você não tem acesso a este pedido." }, 403)
-        pedido = data as typeof pedido
-      } else soGestor()
+      let pedido: PedidoApp | null = null
+      if (corpo.pedido_id != null) pedido = await pedidoDoApp(eu, corpo.pedido_id)
+      else soGestor()
 
       const linhas = linhasDe(corpo.itens)
-      const anterior = pedido
-        ? ((await sb.from("bling_pedidos").select("bling_numero, bling_id, criado_em").eq("pedido_id", pedido.id).order("criado_em", { ascending: false }).limit(1)).data?.[0] ?? null) as
-            { bling_numero: string | null; bling_id: number; criado_em: string } | null
-        : null
+      const anterior = await ultimoGerado(sb, pedido)
 
       const token = await tokenValido(sb)
-      const skus = [...new Set(linhas.map((l) => l.sku).filter((s): s is string => !!s))]
-      const mapa: Record<string, string> = {}
-      if (skus.length) {
-        const { data } = await sb.from("bling_codigos").select("sku, codigo_bling").in("sku", skus)
-        for (const r of (data ?? []) as { sku: string; codigo_bling: string }[]) mapa[r.sku] = r.codigo_bling
-      }
-      // No preparar o código editado vence o lembrado; no gerar o código já veio conferido, então só confirmamos.
-      const comCodigo = aplicarCodigos(linhas, acao === "preparar" ? mapa : {})
-      const vistas = comCodigo.map((l) => ({ ...l, lembrado: !!(l.sku && mapa[l.sku] && l.codigo === mapa[l.sku]) }))
-      const produtos = await buscarProdutos(f, token, vistas.map((l) => l.codigo))
-      const resolvidas = vistas.map((l) => {
-        const p = produtos.get(l.codigo.toLowerCase())
-        return { ...l, produto: p ?? null, valor_final: l.valor ?? p?.preco ?? 0 }
-      })
+      const resolvidas = await resolverLinhas(sb, token, linhas, acao === "preparar")
 
       if (acao === "preparar") {
         return json({
@@ -224,21 +285,65 @@ Deno.serve(async (req) => {
       })
       if (erroRegistro) { console.error("bling registro", erroRegistro.message); avisos.push("O pedido foi criado no Bling, mas não ficou no histórico do app.") }
 
-      const lembrar = (Array.isArray(corpo.lembrar) ? corpo.lembrar : [])
-        .map((l) => ({ sku: limparCodigo(l.sku), codigo: limparCodigo(l.codigo) })).filter((l) => l.sku && l.codigo && l.sku !== l.codigo).slice(0, MAX_LINHAS)
-      if (lembrar.length) {
-        const { error } = await sb.from("bling_codigos").upsert(lembrar.map((l) => ({ sku: l.sku, codigo_bling: l.codigo, atualizado_por: quem, atualizado_em: new Date().toISOString() })))
-        if (error) { console.error("bling codigos", error.message); avisos.push("Não consegui lembrar os códigos trocados.") }
+      await lembrarCodigos(sb, corpo.lembrar, quem, avisos)
+      await marcarPedidoDoApp(eu, pedido, numero, avisos, "O pedido foi criado no Bling")
+      return json({ ok: true, bling_id: criado.id, numero, total, avisos })
+    }
+
+    if (acao === "ver_pedido" || acao === "adicionar") {
+      // Mesma permissão do gerar: com pedido, quem o vê; sem pedido, o gestor.
+      let pedido: PedidoApp | null = null
+      if (corpo.pedido_id != null) pedido = await pedidoDoApp(eu, corpo.pedido_id)
+      else soGestor()
+
+      const alvo = alvoDoPedido(corpo)
+      const linhas = linhasDe(corpo.itens)
+      const anterior = acao === "adicionar" ? await ultimoGerado(sb, pedido) : null
+      if (anterior && corpo.confirmar_repetido !== true) {
+        return json({ erro: `Este pedido já foi gerado no Bling (nº ${anterior.bling_numero ?? anterior.bling_id}). Confirme para adicionar mesmo assim.` }, 409)
       }
 
-      // Com o login da pessoa: vale a RLS, o histórico (pedido_lr) e o avanço automático da etapa no gatilho do banco.
-      if (pedido) {
-        const campos: Record<string, string> = { pedido_fornecedor_numero: numero }
-        if (!pedido.pedido_fornecedor_em) campos.pedido_fornecedor_em = new Date().toISOString()
-        const { error } = await eu.from("pedidos").update(campos).eq("id", pedido.id)
-        if (error) { console.error("bling pedido", error.message); avisos.push("O pedido foi criado no Bling, mas não consegui marcar o passo como feito. Marque à mão.") }
+      const token = await tokenValido(sb)
+      const resolvidas = await resolverLinhas(sb, token, linhas, false)
+      const faltam = resolvidas.filter((l) => !l.produto).map((l) => l.codigo)
+      if (faltam.length) return json({ erro: `Não achei no Bling: ${faltam.join(", ")}. Corrija o código e confira de novo.` }, 400)
+      const novas = resolvidas.map((l) => ({ produtoId: l.produto!.id, codigo: l.produto!.codigo, descricao: l.produto!.nome, qtd: l.qtd, valor: l.valor_final }))
+
+      // Sempre o estado de agora no Bling (não o que a tela viu): o pedido pode ter sido atendido ou faturado nesse meio tempo.
+      const bling = "blingId" in alvo ? await buscarPedido(f, token, alvo.blingId) : await buscarPedidoPorNumero(f, token, alvo.numero)
+      const permissao = podeAlterar(bling)
+      const junto = juntarItens(bling.itens, novas)
+
+      if (acao === "ver_pedido") {
+        const { data: con } = await sb.from("bling_conexao").select("contato_id").eq("id", true).maybeSingle()
+        const contatoApp = (con as { contato_id?: number | null } | null)?.contato_id ?? null
+        return json({
+          ok: true, bling_id: bling.id, numero: bling.numero, contato_nome: bling.contatoNome,
+          cliente_diferente: contatoApp != null && bling.contatoId != null && bling.contatoId !== contatoApp,
+          situacao: nomeSituacao(bling.situacaoId), pode_alterar: permissao.pode, motivo: permissao.motivo,
+          itens_atuais: linhasDoJunto(bling.itens.map((item) => ({ item, antes: item.quantidade }))).map(({ antes: _antes, ...l }) => l),
+          itens_depois: linhasDoJunto(junto), total_atual: bling.total, total_depois: totalDoJunto(junto),
+        })
       }
-      return json({ ok: true, bling_id: criado.id, numero, total, avisos })
+
+      // adicionar
+      if (!permissao.pode) throw new ErroBling(permissao.motivo ?? "Este pedido não pode mais receber peças.", 409)
+      await alterarItens(f, token, bling.id, corpoAtualizacao(junto))
+      const avisos: string[] = []
+      let depois: PedidoBling | null = null
+      try { depois = await buscarPedido(f, token, bling.id) } catch { avisos.push("As peças foram adicionadas, mas não consegui reler o pedido no Bling para conferir o total. Confira no Bling.") }
+      const total = depois?.total ?? totalDoJunto(junto)
+      const quem = await nomeDeQuem(req, sb)
+      const skuPorCodigo = new Map(resolvidas.map((l) => [l.produto!.codigo.toLowerCase(), l.sku]))
+      const itensRegistro = (depois?.itens ?? junto.map((j) => j.item)).map((i) => ({
+        sku: skuPorCodigo.get((i.codigo ?? "").toLowerCase()) ?? null, codigo: i.codigo ?? "", descricao: i.descricao ?? "", qtd: i.quantidade, valor: i.valor,
+      }))
+      const erroRegistro = await registrarAdicao(sb, { pedidoId: pedido?.id ?? null, bling, itens: itensRegistro, total, quem })
+      if (erroRegistro) { console.error("bling registro", erroRegistro.message); avisos.push("As peças foram adicionadas no Bling, mas o histórico do app não foi atualizado.") }
+
+      await lembrarCodigos(sb, corpo.lembrar, quem, avisos)
+      await marcarPedidoDoApp(eu, pedido, bling.numero, avisos, "As peças foram adicionadas no Bling")
+      return json({ ok: true, bling_id: bling.id, numero: bling.numero, total, avisos })
     }
 
     return json({ erro: "Ação desconhecida." }, 400)

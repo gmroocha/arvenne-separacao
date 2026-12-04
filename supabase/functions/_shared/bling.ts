@@ -11,6 +11,25 @@
 //    responde 201 com data.id (SEM o número); o número vem de GET /pedidos/vendas/{id} (data.numero).
 // Presumido (a documentação marca como obrigatório, mas não dá para testar sem a conta): `parcelas` (precisaria do id da
 // forma de pagamento) NÃO é enviado; se o Bling recusar, a mensagem dele aparece na tela traduzida.
+//
+// Adicionar peças a um pedido que já existe (04/12/2026):
+// Conferido na referência/changelog oficial (developer.bling.com.br, lido em 04/12/2026):
+//  - GET /pedidos/vendas/{id} ("Obtém um pedido de venda pelo ID") e PUT /pedidos/vendas/{id} ("Altera um pedido de venda").
+//  - PUT SUBSTITUI o recurso por completo: o guia "Atualização total (PUT) e parcial (PATCH)" diz que o campo omitido é
+//    removido ou volta ao padrão, sem recuperação. Por isso NÃO usamos PUT.
+//  - PATCH /pedidos/vendas/{id} existe desde a v358 (nov/2026): "só os campos informados são alterados; em itens e
+//    parcelas, o item com id já cadastrado é atualizado, os demais permanecem, e o item sem id é incluído".
+//    Mandamos só `itens`: {id, quantidade} para a linha que somou, e a linha completa (sem id) para a peça nova.
+//    Assim parcelas, transporte, desconto e observações do pedido ficam como estavam.
+//  - Os ids de situação são personalizáveis por conta (a doc diz isso); os da Bling "de fábrica" são 6 Em aberto,
+//    9 Atendido, 12 Cancelado, 15 Em andamento, 18 Venda agenciada, 21 Em digitação, 24 Verificado.
+// Presumido (não deu para abrir o OpenAPI, só o índice da documentação; não dá para testar sem a conta):
+//  - o filtro `numero` em GET /pedidos/vendas (conferimos o número de cada item devolvido, então um filtro ignorado
+//    não faz o app pegar o pedido errado: no pior caso diz "não achei");
+//  - os nomes dos campos do GET /pedidos/vendas/{id}: situacao.id, notaFiscal.id, contato.nome, itens[].{id, codigo,
+//    descricao, quantidade, valor, produto.id}, total e totalProdutos;
+//  - que a situação "Em aberto" é o id 6 nesta conta (se não for, o app só recusa: nunca altera pedido que não conhece);
+//  - que o PATCH aceita item {id, quantidade} sem repetir o resto da linha (se recusar, a mensagem do Bling aparece traduzida).
 
 export const BLING_API = "https://api.bling.com.br/Api/v3"
 export const BLING_AUTORIZAR = "https://www.bling.com.br/Api/v3/oauth/authorize"
@@ -85,6 +104,8 @@ export function totalDasLinhas(linhas: { qtd: number; valor: number }[]): number
 
 export type LinhaPedido = { produtoId: number; codigo: string; descricao: string; qtd: number; valor: number }
 
+const itemNovo = (i: LinhaPedido) => ({ codigo: i.codigo, descricao: i.descricao, quantidade: i.qtd, valor: i.valor, produto: { id: i.produtoId } })
+
 export function corpoPedido(a: { contatoId: number; hoje: string; itens: LinhaPedido[]; observacoes: string }) {
   return {
     contato: { id: a.contatoId },
@@ -92,13 +113,7 @@ export function corpoPedido(a: { contatoId: number; hoje: string; itens: LinhaPe
     dataSaida: a.hoje,
     dataPrevista: a.hoje,
     observacoes: a.observacoes,
-    itens: a.itens.map((i) => ({
-      codigo: i.codigo,
-      descricao: i.descricao,
-      quantidade: i.qtd,
-      valor: i.valor,
-      produto: { id: i.produtoId },
-    })),
+    itens: a.itens.map(itemNovo),
   }
 }
 
@@ -151,7 +166,7 @@ export const trocarCodigo = (f: FetchFn, id: string, segredo: string, code: stri
 export const renovarToken = (f: FetchFn, id: string, segredo: string, refresh: string, agora: number) =>
   pedirToken(f, id, segredo, { grant_type: "refresh_token", refresh_token: refresh }, agora)
 
-export async function chamar(f: FetchFn, token: string, metodo: "GET" | "POST", caminho: string, opcoes: { consulta?: [string, string][]; corpo?: unknown } = {}): Promise<Resposta> {
+export async function chamar(f: FetchFn, token: string, metodo: "GET" | "POST" | "PUT" | "PATCH", caminho: string, opcoes: { consulta?: [string, string][]; corpo?: unknown } = {}): Promise<Resposta> {
   const url = new URL(`${BLING_API}${caminho}`)
   for (const [k, v] of opcoes.consulta ?? []) url.searchParams.append(k, v)
   const r = await f(url.toString(), {
@@ -208,4 +223,117 @@ export async function criarPedido(f: FetchFn, token: string, corpo: unknown): Pr
     // O pedido já existe no Bling; sem o número, guardamos o id e a tela avisa.
   }
   return { id, numero }
+}
+
+// ---- Adicionar peças a um pedido de venda que já existe ---------------------------------------------------------
+
+export type ItemBling = { id?: number; codigo?: string; descricao?: string; quantidade: number; valor: number; produto?: { id?: number } | null }
+export type PedidoBling = {
+  id: number
+  numero: string
+  contatoId: number | null
+  contatoNome: string
+  situacaoId: number | null
+  notaFiscalId: number | null
+  itens: ItemBling[]
+  total: number | null
+}
+
+export const SITUACAO_EM_ABERTO = 6
+const NOMES_SITUACAO: Record<number, string> = { 6: "Em aberto", 9: "Atendido", 12: "Cancelado", 15: "Em andamento", 18: "Venda agenciada", 21: "Em digitação", 24: "Verificado" }
+export const nomeSituacao = (id: number | null) => (id == null ? "sem situação" : (NOMES_SITUACAO[id] ?? `situação ${id}`))
+
+const numeroOuNulo = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null)
+
+type DadosPedido = {
+  id?: number; numero?: number | string; situacao?: { id?: number } | null; notaFiscal?: { id?: number } | null
+  contato?: { id?: number; nome?: string } | null; total?: number | string; totalProdutos?: number | string
+  itens?: { id?: number; codigo?: string; descricao?: string; quantidade?: number | string; valor?: number | string; produto?: { id?: number } | null }[]
+}
+
+function lerPedido(d: DadosPedido | undefined | null): PedidoBling {
+  if (!d || typeof d.id !== "number") throw new ErroBling("O Bling não devolveu o pedido. Confira o número e tente de novo.", 502)
+  return {
+    id: d.id,
+    numero: d.numero != null ? String(d.numero) : String(d.id),
+    contatoId: d.contato?.id ?? null,
+    contatoNome: d.contato?.nome ?? "",
+    situacaoId: d.situacao?.id ?? null,
+    notaFiscalId: d.notaFiscal?.id || null,
+    total: numeroOuNulo(d.total) ?? numeroOuNulo(d.totalProdutos),
+    itens: (d.itens ?? []).map((i) => ({
+      ...(typeof i.id === "number" ? { id: i.id } : {}),
+      codigo: i.codigo ?? "",
+      descricao: i.descricao ?? "",
+      quantidade: numeroOuNulo(i.quantidade) ?? 0,
+      valor: numeroOuNulo(i.valor) ?? 0,
+      produto: i.produto ?? null,
+    })),
+  }
+}
+
+export async function buscarPedido(f: FetchFn, token: string, id: number): Promise<PedidoBling> {
+  const j = exigir(await chamar(f, token, "GET", `/pedidos/vendas/${id}`)) as { data?: DadosPedido } | null
+  return lerPedido(j?.data)
+}
+
+// Pelo número que a pessoa vê no Bling. Confere o número de cada item da lista (não confia no filtro).
+export async function buscarPedidoPorNumero(f: FetchFn, token: string, numero: string): Promise<PedidoBling> {
+  const j = exigir(await chamar(f, token, "GET", "/pedidos/vendas", { consulta: [["numero", numero], ["limite", "10"]] })) as { data?: { id?: number; numero?: number | string }[] } | null
+  const achado = (j?.data ?? []).find((p) => typeof p.id === "number" && String(p.numero) === numero)
+  if (!achado) throw new ErroBling(`Não achei o pedido nº ${numero} no Bling da LR. Confira o número.`, 404)
+  return buscarPedido(f, token, achado.id as number)
+}
+
+// Só pedido "Em aberto" e sem nota fiscal pode receber peça. O motivo vai para a tela em português.
+export function podeAlterar(p: Pick<PedidoBling, "situacaoId" | "notaFiscalId">): { pode: boolean; motivo: string | null } {
+  if (p.notaFiscalId) return { pode: false, motivo: "Este pedido já tem nota fiscal no Bling e não pode mais receber peças." }
+  if (p.situacaoId !== SITUACAO_EM_ABERTO)
+    return { pode: false, motivo: `Este pedido está como "${nomeSituacao(p.situacaoId)}" no Bling. Só pedido "Em aberto" pode receber peças.` }
+  return { pode: true, motivo: null }
+}
+
+// Linha depois de juntar: `antes` é a quantidade que já estava no pedido (null = linha nova).
+export type ItemJunto = { item: ItemBling; antes: number | null }
+
+const centavos = (n: number) => Math.round(n * 100)
+
+// Peça igual (mesmo produto, ou mesmo código sem diferenciar maiúsculas) E mesmo valor soma a quantidade, mantendo o id da
+// linha; valor diferente vira linha nova. Linhas que não casam seguem como vieram.
+export function juntarItens(existentes: ItemBling[], novos: LinhaPedido[]): ItemJunto[] {
+  const lista: ItemJunto[] = existentes.map((item) => ({ item: { ...item }, antes: item.quantidade }))
+  for (const n of novos) {
+    const igual = lista.find(({ item }) =>
+      centavos(item.valor) === centavos(n.valor) &&
+      ((item.produto?.id != null && item.produto.id === n.produtoId) || (!!item.codigo && item.codigo.toLowerCase() === n.codigo.toLowerCase())))
+    if (igual) igual.item.quantidade += n.qtd
+    else lista.push({ item: { codigo: n.codigo, descricao: n.descricao, quantidade: n.qtd, valor: n.valor, produto: { id: n.produtoId } }, antes: null })
+  }
+  return lista
+}
+
+// Corpo do PATCH: só `itens`. Linha que já existia e mudou vai como {id, quantidade}; linha nova vai completa e sem id; o que
+// não mudou nem entra (o Bling mantém). O resto do pedido (parcelas, transporte, observações...) nem é mencionado.
+export function corpoAtualizacao(junto: ItemJunto[]) {
+  const itens: Record<string, unknown>[] = []
+  for (const { item, antes } of junto) {
+    if (antes === null) {
+      const { id: _id, ...semId } = item
+      itens.push(semId)
+    } else if (item.quantidade !== antes) {
+      if (item.id == null) throw new ErroBling("O Bling não deu o código de uma linha do pedido. Some a quantidade direto no Bling.", 502)
+      itens.push({ id: item.id, quantidade: item.quantidade })
+    }
+  }
+  return { itens }
+}
+
+export const linhasDoJunto = (junto: ItemJunto[]) => junto.map(({ item, antes }) => ({
+  codigo: item.codigo ?? "", descricao: item.descricao ?? "", qtd: item.quantidade, valor: item.valor, antes,
+}))
+
+export const totalDoJunto = (junto: ItemJunto[]) => totalDasLinhas(junto.map(({ item }) => ({ qtd: item.quantidade, valor: item.valor })))
+
+export async function alterarItens(f: FetchFn, token: string, id: number, corpo: unknown): Promise<void> {
+  exigir(await chamar(f, token, "PATCH", `/pedidos/vendas/${id}`, { corpo }))
 }

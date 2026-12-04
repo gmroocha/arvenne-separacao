@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Check, CircleCheck, ClipboardPaste, Copy, Plus, RefreshCw, Send, StickyNote, Trash2, TriangleAlert, X } from "lucide-react"
+import { Check, CircleCheck, ClipboardPaste, Copy, FilePlus2, Plus, RefreshCw, Send, StickyNote, Trash2, TriangleAlert, X } from "lucide-react"
+import AdicionarAPedido from "@/components/bling/AdicionarAPedido"
 import CampoReais from "@/components/CampoReais"
 import Foto from "@/components/Foto"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -66,6 +67,8 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
   const [confirmando, setConfirmando] = useState(false)
   const [repetir, setRepetir] = useState(false)
   const [gerado, setGerado] = useState<Gerado | null>(null)
+  const [adicionou, setAdicionou] = useState(false) // o sucesso foi "adicionou a pedido existente", não "gerou"
+  const [escolhendo, setEscolhendo] = useState(false)
   // Página PDV LR: códigos que o Bling não achou saem da lista e ficam só aqui, para copiar, corrigir ou excluir.
   const [naoAchados, setNaoAchados] = useState<NaoAchado[]>([])
   const [corrigindo, setCorrigindo] = useState<{ codigo: string; texto: string } | null>(null)
@@ -189,6 +192,15 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
     }
   }
 
+  // Pedido que já existia no Bling: o total vem do Bling, relido depois de somar as peças.
+  function adicionado(r: Gerado) {
+    setEscolhendo(false)
+    setAdicionou(true)
+    setGerado(r)
+    for (const k of [["bling"], ["pedido", pedidoId], ["pedidos"]]) void qc.invalidateQueries({ queryKey: k })
+    aoGerar?.(r)
+  }
+
   const avisoNaoAchados = naoAchados.length > 0 && (
     <Alert variant="destructive" aria-label="Códigos não encontrados no Bling">
       <TriangleAlert />
@@ -254,13 +266,13 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
     return (
       <div className="flex flex-col gap-3">
         {avisoNaoAchados}
-        <Alert aria-label="Pedido gerado no Bling">
+        <Alert aria-label={adicionou ? "Peças adicionadas ao pedido" : "Pedido gerado no Bling"}>
           <CircleCheck />
-          <AlertTitle>Pedido nº {gerado.numero} gerado no Bling</AlertTitle>
+          <AlertTitle>{adicionou ? `Peças adicionadas ao pedido nº ${gerado.numero}` : `Pedido nº ${gerado.numero} gerado no Bling`}</AlertTitle>
           <AlertDescription>
             Total no Bling: {reais(gerado.total)}.
             {!pedidoId && (
-              <Button className="mt-2 w-full sm:w-fit" variant="outline" size="toque" onClick={() => { setGerado(null); setLinhas([]); setConferencia(null); setRepetir(false); setNaoAchados([]) }}>
+              <Button className="mt-2 w-full sm:w-fit" variant="outline" size="toque" onClick={() => { setGerado(null); setAdicionou(false); setLinhas([]); setConferencia(null); setRepetir(false); setNaoAchados([]) }}>
                 <Plus /> Montar outro pedido
               </Button>
             )}
@@ -381,8 +393,21 @@ export default function MontarPedidoLr({ pedidoId, inicial, aoGerar, fixarAcoes 
           <Button size="xl" className="w-full sm:w-fit" disabled={!podeGerar} onClick={() => { setRepetir(false); setConfirmando(true) }}>
             <Send /> Gerar pedido no Bling
           </Button>
+          <Button variant="outline" size="xl" className="w-full sm:w-fit" disabled={!podeGerar} onClick={() => setEscolhendo(true)}>
+            <FilePlus2 /> Adicionar a pedido existente
+          </Button>
         </div>
       </div>
+
+      <AdicionarAPedido
+        aberto={escolhendo}
+        aoFechar={() => setEscolhendo(false)}
+        itens={itens(true)}
+        lembrar={linhas.filter((l) => l.lembrar && l.sku && l.codigo.trim() !== l.sku && !l.lembrado).map((l) => ({ sku: l.sku!, codigo: l.codigo.trim() }))}
+        pedidoId={pedidoId}
+        jaGerado={conferencia?.ja_gerado ?? null}
+        aoAdicionar={adicionado}
+      />
 
       <Dialog open={confirmando} onOpenChange={(a) => !ocupado && setConfirmando(a)}>
         <DialogContent>

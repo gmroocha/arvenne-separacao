@@ -264,3 +264,143 @@ test("página PDV LR: o botão Conectar pede a URL de autorização à função 
   await expect.poll(() => sim.bloqueadas.length).toBeGreaterThan(0)
   expect(sim.bloqueadas.every((u) => u.startsWith("https://www.bling.com.br/Api/v3/oauth/authorize"))).toBe(true)
 })
+
+// ---- adicionar a pedido de venda que já existe ----------------------------------------------------------------------
+// Pedidos de venda de mentira no Bling da LR: 4100 em aberto (2 anéis), 4101 atendido, 4102 com nota fiscal e 4103 em aberto de outro cliente.
+const pedidoLr = (id, extra = {}) => ({
+  id, situacao: 6, notaFiscal: false, contato: { id: 77, nome: "Arvenne Pratas" },
+  itens: [{ codigo: "ANEL-001", descricao: "Anel Liso", qtd: 2, valor: 12.5 }], ...extra,
+})
+const adicionou = () => sim.bling.chamadas.filter((c) => c.acao === "adicionar")
+
+async function prepararPdv() {
+  sim = await criarSimulacao({ status: "novo", papel: "gestor" })
+  sim.bling.produtos = { "ANEL-001": { nome: "Anel Liso", preco: 12.5 }, "BR-2": { nome: "Brinco Argola", preco: 8 } }
+  sim.bling.pedidos = {
+    4100: pedidoLr(91), 4101: pedidoLr(92, { situacao: 9 }), 4102: pedidoLr(93, { notaFiscal: true }),
+    4103: pedidoLr(94, { contato: { id: 5, nome: "Outra Joalheria" } }),
+  }
+  await sim.banco.query("insert into bling_conexao(id, access_token, refresh_token, expira_em, contato_id, contato_nome) values (true,'t','r', now() + interval '6 hours', 77, 'Arvenne Pratas')")
+  await sim.banco.query("insert into bling_codigos(sku, codigo_bling) values ('AN-1','ANEL-001')")
+  await sim.banco.query(`insert into bling_pedidos(pedido_id, bling_id, bling_numero, total, itens, criado_por)
+    values (null, 91, '4100', 25, '[{"sku":"AN-1","codigo":"ANEL-001","descricao":"Anel Liso","qtd":2,"valor":12.5}]', 'Teste')`)
+}
+async function montarPdv(page) {
+  await page.goto("/pdv-lr")
+  await page.getByRole("button", { name: "Colar lista" }).click()
+  await page.getByLabel("Lista de peças").fill("AN-1 x1\nBR-2 2")
+  await page.getByRole("button", { name: "Adicionar à lista" }).click()
+  await expect(page.getByRole("button", { name: "Adicionar a pedido existente" })).toBeDisabled() // antes de conferir não libera
+  await page.getByRole("button", { name: "Conferir no Bling" }).click()
+  await expect(page.getByLabel("Total no Bling")).toContainText(/R\$\s*28,50/) // 1 x 12,50 + 2 x 8
+}
+
+test("página PDV LR: adicionar a pedido existente escolhendo da lista soma a peça repetida e põe a nova em linha própria", async ({ page, context, baseURL }, info) => {
+  await prepararPdv()
+  await sim.instalar(context, baseURL)
+  await montarPdv(page)
+  await expect(page.getByRole("button", { name: "Adicionar a pedido existente" })).toBeEnabled()
+  await page.getByRole("button", { name: "Adicionar a pedido existente" }).click()
+  const escolher = page.getByRole("dialog", { name: "Adicionar a qual pedido?" })
+  await expect(escolher.getByLabel("Número do pedido no Bling")).toBeVisible()
+  await expect(escolher.getByRole("button", { name: "Escolher o pedido nº 4100" })).toContainText("ANEL-001 ×2")
+  await semRolagemLateral(page)
+  await capturarTemas(page, "bling-adicionar-escolher", info)
+
+  await escolher.getByRole("button", { name: "Escolher o pedido nº 4100" }).click()
+  const confirmar = page.getByRole("dialog", { name: "Adicionar ao pedido nº 4100?" })
+  await expect(confirmar).toContainText("Arvenne Pratas")
+  await expect(confirmar).toContainText("Em aberto")
+  await expect(confirmar.getByRole("region", { name: "Peças que vão entrar" })).toContainText("2 → 3")
+  await expect(confirmar.getByRole("region", { name: "Peças que vão entrar" })).toContainText("BR-2novo ×2")
+  await expect(confirmar).toContainText(/R\$\s*53,50/) // total depois, calculado pela função
+  await expect(confirmar.getByRole("alert")).toHaveCount(0)
+  await semRolagemLateral(page)
+  await capturarTemas(page, "bling-adicionar-confirmar", info)
+  await confirmar.getByRole("button", { name: "Adicionar agora" }).click()
+
+  const ok = page.getByRole("alert", { name: "Peças adicionadas ao pedido" })
+  await expect(ok).toContainText("Peças adicionadas ao pedido nº 4100")
+  await expect(ok).toContainText(/Total no Bling: R\$\s*53,50/)
+  expect(adicionou()).toHaveLength(1)
+  expect(adicionou()[0]).toMatchObject({ bling_id: 91, itens: [{ sku: "AN-1", codigo: "ANEL-001", qtd: 1, valor: 12.5 }, { sku: "BR-2", codigo: "BR-2", qtd: 2, valor: 8 }] })
+  expect(adicionou()[0].pedido_id).toBeUndefined()
+  expect(sim.bling.pedidos[4100].itens.map((i) => [i.codigo, i.qtd])).toEqual([["ANEL-001", 3], ["BR-2", 2]])
+  expect(gerou()).toHaveLength(0)
+  // O pedido aparece atualizado em "Últimos pedidos gerados", sem virar um segundo registro.
+  await page.getByRole("button", { name: "Montar outro pedido" }).click()
+  const lista = page.getByRole("list", { name: "Pedidos gerados no Bling" })
+  await expect(lista.getByRole("listitem")).toHaveCount(1)
+  await expect(lista).toContainText("ANEL-001 ×3, BR-2 ×2")
+  await expect(lista).toContainText(/R\$\s*53,50/)
+  expect(sim.bloqueadas).toEqual([])
+})
+
+test("página PDV LR: adicionar pelo nº do pedido; atendido ou com nota fica bloqueado com o motivo; cliente diferente só avisa", async ({ page, context, baseURL }, info) => {
+  await prepararPdv()
+  await sim.instalar(context, baseURL)
+  await montarPdv(page)
+  await page.getByRole("button", { name: "Adicionar a pedido existente" }).click()
+  const escolher = page.getByRole("dialog", { name: "Adicionar a qual pedido?" })
+  const buscar = async (n) => { await escolher.getByLabel("Número do pedido no Bling").fill(n); await escolher.getByRole("button", { name: "Buscar" }).click() }
+
+  await buscar("4101")
+  const atendido = page.getByRole("dialog", { name: "Adicionar ao pedido nº 4101?" })
+  await expect(atendido.getByRole("alert", { name: "Pedido que não pode mudar" })).toContainText(/"Atendido".*Em aberto/)
+  await expect(atendido.getByRole("button", { name: "Adicionar agora" })).toBeDisabled()
+  await semRolagemLateral(page)
+  await capturarTemas(page, "bling-adicionar-bloqueado", info)
+  await atendido.getByRole("button", { name: "Voltar" }).click()
+
+  await buscar("4102")
+  const comNota = page.getByRole("dialog", { name: "Adicionar ao pedido nº 4102?" })
+  await expect(comNota.getByRole("alert", { name: "Pedido que não pode mudar" })).toContainText("nota fiscal")
+  await expect(comNota.getByRole("button", { name: "Adicionar agora" })).toBeDisabled()
+  await comNota.getByRole("button", { name: "Voltar" }).click()
+
+  await buscar("9999")
+  await expect(page.getByText(/Não achei o pedido nº 9999/)).toBeVisible()
+  await expect(escolher).toBeVisible() // continua na escolha para tentar outro número
+
+  await buscar("4103")
+  const outro = page.getByRole("dialog", { name: "Adicionar ao pedido nº 4103?" })
+  await expect(outro.getByRole("alert", { name: "Cliente diferente" })).toContainText("Outra Joalheria")
+  await semRolagemLateral(page)
+  await capturarTemas(page, "bling-adicionar-cliente-diferente", info)
+  await outro.getByRole("button", { name: "Adicionar agora" }).click()
+  await expect(page.getByRole("alert", { name: "Peças adicionadas ao pedido" })).toContainText("nº 4103")
+  expect(adicionou()).toHaveLength(1)
+  expect(adicionou()[0]).toMatchObject({ numero: "4103" })
+  // O pedido não era do app: ganhou um registro novo no histórico.
+  expect((await sim.one("select count(*)::int n from bling_pedidos where bling_id=94")).n).toBe(1)
+  expect(sim.bloqueadas).toEqual([])
+})
+
+test("etapa Nota fiscal: adicionar a pedido existente marca o passo Pedido LR com o nº do pedido escolhido", async ({ page, context, baseURL }) => {
+  const id = await preparar()
+  sim.bling.pedidos = { 4100: pedidoLr(91) }
+  await sim.instalar(context, baseURL)
+  await page.goto(`/pedidos/${id}`)
+  await page.getByRole("button", { name: "Gerar no Bling", exact: true }).click()
+  const folha = page.getByRole("dialog", { name: "Gerar pedido no Bling" })
+  await folha.getByLabel("Código no Bling da linha 2").fill("COLAR-3")
+  await folha.getByRole("button", { name: "Conferir no Bling" }).click()
+  await expect(folha.getByLabel("Total no Bling")).toContainText(/R\$\s*45,00/) // 2 x 12,50 + 1 x 20
+  await folha.getByRole("button", { name: "Adicionar a pedido existente" }).click()
+  const escolher = page.getByRole("dialog", { name: "Adicionar a qual pedido?" })
+  await escolher.getByLabel("Número do pedido no Bling").fill("4100")
+  await escolher.getByRole("button", { name: "Buscar" }).click()
+  const confirmar = page.getByRole("dialog", { name: "Adicionar ao pedido nº 4100?" })
+  await expect(confirmar.getByRole("region", { name: "Peças que vão entrar" })).toContainText("2 → 4")
+  await confirmar.getByRole("button", { name: "Adicionar agora" }).click()
+  await expect.poll(async () => (await LR(id)).n).toBe("4100")
+  expect((await LR(id)).em).not.toBeNull()
+  expect(adicionou()[0]).toMatchObject({
+    pedido_id: id, numero: "4100", confirmar_repetido: false, lembrar: [{ sku: "CO-3", codigo: "COLAR-3" }],
+    itens: [{ sku: "AN-1", codigo: "ANEL-001", qtd: 2, valor: 12.5 }, { sku: "CO-3", codigo: "COLAR-3", qtd: 1, valor: 20 }],
+  })
+  expect(sim.bling.pedidos[4100].itens.map((i) => [i.codigo, i.qtd])).toEqual([["ANEL-001", 4], ["COLAR-3", 1]])
+  await expect(page.getByRole("dialog", { name: "Gerar pedido no Bling" })).toBeHidden()
+  await expect(page.getByRole("region", { name: /Notifications/ }).getByText("Peças adicionadas ao pedido nº 4100")).toBeVisible()
+  expect(sim.bloqueadas).toEqual([])
+})

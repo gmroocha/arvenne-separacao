@@ -290,3 +290,157 @@ test('segredos faltando: erro claro, sem vazar nada', async () => {
   expect(r.erro).toMatch(/BLING_CLIENT_ID/)
   vi.stubGlobal('Deno', { serve: () => {}, env: { get: (k) => (k === 'BLING_CLIENT_ID' ? 'id-ficticio' : k === 'BLING_CLIENT_SECRET' ? 'segredo-ficticio' : 'x') } })
 })
+
+// ---- adicionar a pedido de venda que já existe ----------------------------------------------------------------------
+const PEDIDO_BLING = (extra = {}) => ({
+  id: 555, numero: 1234, situacao: { id: 6 }, contato: { id: 77, nome: 'Arvenne Pratas' }, total: 25,
+  itens: [{ id: 1, codigo: 'ANEL-001', descricao: 'Anel Liso', quantidade: 2, valor: 12.5, produto: { id: 11 } }], ...extra,
+})
+// Bling falso com um pedido de venda que muda de verdade depois do PATCH (o GET seguinte já vem com as peças somadas).
+function blingComPedido(inicial = PEDIDO_BLING()) {
+  const estado = { pedido: inicial }
+  const f = blingFalso({
+    ...ROTAS,
+    'GET /Api/v3/pedidos/vendas': () => ({ corpo: { data: [{ id: estado.pedido.id, numero: estado.pedido.numero }] } }),
+    'GET /Api/v3/pedidos/vendas/555': () => ({ corpo: { data: estado.pedido } }),
+    'PATCH /Api/v3/pedidos/vendas/555': (_u, init) => {
+      const { itens } = JSON.parse(init.body)
+      for (const i of itens) {
+        const velho = estado.pedido.itens.find((x) => x.id === i.id)
+        if (velho) velho.quantidade = i.quantidade
+        else estado.pedido.itens.push({ id: 100 + estado.pedido.itens.length, ...i })
+      }
+      estado.pedido.total = estado.pedido.itens.reduce((s, i) => s + i.quantidade * i.valor, 0)
+      return { corpo: null }
+    },
+  })
+  return { estado, f }
+}
+const pecas = [{ sku: 'AN-1', codigo: 'ANEL-001', qtd: 1, valor: 12.5 }, { sku: 'BR-X', codigo: 'BR-2', qtd: 2, valor: 8 }]
+const alteracoes = () => sim.bling.filter((c) => c.metodo === 'PATCH' || c.metodo === 'PUT')
+
+test('ver_pedido: mostra o pedido do Bling, o que já tem e como fica, sem gravar nada', async () => {
+  vi.stubGlobal('fetch', blingComPedido().f)
+  const r = await ler(await chamar({ acao: 'ver_pedido', numero: '1234', itens: pecas }))
+  expect(r).toMatchObject({ status: 200, bling_id: 555, numero: '1234', contato_nome: 'Arvenne Pratas', situacao: 'Em aberto', pode_alterar: true, motivo: null, cliente_diferente: false, total_depois: 53.5 })
+  expect(r.itens_atuais).toEqual([{ codigo: 'ANEL-001', descricao: 'Anel Liso', qtd: 2, valor: 12.5 }])
+  expect(r.itens_depois).toEqual([
+    { codigo: 'ANEL-001', descricao: 'Anel Liso', qtd: 3, valor: 12.5, antes: 2 },
+    { codigo: 'BR-2', descricao: 'Brinco', qtd: 2, valor: 8, antes: null },
+  ])
+  expect(sim.bling.find((c) => c.caminho.endsWith('/pedidos/vendas')).consulta.get('numero')).toBe('1234')
+  expect(alteracoes()).toHaveLength(0)
+  expect(sim.tabelas.bling_pedidos).toHaveLength(0)
+  // cliente do pedido diferente da Arvenne escolhida: só avisa
+  vi.stubGlobal('fetch', blingComPedido(PEDIDO_BLING({ contato: { id: 5, nome: 'Outra' } })).f)
+  expect((await ler(await chamar({ acao: 'ver_pedido', bling_id: 555, itens: pecas }))).cliente_diferente).toBe(true)
+})
+
+test('adicionar: relê o pedido, faz o PATCH só de itens (soma a repetida, linha nova para a outra), relê e usa o total do Bling', async () => {
+  const { estado, f } = blingComPedido()
+  vi.stubGlobal('fetch', f)
+  const r = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: pecas, lembrar: [{ sku: 'BR-X', codigo: 'BR-2' }] }))
+  expect(r).toMatchObject({ status: 200, ok: true, bling_id: 555, numero: '1234', total: 53.5, avisos: [] })
+  expect(sim.bling.map((c) => `${c.metodo} ${c.caminho.replace('/Api/v3', '')}`).filter((c) => c.includes('pedidos'))).toEqual([
+    'GET /pedidos/vendas', 'GET /pedidos/vendas/555', 'PATCH /pedidos/vendas/555', 'GET /pedidos/vendas/555',
+  ])
+  expect(JSON.parse(alteracoes()[0].corpo)).toEqual({
+    itens: [{ id: 1, quantidade: 3 }, { codigo: 'BR-2', descricao: 'Brinco', quantidade: 2, valor: 8, produto: { id: 12 } }],
+  })
+  expect(estado.pedido.itens.map((i) => i.quantidade)).toEqual([3, 2])
+  expect(sim.tabelas.bling_codigos.find((c) => c.sku === 'BR-X')?.codigo_bling).toBe('BR-2')
+})
+
+test('adicionar: pedido atendido, com nota fiscal ou que não existe recusa SEM alterar nada', async () => {
+  for (const [extra, motivo] of [[{ situacao: { id: 9 } }, /"Atendido".*Em aberto/], [{ notaFiscal: { id: 9 } }, /nota fiscal/]]) {
+    vi.stubGlobal('fetch', blingComPedido(PEDIDO_BLING(extra)).f)
+    sim.bling = []
+    const r = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: pecas }))
+    expect(r.status).toBe(409)
+    expect(r.erro).toMatch(motivo)
+    expect(alteracoes()).toHaveLength(0)
+    const v = await ler(await chamar({ acao: 'ver_pedido', numero: '1234', itens: pecas }))
+    expect(v).toMatchObject({ status: 200, pode_alterar: false })
+    expect(v.motivo).toMatch(motivo)
+  }
+  expect(sim.tabelas.bling_pedidos).toHaveLength(0)
+  vi.stubGlobal('fetch', blingComPedido().f)
+  const sem = await ler(await chamar({ acao: 'adicionar', numero: '9999', itens: pecas }))
+  expect(sem.status).toBe(404)
+  expect(alteracoes()).toHaveLength(0)
+})
+
+test('adicionar: código que o Bling não acha, número inválido e quantidade inválida não chegam ao PATCH', async () => {
+  vi.stubGlobal('fetch', blingComPedido().f)
+  const faltando = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: [{ sku: 'ZZ', codigo: 'ZZ-9', qtd: 1, valor: 1 }] }))
+  expect(faltando.status).toBe(400)
+  expect(faltando.erro).toMatch(/ZZ-9/)
+  for (const corpo of [{ numero: 'abc' }, { numero: '' }, { bling_id: -3 }, { bling_id: 'x' }])
+    expect((await ler(await chamar({ acao: 'adicionar', itens: pecas, ...corpo }))).status, JSON.stringify(corpo)).toBe(400)
+  expect((await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: [{ sku: 'A', codigo: 'BR-2', qtd: 0 }] }))).status).toBe(400)
+  expect(alteracoes()).toHaveLength(0)
+})
+
+test('adicionar: funcionária só com pedido que vê; sem pedido ou sem ver, 403 sem chamar o Bling', async () => {
+  sim.gestor = false
+  vi.stubGlobal('fetch', blingComPedido().f)
+  for (const acao of ['ver_pedido', 'adicionar']) {
+    expect((await ler(await chamar({ acao, numero: '1234', itens: pecas }))).status).toBe(403) // sem pedido: só o gestor
+    sim.doUsuario = { pedidos: [] }
+    expect((await ler(await chamar({ acao, numero: '1234', itens: pecas, pedido_id: PEDIDO }))).status).toBe(403) // a RLS esconde o pedido
+  }
+  expect(sim.bling).toHaveLength(0)
+  expect(sim.tabelas.bling_pedidos).toHaveLength(0)
+  sim.doUsuario = { pedidos: [{ id: PEDIDO, numero: 'W0007', cliente_nome: 'Maria', pedido_fornecedor_em: null }] }
+  const ok = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: pecas, pedido_id: PEDIDO }))
+  expect(ok.status).toBe(200)
+  expect(alteracoes()).toHaveLength(1)
+})
+
+test('adicionar com pedido do app: marca o passo com o login da pessoa e cria o registro (pedido criado fora do app)', async () => {
+  vi.stubGlobal('fetch', blingComPedido().f)
+  const r = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: pecas, pedido_id: PEDIDO }))
+  expect(r).toMatchObject({ status: 200, total: 53.5, avisos: [] })
+  expect(sim.tabelas.bling_pedidos).toHaveLength(1)
+  expect(sim.tabelas.bling_pedidos[0]).toMatchObject({ pedido_id: PEDIDO, bling_id: 555, bling_numero: '1234', total: 53.5, criado_por: 'Ana' })
+  expect(sim.tabelas.bling_pedidos[0].itens.map((i) => [i.codigo, i.qtd])).toEqual([['ANEL-001', 3], ['BR-2', 2]])
+  expect(sim.escritasUsuario).toHaveLength(1)
+  expect(sim.escritasUsuario[0][2]).toMatchObject({ pedido_fornecedor_numero: '1234' })
+  expect(sim.escritasUsuario[0][2].pedido_fornecedor_em).toBeTruthy()
+})
+
+test('adicionar: se o pedido já tem registro no app, atualiza itens e total (não duplica); já gerado pede confirmação', async () => {
+  sim.tabelas.bling_pedidos = [{ id: 'r1', pedido_id: null, bling_id: 555, bling_numero: '1234', itens: [], total: 25, criado_em: mais(-2) }]
+  vi.stubGlobal('fetch', blingComPedido().f)
+  const r = await ler(await chamar({ acao: 'adicionar', bling_id: 555, itens: pecas }))
+  expect(r.status).toBe(200)
+  expect(sim.tabelas.bling_pedidos).toHaveLength(1)
+  expect(sim.tabelas.bling_pedidos[0]).toMatchObject({ id: 'r1', total: 53.5 })
+  expect(sim.tabelas.bling_pedidos[0].itens).toHaveLength(2)
+
+  // O pedido do app já tinha outro pedido gerado: só repete confirmando, e sem confirmar nada vai ao Bling.
+  sim.tabelas.bling_pedidos.push({ id: 'r2', pedido_id: PEDIDO, bling_id: 1, bling_numero: '999', criado_em: mais(-1) })
+  sim.bling = []
+  vi.stubGlobal('fetch', blingComPedido().f)
+  const recusa = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: pecas, pedido_id: PEDIDO }))
+  expect(recusa.status).toBe(409)
+  expect(recusa.erro).toMatch(/já foi gerado.*999/)
+  expect(sim.bling).toHaveLength(0)
+  const ok = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: pecas, pedido_id: PEDIDO, confirmar_repetido: true }))
+  expect(ok.status).toBe(200)
+  expect(sim.tabelas.bling_pedidos).toHaveLength(3) // linha própria do pedido do app (o r1 era de outro)
+})
+
+test('adicionar: erro do Bling no PATCH volta em português e nada é marcado nem registrado', async () => {
+  vi.stubGlobal('fetch', blingFalso({
+    ...ROTAS,
+    'GET /Api/v3/pedidos/vendas': { corpo: { data: [{ id: 555, numero: 1234 }] } },
+    'GET /Api/v3/pedidos/vendas/555': { corpo: { data: PEDIDO_BLING() } },
+    'PATCH /Api/v3/pedidos/vendas/555': { status: 400, corpo: { error: { fields: [{ element: 'itens[1].valor', msg: 'inválido' }] } } },
+  }))
+  const r = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens: pecas, pedido_id: PEDIDO }))
+  expect(r.status).toBe(502)
+  expect(r.erro).toMatch(/itens\[1\]\.valor: inválido/)
+  expect(sim.tabelas.bling_pedidos).toHaveLength(0)
+  expect(sim.escritasUsuario).toHaveLength(0)
+})
