@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Cadastro de produtos: base de banco, utilitários e tela `/cadastro` (08/12/2026) — **migration NÃO aplicada** (`20261208090000_cadastro_produtos.sql`)
+## Cadastro de produtos: base de banco, utilitários e tela `/cadastro` (08/12/2026) — no ar desde 07/12/2026 (migration aplicada, função `bling` publicada) (`20261208090000_cadastro_produtos.sql`)
 
 - Para as meninas cadastrarem produto de joia pelo celular (fotos de referência -> foto de IA -> aprovar -> Olist). Prontos: base de banco e a tela `/cadastro`; geração da foto e envio à Olist vêm depois.
 - **Tabelas** (GRANT select/insert/update, sem DELETE; nada é apagado, `excluido_em`): `cadastro_produtos` (código do pai único entre os não excluídos, categoria, `multiplicador`, `situacao`: rascunho, aguardando_foto, foto_pronta, aprovado, na_olist), `cadastro_variacoes` (cor, `codigo_cor`, tamanho, `codigo` calculado, `preco_venda_proprio`, ordem; código único entre produtos), `cadastro_fotos` (`tipo` referencia/ia, `caminho` no Storage, `situacao` da foto), `cadastro_config` (linha única: modelo, prompt, resolução, formato, `lote_noite`; só o gestor lê e edita).
@@ -15,7 +15,7 @@
 - Testes: `tests/banco/cadastro.test.mjs`, `tests/unidade/nomeProduto.test.ts`, caso novo em `tests/unidade/bling-edge.test.mjs`.
 - **Passo do Gustavo:** com o "sim", `db push` da migration (dry-run antes) e publicar a função `bling`.
 
-## Reiniciar pedido desfaz as trocas (07/12/2026) — **migration NÃO aplicada** (`20261207120000_reiniciar_desfaz_trocas.sql`)
+## Reiniciar pedido desfaz as trocas (07/12/2026) — migration aplicada (`20261207120000_reiniciar_desfaz_trocas.sql`)
 
 - Motivo: ARV-1341 (3 trocas, 2 créditos abertos, 1 ocorrência) não podia voltar ao estado em que chegou da Shopify. Agora **"Reiniciar pedido" (do zero) funciona mesmo com trocas concluídas**, desde que nenhum dinheiro tenha se movido de verdade.
 - **Recusa** (mensagem em português, nada muda): peça devolvida ou reembolsada na Shopify; crédito deste pedido reembolsado ou usado; crédito de outra compra usado neste pedido; diferença de troca já recebida (acerto `recebido` ou movimento `troca_recebida` sem estorno); devolução registrada; acerto de troca anterior ao controle de movimentos. Para liberar, desfaça o reembolso/uso/recebimento antes.
