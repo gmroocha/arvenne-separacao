@@ -103,6 +103,8 @@ o login dele é OAuth padrão, com cadastro automático de aplicativo e token de
   `tests/banco/cadastro.test.mjs` ("Olist: ...", "referências: ..."), 3 ("editar: ... mantém o id"), 4 ("multiplicador"),
   6 em `tests/unidade/nomeProduto.test.ts` (`CORRENTE (10MM)`), 7 em `tests/unidade/bling-edge.test.mjs` (502 em
   português), 8 ("volume: 2.000 produtos e 10.000 variações"). Falta só juntar na `main` (com o "sim" do Gustavo).
-- Próximo: tela `/cadastro` (agente `executor`), depois `db push` com o "sim" do Gustavo.
+- Correções da revisão: juntadas e conferidas (banco 445, rápido 329).
+- Fase 1, tela `/cadastro` (08/12/2026): pronta e testada (e2e celular e PC, unidade, acessibilidade). Detalhes em `docs/ESTADO-ATUAL.md`. Códigos das variações só aparecem depois de salvar.
+- Próximo: `revisor`, juntar na `main`, `db push` (dry-run antes) e publicar a função `bling` com o "sim" do Gustavo; depois a Fase 2.
 - Magnific (testado 07/12): Relax/Unlimited NÃO vale pelo MCP; 2K 3:4 custa 75 créditos (Nano Banana Pro) ou 65 (2.1).
   Modelo e texto do pedido serão testados com as primeiras fotos reais.

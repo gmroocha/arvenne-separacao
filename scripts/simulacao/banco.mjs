@@ -1,6 +1,7 @@
 import { criarBanco } from "../../tests/banco/suporte.mjs"
 import { instalarRedeSemGravacao } from "./rede.mjs"
 import { criarEstadoBling, responderBling } from "./bling.mjs"
+import { criarEstadoStorage, responderStorage } from "./storage.mjs"
 
 export const SUPABASE_FICTICIO = "https://simulacao.supabase.test"
 export const CHAVE_FICTICIA = "chave-publica-ficticia-sem-acesso"
@@ -68,6 +69,7 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
   const tentativasLogin = [], chamadasAcesso = []
   const bling = criarEstadoBling() // função Edge `bling` de mentira (scripts/simulacao/bling.mjs)
   bling.papel = papel
+  const storage = criarEstadoStorage() // bucket `referencias` de mentira (scripts/simulacao/storage.mjs)
   const senhas = new Map(Object.entries(logins ?? { [user.email]: "senha-ficticia" }))
   const exp = Math.floor(Date.now() / 1000) + 3600
   const jwt = [Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"), Buffer.from(JSON.stringify({ ...user, sub: user.id, exp })).toString("base64url"), "ficticio"].join(".")
@@ -123,6 +125,11 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
       const cors = { ...headers, "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS" }
       if (req.method() === "OPTIONS") return { status: 204, body: "", headers: cors }
       return responderBling(req.postDataJSON?.() ?? {}, { banco, estado: bling, cors })
+    }
+    // Storage: só o bucket privado `referencias` (cadastro de produtos); o resto segue para a barreira.
+    if (url.pathname.startsWith("/storage/v1/")) {
+      const r = responderStorage(req, url, { estado: storage, autenticado: req.headers().authorization === `Bearer ${jwt}`, headers })
+      if (r) return r
     }
     // Formulário de entrada: só aceita os logins fictícios combinados; o resto continua bloqueado pela barreira.
     if (url.pathname === "/auth/v1/token" && req.method() === "POST" && url.searchParams.get("grant_type") === "password") {
@@ -206,7 +213,7 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
     }
   }
   return {
-    pedido: p, item: i, troca: t, vendaSomada, banco, one, requisicoes, bloqueadas, tentativasLogin, chamadasAcesso, bling, ocioso: () => fila,
+    pedido: p, item: i, troca: t, vendaSomada, banco, one, requisicoes, bloqueadas, tentativasLogin, chamadasAcesso, bling, storage, ocioso: () => fila,
     falharProximaEscolha: () => { falharEscolha = true },
     fechar: () => banco.close(),
     async instalar(context, baseUrl, { logado = true } = {}) {

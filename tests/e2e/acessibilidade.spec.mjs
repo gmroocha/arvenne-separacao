@@ -15,7 +15,7 @@ for(const tema of ['light','dark']){
    await sim.banco.query("insert into pedido_itens(pedido_id,origem,nome,sku,qtd,preco) values($1,'avulso','Peça repetida','REP-1',2,10)",[p.id])
   }
   const erros=[];page.on('pageerror',e=>erros.push(e.message))
-  const rotas=[['expedicao','/'],['vendas','/vendas'],['arquivo','/arquivo'],['repetidas','/repetidas'],['clube','/clube'],['feedbacks','/feedbacks'],['pedido',`/pedidos/${sim.pedido.id}`],['romaneio',`/r/${sim.pedido.token_publico}`],['troca',`/t/${sim.troca.token}`],['venda',`/vendas/${venda.id}`],['nova-venda','/vendas/nova'],['login','/login']]
+  const rotas=[['expedicao','/'],['vendas','/vendas'],['arquivo','/arquivo'],['repetidas','/repetidas'],['clube','/clube'],['feedbacks','/feedbacks'],['cadastro','/cadastro'],['pedido',`/pedidos/${sim.pedido.id}`],['romaneio',`/r/${sim.pedido.token_publico}`],['troca',`/t/${sim.troca.token}`],['venda',`/vendas/${venda.id}`],['nova-venda','/vendas/nova'],['login','/login']]
   const problemas=[]
   mkdirSync('capturas/vistoria2',{recursive:true})
   for(const [nome,rota]of rotas){
