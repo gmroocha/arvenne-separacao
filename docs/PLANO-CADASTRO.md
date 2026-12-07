@@ -98,17 +98,11 @@ o login dele é OAuth padrão, com cadastro automático de aplicativo e token de
 - Fase 1, banco: commit `371e641` (tabelas `cadastro_*`, views `v_cadastro_produtos`/`v_cadastro_variacoes`,
   funções `cadastro_salvar`/`cadastro_excluir`/`cadastro_preco`/`cadastro_codigo_filho`, bucket `referencias`,
   `src/lib/nomeProduto.ts`, ação `buscar_produto` na função `bling`). Migration NÃO aplicada; função `bling` NÃO publicada.
-- Correções da revisão: código escrito, falta rodar os testes. Estão no branch `cadastro-correcoes-wip` (commit 8c1e523).
-  Para retomar: juntar esse branch, rodar `npx vitest run --project banco` e `npm run test:rapido`, corrigir o que
-  falhar e conferir se os 8 itens abaixo têm teste. Depois, juntar na `main`.
-  1. `cadastro_excluir` recusa produto `na_olist`/com `olist_id`;
-  2. `cadastro_salvar` não troca `codigo` com `olist_id`;
-  3. id da variação e da referência preservado quando não mudam;
-  4. multiplicador com no máximo 2 casas;
-  5. caminho da referência começa com `cadastro/<id do produto>/` (a tela gera o id antes do envio);
-  6. `nomePadrao` separa pontuação colada (`CORRENTE (10MM)` → `Corrente (10mm)`);
-  7. `buscar_produto` com mensagem em português se o Bling falhar;
-  8. medir as views com 2.000 produtos / 10.000 variações.
+- Correções da revisão: juntadas em 07/12 (branch `cadastro-correcoes-wip` já incorporado). Suíte conferida: banco
+  53 arquivos / 445 testes, `test:rapido` 329 testes, tudo passando. Os 8 itens têm teste: 1, 2 e 5 em
+  `tests/banco/cadastro.test.mjs` ("Olist: ...", "referências: ..."), 3 ("editar: ... mantém o id"), 4 ("multiplicador"),
+  6 em `tests/unidade/nomeProduto.test.ts` (`CORRENTE (10MM)`), 7 em `tests/unidade/bling-edge.test.mjs` (502 em
+  português), 8 ("volume: 2.000 produtos e 10.000 variações"). Falta só juntar na `main` (com o "sim" do Gustavo).
 - Próximo: tela `/cadastro` (agente `executor`), depois `db push` com o "sim" do Gustavo.
 - Magnific (testado 07/12): Relax/Unlimited NÃO vale pelo MCP; 2K 3:4 custa 75 créditos (Nano Banana Pro) ou 65 (2.1).
   Modelo e texto do pedido serão testados com as primeiras fotos reais.
