@@ -98,7 +98,9 @@ o login dele é OAuth padrão, com cadastro automático de aplicativo e token de
 - Fase 1, banco: commit `371e641` (tabelas `cadastro_*`, views `v_cadastro_produtos`/`v_cadastro_variacoes`,
   funções `cadastro_salvar`/`cadastro_excluir`/`cadastro_preco`/`cadastro_codigo_filho`, bucket `referencias`,
   `src/lib/nomeProduto.ts`, ação `buscar_produto` na função `bling`). Migration NÃO aplicada; função `bling` NÃO publicada.
-- Correções da revisão (em andamento no PC, entram num commit seguinte):
+- Correções da revisão: código escrito, falta rodar os testes. Estão no branch `cadastro-correcoes-wip` (commit 8c1e523).
+  Para retomar: juntar esse branch, rodar `npx vitest run --project banco` e `npm run test:rapido`, corrigir o que
+  falhar e conferir se os 8 itens abaixo têm teste. Depois, juntar na `main`.
   1. `cadastro_excluir` recusa produto `na_olist`/com `olist_id`;
   2. `cadastro_salvar` não troca `codigo` com `olist_id`;
   3. id da variação e da referência preservado quando não mudam;
