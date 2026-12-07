@@ -155,7 +155,7 @@ export function useAcoesPedido(pedido: PedidoMenu, opcoes: Opcoes = {}) {
             <DialogTitle>{reiniciando ? "Reiniciar o pedido do zero?" : `Reiniciar ${NOME_ETAPA[pedido.status]}?`}</DialogTitle>
             <DialogDescription>
               {reiniciando
-                ? "Zera separação, conferência, bipagem, nota fiscal, embalagem e frete, postagem e rastreio, e volta o pedido para Novo. Peças removidas voltam ao pedido e a troca em andamento é cancelada."
+                ? "Zera separação, conferência, bipagem, nota fiscal, embalagem e frete, postagem e rastreio, e volta o pedido para Novo. Peças removidas voltam ao pedido, as trocas são desfeitas (com os créditos) e as ocorrências são anuladas. Só não reinicia se já houve dinheiro devolvido, crédito reembolsado ou usado, ou diferença de troca recebida."
                 : "Zera só o que foi feito nesta etapa, para refazer. O pedido continua nela."}
             </DialogDescription>
           </DialogHeader>

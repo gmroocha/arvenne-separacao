@@ -78,11 +78,13 @@ test('adicionar_itens: ordem no banco e soma de quantidade na venda', async () =
   assert.equal((await one("select count(*)::int as n from pedido_itens where pedido_id = $1 and sku = 'A1'", [p.id])).n, 2)
 })
 
-test('reiniciar do zero é recusado se já houve troca concluída (a etapa sozinha continua valendo)', async () => {
+test('reiniciar do zero com troca concluída desfaz a troca (o detalhe do dinheiro está em reiniciar-desfaz-trocas.test.mjs)', async () => {
   const f = await fixture({ desconto: 20 })
   await one('select troca_aprovar($1, $2, $3, null)', [f.troca.id, f.pecas[0].id, 'credito'])
-  await recusa(() => one('select reiniciar_pedido($1, $2, true)', [f.pedido.id, 'novo']), /troca concluída/)
   assert.equal((await one('select status from trocas where id = $1', [f.troca.id])).status, 'concluida')
+  await one('select reiniciar_pedido($1, $2, true)', [f.pedido.id, 'novo'])
+  assert.equal((await one('select status from trocas where id = $1', [f.troca.id])).status, 'cancelada')
+  assert.equal((await one('select status from pedido_itens where id = $1', [f.itens[0].id])).status, 'pendente')
   await one('select reiniciar_pedido($1, $2, false)', [f.pedido.id, 'bipagem'])
 })
 
