@@ -34,3 +34,11 @@ export function itemDoClube(p: PecaClube): NovoItem {
 // Mesma peça: mesma variante da Shopify ou mesma peça do Clube.
 export const igual = (a: NovoItem, b: NovoItem) =>
   a.shopify_variant_id != null ? a.shopify_variant_id === b.shopify_variant_id : a.peca_clube_id != null && a.peca_clube_id === b.peca_clube_id
+
+// Peças que aparecem em "Removidas" na Separação. Ficam de fora: a tirada enquanto a venda era montada (nunca chegou à
+// separação, V69) e a que entrou por troca e saiu (a troca foi desfeita ou refeita: não é peça do pedido original).
+export function removidasVisiveis<T extends { status: string; observacao: string | null }>(itens: T[]): T[] {
+  return itens.filter(
+    (i) => i.status === "removido" && i.observacao !== "removida na venda" && !i.observacao?.startsWith("troca de"),
+  )
+}

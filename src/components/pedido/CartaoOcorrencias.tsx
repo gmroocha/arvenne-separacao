@@ -48,9 +48,11 @@ export function ListaOcorrencias({ ocorrencias, pedidoId }: { ocorrencias: Ocorr
   )
 }
 
-// Cartão discreto na página do pedido: só aparece se o pedido tem ocorrência.
+// Cartão discreto na página do pedido: só aparece se o pedido tem ocorrência ativa. As anuladas (pelo gestor ou pelo
+// "Reiniciar pedido") ficam guardadas e seguem no detalhe do concluído, mas saem daqui.
 export default function CartaoOcorrencias({ pedidoId }: { pedidoId: string }) {
-  const { data } = useOcorrencias(pedidoId)
+  const { data: todas } = useOcorrencias(pedidoId)
+  const data = todas?.filter((o) => !o.anulada_em)
   if (!data?.length) return null
   return (
     <Card size="sm" aria-label="Ocorrências do pedido">

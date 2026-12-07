@@ -21,6 +21,7 @@ import type { Item, ParteSomada } from "@/lib/tipos"
 import LinhaPeca from "./LinhaPeca"
 import { useFeedbackPeca } from "./useFeedbackPeca"
 import { useNotaPeca } from "@/components/pedido/useNotaPeca"
+import { removidasVisiveis } from "@/lib/itens"
 import Problemas from "./Problemas"
 import { FaixaFeitas, GradePecas, MenuPeca, ProgressoEtapa, TileModelo, TilePeca, Vazio } from "./TilePeca"
 
@@ -34,8 +35,7 @@ export default function Separacao({ pedido, acao, aoTrocar }: Props) {
   const itens = pedido.pedido_itens
   const pendentes = itens.filter((i) => i.status === "pendente")
   const achadas = itens.filter((i) => i.status === "encontrado")
-  // Peça tirada enquanto a venda era montada não é "removida" da separação: nunca chegou a ela (V69).
-  const removidas = itens.filter((i) => i.status === "removido" && i.observacao !== "removida na venda")
+  const removidas = removidasVisiveis(itens)
   const vivas = itens.filter((i) => i.status !== "removido").length
   // Tamanhos do mesmo modelo (mesmo produto e mesma pedra/cor) viram um bloco só; sem tamanho, um bloco por peça.
   // As peças adicionais (vieram de uma venda somada) ficam depois de um divisor: o agrupamento vale só dentro de cada metade.
