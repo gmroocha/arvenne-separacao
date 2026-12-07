@@ -1,5 +1,6 @@
 // Padrão de nomes de produto da Olist (decisão de 03/12/2026): só iniciais maiúsculas.
-// Porte fiel de titulo() em ~/arvenne-brain/scripts/olist_nomes_titulo_fn.py.
+// Porte de titulo() em ~/arvenne-brain/scripts/olist_nomes_titulo_fn.py, com uma diferença de propósito: a pontuação colada
+// na palavra (parênteses, vírgula, ponto, dois-pontos) é separada antes de classificar a palavra e devolvida depois.
 //   - palavrinhas (de, da, com, para...) ficam minúsculas, menos a primeira do nome e a primeira depois de " - + / | –";
 //   - siglas e letras soltas (CO P M G PP GG XG ABC LR PVD AAA U V Y T X C B D S L N R LED PU) ficam maiúsculas;
 //   - medidas ficam minúsculas (10MM vira 10mm), menos o K de quilate (18K);
@@ -32,8 +33,12 @@ export function nomePadrao(s: string): string {
   for (const t of partes) {
     if (t === '' || /^\s+$/.test(t)) { saida.push(t); continue }
     if (SEPARADORES.has(t)) { saida.push(t); inicio = true; continue }
+    // Pontuação colada sai antes de classificar a palavra e volta depois: "(10MM)" vira "(10mm)", "(PU)" fica "(PU)", "45CM," vira "45cm,".
     const pre = /^[(["]*/.exec(t)![0]
-    saida.push(pre + palavra(t.slice(pre.length), inicio || pre.length > 0))
+    const resto = t.slice(pre.length)
+    const suf = /[)\]",.:;]*$/.exec(resto)![0]
+    const miolo = resto.slice(0, resto.length - suf.length)
+    saida.push(miolo ? pre + palavra(miolo, inicio || pre.length > 0) + suf : t)
     inicio = false
   }
   return saida.join('').replace(/\s{2,}/g, ' ')

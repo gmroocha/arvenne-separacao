@@ -23,7 +23,7 @@ import { admin, comoUsuario, cors, json } from "../_shared/http.ts"
 import {
   alterarItens, aplicarCodigos, buscarContatos, buscarPedido, buscarPedidoPorNumero, buscarProdutos, corpoAtualizacao, corpoPedido, criarPedido,
   dataHoje, ErroBling, juntarItens, limparCodigo, linhasDoJunto, MAX_LINHAS, nomeSituacao, observacaoPedido, podeAlterar, precisaRenovar,
-  renovarToken, totalDasLinhas, totalDoJunto, trocarCodigo, urlAutorizar, type Conexao, type FetchFn, type PedidoBling,
+  renovarToken, totalDasLinhas, totalDoJunto, trocarCodigo, urlAutorizar, type Conexao, type FetchFn, type PedidoBling, type ProdutoBling,
 } from "../_shared/bling.ts"
 
 type Item = { sku?: unknown; codigo?: unknown; qtd?: unknown; valor?: unknown }
@@ -247,7 +247,16 @@ Deno.serve(async (req) => {
       const codigo = limparCodigo(corpo.codigo)
       if (!codigo) return json({ erro: "Informe o código do produto." }, 400)
       if (codigo.length > 100) return json({ erro: "Código grande demais." }, 400)
-      const achado = (await buscarProdutos(f, await tokenValido(sb), [codigo])).get(codigo.toLowerCase())
+      // Só produto ATIVO (buscarProdutos usa criterio=2): inativo no Bling conta como "não encontrado". Erro do Bling já vem em
+      // português; falha de rede (Bling fora do ar) também.
+      let achado: ProdutoBling | undefined
+      try {
+        achado = (await buscarProdutos(f, await tokenValido(sb), [codigo])).get(codigo.toLowerCase())
+      } catch (e) {
+        if (e instanceof ErroBling) throw e
+        console.error("bling buscar_produto", e instanceof Error ? e.message : e)
+        throw new ErroBling("Não consegui falar com o Bling agora. Tente de novo em instantes.", 502)
+      }
       return json(achado ? { ok: true, encontrado: true, nome: achado.nome, preco: achado.preco } : { ok: true, encontrado: false })
     }
 
