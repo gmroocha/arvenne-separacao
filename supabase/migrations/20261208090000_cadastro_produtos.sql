@@ -188,8 +188,13 @@ grant select on public.v_cadastro_variacoes, public.v_cadastro_produtos to authe
 
 -- Salva um produto inteiro (cria ou edita). dados:
 --   { id?, codigo, nome, categoria, multiplicador, observacao?,
---     variacoes: [ { cor?, codigo_cor?, tamanho?, preco_venda_proprio? } ], referencias: [ caminho no Storage, ... ] }
+--     variacoes: [ { cor?, codigo_cor?, tamanho?, preco_venda_proprio? } ],
+--     referencias: [ 'cadastro/<id do produto>/<arquivo>', ... ] }
+-- Produto novo: a tela pode mandar o `id` que ela mesma gerou (as fotos já foram enviadas para cadastro/<id>/...); sem `id` o
+-- banco sorteia um; como as referências ficam em cadastro/<id>/, quem manda referências manda também o id.
 -- O código de cada variação é calculado aqui. Tudo ou nada: qualquer erro desfaz tudo. Devolve o id do produto.
+-- Editar: a variação que continua com o mesmo código mantém o id (só atualiza cor, preço próprio e ordem); as que sumiram
+-- ficam com excluido_em e as novas entram. As referências seguem a mesma ideia, pelo caminho.
 create or replace function public.cadastro_salvar(dados jsonb) returns uuid
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -213,6 +218,7 @@ declare
   v_vistos    text[] := '{}';
   v_outro     text;
   v_preco     numeric;
+  v_vid       uuid;
   e           record;
 begin
   if v_eu is null and not public.sou_sistema() then
@@ -225,7 +231,7 @@ begin
   v_txt := nullif(btrim(coalesce(dados ->> 'id', '')), '');
   if v_txt is not null then
     if v_txt !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then raise exception 'Produto inválido.'; end if;
-    v_id := v_txt::uuid;
+    v_id := lower(v_txt)::uuid;
   end if;
 
   v_codigo := upper(btrim(coalesce(dados ->> 'codigo', '')));
@@ -238,29 +244,49 @@ begin
     raise exception 'Escolha a categoria do produto.';
   end if;
   v_txt := btrim(coalesce(dados ->> 'multiplicador', ''));
-  if v_txt !~ '^[0-9]{1,8}(\.[0-9]+)?$' or v_txt::numeric <= 0 then
+  if v_txt !~ '^[0-9]{1,8}(\.[0-9]+)?$' then
     raise exception 'O multiplicador precisa ser um número maior que zero.';
   end if;
   v_mult := v_txt::numeric;
+  if v_mult <> round(v_mult, 2) then
+    raise exception 'O multiplicador aceita no máximo 2 casas decimais (por exemplo 7.5 ou 10.25).';
+  end if;
+  if v_mult <= 0 then raise exception 'O multiplicador precisa ser um número maior que zero.'; end if;
 
   v_vars := dados -> 'variacoes';
   if jsonb_typeof(v_vars) is distinct from 'array' or jsonb_array_length(v_vars) = 0 then
     raise exception 'Coloque pelo menos uma variação (se o produto não tem cor nem tamanho, uma linha em branco).';
   end if;
 
+  -- Produto: com `id`, edita se já existe (excluído conta como não encontrado) e cria com esse id se ainda não existe.
+  if v_id is not null then
+    select * into v_p from public.cadastro_produtos where id = v_id for update;
+    v_existe := found;
+    if v_existe and v_p.excluido_em is not null then raise exception 'Produto não encontrado.'; end if;
+  else
+    v_id := gen_random_uuid();
+  end if;
+
+  -- Referências: caminho dentro da pasta do produto (cadastro/<id>/...), sem repetir e sem subir de pasta.
   if coalesce(jsonb_typeof(dados -> 'referencias'), 'array') <> 'array' then raise exception 'Fotos de referência inválidas.'; end if;
   select coalesce(array_agg(btrim(x) order by n), '{}') into v_refs
     from jsonb_array_elements_text(coalesce(dados -> 'referencias', '[]'::jsonb)) with ordinality as t(x, n);
   if exists (select 1 from unnest(v_refs) r where r = '') then raise exception 'Foto de referência inválida.'; end if;
+  if exists (select 1 from unnest(v_refs) r where left(r, length('cadastro/' || v_id::text || '/')) <> 'cadastro/' || v_id::text || '/'
+                                              or r like '%..%' or length(r) = length('cadastro/' || v_id::text || '/')) then
+    raise exception 'O caminho da foto de referência precisa começar por cadastro/<id do produto>/.';
+  end if;
+  if (select count(distinct r) from unnest(v_refs) r) <> cardinality(v_refs) then raise exception 'Foto de referência repetida.'; end if;
 
   -- Quem pode: criar, qualquer pessoa da equipe; editar, o gestor ou quem criou (enquanto não aprovado).
-  if v_id is not null then
-    select * into v_p from public.cadastro_produtos where id = v_id and excluido_em is null for update;
-    v_existe := found;
-    if not v_existe then raise exception 'Produto não encontrado.'; end if;
+  if v_existe then
     if not v_gestor and not (v_p.criado_por is not distinct from v_eu and v_p.criado_por is not null
-                             and v_p.situacao in ('rascunho','aguardando_foto','foto_pronta')) then
+                             and v_p.olist_id is null and v_p.situacao in ('rascunho','aguardando_foto','foto_pronta')) then
       raise exception 'Só quem cadastrou o produto pode editar, e só antes de ele ser aprovado.';
+    end if;
+    -- Já na Olist, o código é o que a Olist tem: não muda aqui (nome, preço e variações o gestor ainda ajusta).
+    if v_p.olist_id is not null and upper(v_p.codigo) <> v_codigo then
+      raise exception 'O produto já está na Olist com o código %. O código não pode mudar.', v_p.codigo;
     end if;
   end if;
 
@@ -279,8 +305,13 @@ begin
       raise exception 'A cor "%" precisa do código da cor.', btrim(e.v ->> 'cor');
     end if;
     v_txt := nullif(btrim(coalesce(e.v ->> 'preco_venda_proprio', '')), '');
-    if v_txt is not null and (v_txt !~ '^[0-9]{1,8}(\.[0-9]+)?$' or v_txt::numeric <= 0) then
-      raise exception 'O preço próprio da variação % precisa ser um número maior que zero.', e.n;
+    if v_txt is not null then
+      if v_txt !~ '^[0-9]{1,8}(\.[0-9]+)?$' or v_txt::numeric <= 0 then
+        raise exception 'O preço próprio da variação % precisa ser um número maior que zero.', e.n;
+      end if;
+      if v_txt::numeric <> round(v_txt::numeric, 2) then
+        raise exception 'O preço próprio da variação % aceita no máximo 2 casas decimais.', e.n;
+      end if;
     end if;
     v_cod := public.cadastro_codigo_filho(v_codigo, e.v ->> 'codigo_cor', e.v ->> 'tamanho');
     if v_cod = any (v_vistos) then
@@ -296,14 +327,14 @@ begin
   end loop;
 
   -- Situação: com 3 ou mais fotos de referência o produto espera a foto de IA. Aprovado e na Olist não voltam atrás; foto pronta
-  -- só se mantém com as mesmas referências.
+  -- só se mantém com as mesmas referências (a ordem não conta).
   if v_existe then
-    select coalesce(array_agg(caminho order by ordem, criado_em), '{}') into v_refs_ant
+    select coalesce(array_agg(caminho order by caminho), '{}') into v_refs_ant
       from public.cadastro_fotos where produto_id = v_id and tipo = 'referencia' and excluido_em is null;
   else
     v_refs_ant := '{}';
   end if;
-  v_mudou := (not v_existe) or v_refs is distinct from v_refs_ant;
+  v_mudou := (not v_existe) or (select coalesce(array_agg(r order by r), '{}') from unnest(v_refs) r) is distinct from v_refs_ant;
   if v_existe and (v_p.situacao in ('aprovado','na_olist') or (v_p.situacao = 'foto_pronta' and not v_mudou)) then
     v_sit := v_p.situacao;
   else
@@ -316,27 +347,40 @@ begin
            situacao = v_sit, atualizado_em = now()
      where id = v_id;
   else
-    insert into public.cadastro_produtos (codigo, nome, categoria, multiplicador, observacao, situacao, criado_por)
-    values (v_codigo, v_nome, v_cat, v_mult, v_obs, v_sit, v_eu) returning id into v_id;
+    insert into public.cadastro_produtos (id, codigo, nome, categoria, multiplicador, observacao, situacao, criado_por)
+    values (v_id, v_codigo, v_nome, v_cat, v_mult, v_obs, v_sit, v_eu);
   end if;
 
-  -- Variações: as antigas ficam marcadas como excluídas e as de agora entram na ordem da tela.
-  update public.cadastro_variacoes set excluido_em = now() where produto_id = v_id and excluido_em is null;
+  -- Variações: as que sumiram ficam excluídas; as que continuam (mesmo código) mantêm o id; as novas entram na ordem da tela.
+  update public.cadastro_variacoes set excluido_em = now()
+   where produto_id = v_id and excluido_em is null and not (upper(codigo) = any (v_vistos));
   for e in select value as v, ordinality as n from jsonb_array_elements(v_vars) with ordinality loop
     v_txt := nullif(btrim(coalesce(e.v ->> 'preco_venda_proprio', '')), '');
     v_preco := case when v_txt is null then null else v_txt::numeric end;
-    insert into public.cadastro_variacoes (produto_id, cor, codigo_cor, tamanho, codigo, preco_venda_proprio, ordem)
-    values (v_id, nullif(btrim(coalesce(e.v ->> 'cor', '')), ''), nullif(upper(btrim(coalesce(e.v ->> 'codigo_cor', ''))), ''),
-            nullif(btrim(coalesce(e.v ->> 'tamanho', '')), ''), public.cadastro_codigo_filho(v_codigo, e.v ->> 'codigo_cor', e.v ->> 'tamanho'),
-            v_preco, (e.n - 1)::int);
+    v_cod := public.cadastro_codigo_filho(v_codigo, e.v ->> 'codigo_cor', e.v ->> 'tamanho');
+    select x.id into v_vid from public.cadastro_variacoes x where x.produto_id = v_id and x.excluido_em is null and upper(x.codigo) = v_cod;
+    if found then
+      update public.cadastro_variacoes
+         set cor = nullif(btrim(coalesce(e.v ->> 'cor', '')), ''), codigo_cor = nullif(upper(btrim(coalesce(e.v ->> 'codigo_cor', ''))), ''),
+             tamanho = nullif(btrim(coalesce(e.v ->> 'tamanho', '')), ''), preco_venda_proprio = v_preco, ordem = (e.n - 1)::int
+       where id = v_vid;
+    else
+      insert into public.cadastro_variacoes (produto_id, cor, codigo_cor, tamanho, codigo, preco_venda_proprio, ordem)
+      values (v_id, nullif(btrim(coalesce(e.v ->> 'cor', '')), ''), nullif(upper(btrim(coalesce(e.v ->> 'codigo_cor', ''))), ''),
+              nullif(btrim(coalesce(e.v ->> 'tamanho', '')), ''), v_cod, v_preco, (e.n - 1)::int);
+    end if;
   end loop;
 
-  -- Referências: só mexe se a lista mudou (a foto de IA pronta não é perdida por salvar de novo).
-  if v_mudou then
-    update public.cadastro_fotos set excluido_em = now() where produto_id = v_id and tipo = 'referencia' and excluido_em is null;
-    insert into public.cadastro_fotos (produto_id, tipo, caminho, ordem)
-    select v_id, 'referencia', r.c, (r.n - 1)::int from unnest(v_refs) with ordinality as r(c, n);
-  end if;
+  -- Referências: as que sumiram ficam excluídas; as que continuam (mesmo caminho) mantêm a linha e só ajustam a ordem.
+  update public.cadastro_fotos set excluido_em = now()
+   where produto_id = v_id and tipo = 'referencia' and excluido_em is null and not (caminho = any (v_refs));
+  update public.cadastro_fotos f set ordem = (r.n - 1)::int
+    from unnest(v_refs) with ordinality as r(c, n)
+   where f.produto_id = v_id and f.tipo = 'referencia' and f.excluido_em is null and f.caminho = r.c and f.ordem <> (r.n - 1)::int;
+  insert into public.cadastro_fotos (produto_id, tipo, caminho, ordem)
+  select v_id, 'referencia', r.c, (r.n - 1)::int from unnest(v_refs) with ordinality as r(c, n)
+   where not exists (select 1 from public.cadastro_fotos f
+                      where f.produto_id = v_id and f.tipo = 'referencia' and f.excluido_em is null and f.caminho = r.c);
 
   return v_id;
 end
@@ -345,7 +389,7 @@ revoke all on function public.cadastro_salvar(jsonb) from public, anon;
 grant execute on function public.cadastro_salvar(jsonb) to authenticated, service_role;
 
 -- Exclui (marca excluido_em no produto, nas variações e nas fotos). Gestor sempre; quem cadastrou, enquanto rascunho ou
--- aguardando foto.
+-- aguardando foto. Produto que já está na Olist não se exclui por aqui, nem o gestor.
 create or replace function public.cadastro_excluir(p_id uuid) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -357,6 +401,9 @@ begin
   end if;
   select * into v_p from public.cadastro_produtos where id = p_id and excluido_em is null for update;
   if not found then raise exception 'Produto não encontrado.'; end if;
+  if v_p.situacao = 'na_olist' or v_p.olist_id is not null then
+    raise exception 'Este produto já está na Olist e não pode ser excluído por aqui. Exclua primeiro na Olist.';
+  end if;
   if not public.sou_gestor() and not (v_p.criado_por is not null and v_p.criado_por = v_eu and v_p.situacao in ('rascunho','aguardando_foto')) then
     raise exception 'Só quem cadastrou o produto pode excluir, e só enquanto ele não tem foto pronta. Peça ao gestor.';
   end if;

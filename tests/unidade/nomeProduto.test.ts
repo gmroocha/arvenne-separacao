@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import { nomePadrao } from '../../src/lib/nomeProduto'
 
-// Resultados conferidos contra titulo() de ~/arvenne-brain/scripts/olist_nomes_titulo_fn.py (padrão Olist de 03/12/2026).
+// Resultados conferidos contra titulo() de ~/arvenne-brain/scripts/olist_nomes_titulo_fn.py (padrão Olist de 03/12/2026);
+// os casos de pontuação colada (parênteses, vírgula, ponto, dois-pontos) divergem do Python de propósito.
 const CASOS: [string, string][] = [
   ['ANEL ABAULADO NAS PONTAS', 'Anel Abaulado nas Pontas'],
   ['ANEL 2 V VAZADOS', 'Anel 2 V Vazados'],
@@ -23,6 +24,11 @@ const CASOS: [string, string][] = [
   ['COLAR 1/2M', 'Colar 1/2m'],
   ['ANEL SOLITÁRIO À MÃO', 'Anel Solitário à Mão'],
   ['anel n°16 ou n°18', 'Anel n°16 ou n°18'],
+  ['CORRENTE (10MM)', 'Corrente (10mm)'],
+  ['ANEL (PU)', 'Anel (PU)'],
+  ['BRINCO 45CM,', 'Brinco 45cm,'],
+  ['COLAR (LR), 18K: LISO.', 'Colar (LR), 18K: Liso.'],
+  ['ANEL (VAZADO), (PU)', 'Anel (Vazado), (PU)'],
 ]
 
 test.each(CASOS)('nomePadrao(%s)', (entrada, esperado) => {

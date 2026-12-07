@@ -463,3 +463,24 @@ test('buscar_produto: qualquer pessoa da equipe acha pelo código exato; quem n�
   expect((await ler(await chamar({ acao: 'buscar_produto', codigo: '  ' }))).status).toBe(400)
   expect(sim.bling).toHaveLength(0)
 })
+
+test('buscar_produto: erro do Bling e Bling fora do ar voltam em português; produto inativo não é pedido (só ativos)', async () => {
+  // Só ativos: criterio=2 na consulta, então o inativo nem vem e conta como "não encontrado".
+  await chamar({ acao: 'buscar_produto', codigo: 'ANEL-001' })
+  expect(sim.bling[0].consulta.get('criterio')).toBe('2')
+  // Bling com problema (500): mensagem simples, status 502, nada vaza.
+  vi.stubGlobal('fetch', blingFalso({ 'GET /Api/v3/produtos': { status: 500, corpo: { error: { type: 'INTERNAL' } } } }))
+  let r = await ler(await chamar({ acao: 'buscar_produto', codigo: 'ANEL-001' }))
+  expect(r.status).toBe(502)
+  expect(r.erro).toMatch(/Bling está com problema/)
+  // Limite de chamadas (429).
+  vi.stubGlobal('fetch', blingFalso({ 'GET /Api/v3/produtos': { status: 429, corpo: { error: { type: 'TOO_MANY_REQUESTS' } } } }))
+  r = await ler(await chamar({ acao: 'buscar_produto', codigo: 'ANEL-001' }))
+  expect(r.status).toBe(502)
+  expect(r.erro).toMatch(/esperar um pouco/)
+  // Bling fora do ar (a rede falha).
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed') }))
+  r = await ler(await chamar({ acao: 'buscar_produto', codigo: 'ANEL-001' }))
+  expect(r.status).toBe(502)
+  expect(r.erro).toBe('Não consegui falar com o Bling agora. Tente de novo em instantes.')
+})

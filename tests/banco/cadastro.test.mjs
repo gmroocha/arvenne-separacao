@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test } from 'vitest'
 import { db, one } from './suporte.mjs'
 import { recusa, entrarComo } from './fixtures.mjs'
@@ -10,14 +11,18 @@ const salvar = async (p) => (await one('select cadastro_salvar($1::jsonb) as id'
 const filho = async (pai, cor, tam) => (await one('select cadastro_codigo_filho($1,$2,$3) as c', [pai, cor, tam])).c
 const comoDono = async (sql, args = []) => { await db.exec('reset role'); return db.query(sql, args) }
 
-const REFS = ['ref/a1.jpg', 'ref/a2.jpg', 'ref/a3.jpg']
+// As referências vivem em cadastro/<id do produto>/...: a tela gera o id antes de enviar as fotos e manda junto.
+const refs = (id, n = 3, base = 'a') => Array.from({ length: n }, (_, i) => `cadastro/${id}/${base}${i + 1}.jpg`)
 const tamanhos = ['N°14', 'N°16', 'N°18']
-const produto = (extra = {}) => ({
-  codigo: 'brp178', nome: 'Anel Aro Liso', categoria: 'ANEL', multiplicador: 10, referencias: REFS,
-  variacoes: [{ cor: 'Prata', codigo_cor: 'brp178r' }, { cor: 'Dourado', codigo_cor: 'brp178d' }]
-    .flatMap((c) => tamanhos.map((tamanho) => ({ ...c, tamanho }))),
-  ...extra,
-})
+const produto = (extra = {}) => {
+  const id = extra.id ?? randomUUID()
+  return {
+    id, codigo: 'brp178', nome: 'Anel Aro Liso', categoria: 'ANEL', multiplicador: 10, referencias: refs(id),
+    variacoes: [{ cor: 'Prata', codigo_cor: 'brp178r' }, { cor: 'Dourado', codigo_cor: 'brp178d' }]
+      .flatMap((c) => tamanhos.map((tamanho) => ({ ...c, tamanho }))),
+    ...extra,
+  }
+}
 
 test('cadastro_preco: venda = m x 4,75 e custo = m x 4,52 / 2,1, arredondados ao centavo', async () => {
   await ana()
@@ -51,19 +56,20 @@ test('salvar: a funcionária cria; 2 cores x 3 tamanhos viram 6 variações com 
   expect(v.map((x) => x.ordem)).toEqual([0, 1, 2, 3, 4, 5])
   expect(v[0]).toMatchObject({ cor: 'Prata', codigo_cor: 'BRP178R', tamanho: 'N°14' })
   const fotos = (await db.query("select caminho, tipo, ordem from cadastro_fotos where produto_id=$1 order by ordem", [id])).rows
-  expect(fotos).toEqual(REFS.map((caminho, ordem) => ({ caminho, tipo: 'referencia', ordem })))
+  expect(fotos).toEqual(refs(id).map((caminho, ordem) => ({ caminho, tipo: 'referencia', ordem })))
 })
 
 test('salvar: com 3 referências vai para aguardando_foto, com menos fica rascunho; produto sem cor nem tamanho usa o código do pai', async () => {
   await ana()
+  const idB = randomUUID()
   const a = await salvar(produto({ codigo: 'A-3' }))
-  const b = await salvar(produto({ codigo: 'B-2', referencias: REFS.slice(0, 2), variacoes: [{}] }))
-  const c = await salvar(produto({ codigo: 'C-0', referencias: undefined, variacoes: [{}] }))
+  const b = await salvar(produto({ id: idB, codigo: 'B-2', referencias: refs(idB, 2), variacoes: [{}] }))
+  const c = await salvar(produto({ id: undefined, codigo: 'C-0', referencias: undefined, variacoes: [{}] }))
   const sit = async (id) => (await one('select situacao from cadastro_produtos where id=$1', [id])).situacao
   expect([await sit(a), await sit(b), await sit(c)]).toEqual(['aguardando_foto', 'rascunho', 'rascunho'])
   expect((await one('select codigo from cadastro_variacoes where produto_id=$1', [b])).codigo).toBe('B-2')
   // Editar acrescentando a terceira referência muda para aguardando_foto.
-  await salvar({ ...produto({ codigo: 'B-2', referencias: REFS, variacoes: [{}] }), id: b })
+  await salvar(produto({ id: idB, codigo: 'B-2', variacoes: [{}] }))
   expect(await sit(b)).toBe('aguardando_foto')
 })
 
@@ -92,8 +98,9 @@ test('salvar: validações em português (nome, código, categoria, multiplicado
   await recusa(() => salvar(produto({ variacoes: [] })), /pelo menos uma variação/)
   await recusa(() => salvar(produto({ variacoes: [{ cor: 'Prata' }] })), /precisa do código da cor/)
   await recusa(() => salvar(produto({ variacoes: [{ preco_venda_proprio: 0 }] })), /preço próprio/)
-  await recusa(() => salvar(produto({ referencias: ['ok.jpg', ' '] })), /referência inválida/)
-  await recusa(() => salvar(produto({ id: '00000000-0000-4000-8000-000000000000' })), /não encontrado/)
+  await recusa(() => salvar(produto({ variacoes: [{ preco_venda_proprio: 10.999 }] })), /2 casas decimais/)
+  await recusa(() => salvar(produto({ referencias: [' '] })), /referência inválida/)
+  await recusa(() => salvar(produto({ id: 'não-é-uuid' })), /Produto inválido/)
   expect(Number((await one("select count(*) as n from cadastro_produtos")).n)).toBe(0)
 })
 
@@ -101,44 +108,126 @@ test('editar: outra funcionária não edita; quem criou e o gestor editam; depoi
   await ana()
   const id = await salvar(produto())
   await bia()
-  await recusa(() => salvar({ ...produto({ nome: 'Da Bia' }), id }), /Só quem cadastrou/)
+  await recusa(() => salvar(produto({ id, nome: 'Da Bia' })), /Só quem cadastrou/)
   await ana()
-  await salvar({ ...produto({ nome: 'Da Ana' }), id })
+  await salvar(produto({ id, nome: 'Da Ana' }))
   expect((await one('select nome from cadastro_produtos where id=$1', [id])).nome).toBe('Da Ana')
   await gestor()
-  await salvar({ ...produto({ nome: 'Do gestor' }), id })
+  await salvar(produto({ id, nome: 'Do gestor' }))
   const p = await one('select nome, criado_por from cadastro_produtos where id=$1', [id])
   expect(p.nome).toBe('Do gestor')
   expect(p.criado_por).toBe((await one("select id from equipe where email='ana@arvenne.test'")).id) // quem criou continua sendo a Ana
 
   await comoDono("update cadastro_produtos set situacao='aprovado' where id=$1", [id])
   await ana()
-  await recusa(() => salvar({ ...produto({ nome: 'Tarde demais' }), id }), /antes de ele ser aprovado/)
+  await recusa(() => salvar(produto({ id, nome: 'Tarde demais' })), /antes de ele ser aprovado/)
   await gestor()
-  await salvar({ ...produto({ nome: 'Gestor ainda pode' }), id })
+  await salvar(produto({ id, nome: 'Gestor ainda pode' }))
   expect(await one('select nome, situacao from cadastro_produtos where id=$1', [id])).toEqual({ nome: 'Gestor ainda pode', situacao: 'aprovado' })
 })
 
-test('editar: troca as variações (as antigas ficam excluídas, sem apagar) e só mexe nas referências se mudaram', async () => {
+test('editar: a variação que continua mantém o id (atualiza cor, preço próprio e ordem); só as que sumiram são excluídas e as novas entram', async () => {
   await ana()
   const id = await salvar(produto())
-  const refs = async () => (await db.query("select id from cadastro_fotos where produto_id=$1 and tipo='referencia' and excluido_em is null order by ordem", [id])).rows.map((x) => x.id)
-  const antes = await refs()
+  const ativas = async () => (await db.query('select id, codigo, cor, codigo_cor, preco_venda_proprio::text as preco, ordem from cadastro_variacoes where produto_id=$1 and excluido_em is null order by ordem', [id])).rows
+  const antes = Object.fromEntries((await ativas()).map((v) => [v.codigo, v.id]))
+  // Tira o 3º tamanho da prata, troca o nome da cor dourada, põe preço próprio e uma variação nova, tudo fora de ordem.
+  await salvar(produto({
+    id,
+    variacoes: [
+      { cor: 'Ouro', codigo_cor: 'brp178d', tamanho: 'N°14', preco_venda_proprio: 55 },
+      { cor: 'Prata', codigo_cor: 'brp178r', tamanho: 'N°16' },
+      { cor: 'Prata', codigo_cor: 'brp178r', tamanho: 'N°14' },
+      { cor: 'Rose', codigo_cor: 'brp178s', tamanho: 'N°14' },
+    ],
+  }))
+  const depois = await ativas()
+  expect(depois.map((v) => v.codigo)).toEqual(['BRP178D-14', 'BRP178R-16', 'BRP178R-14', 'BRP178S-14'])
+  expect(depois.map((v) => v.ordem)).toEqual([0, 1, 2, 3])
+  expect(depois[0]).toMatchObject({ id: antes['BRP178D-14'], cor: 'Ouro', preco: '55.00' })
+  expect(depois[1].id).toBe(antes['BRP178R-16'])
+  expect(depois[2].id).toBe(antes['BRP178R-14'])
+  expect(Object.values(antes)).not.toContain(depois[3].id) // a nova não herda id de ninguém
+  // Nada foi apagado: 6 de antes + 1 nova; as 3 que sumiram ficaram marcadas.
+  const todas = (await comoDono('select codigo, excluido_em is not null as excluida from cadastro_variacoes where produto_id=$1 order by codigo', [id])).rows
+  expect(todas).toHaveLength(7)
+  expect(todas.filter((v) => v.excluida).map((v) => v.codigo)).toEqual(['BRP178D-16', 'BRP178D-18', 'BRP178R-18'])
+})
+
+test('editar: referências que continuam mantêm a linha (só a ordem muda); as que sumiram ficam excluídas; foto pronta só vale com as mesmas', async () => {
+  await ana()
+  const id = await salvar(produto())
+  const ativas = async () => (await db.query("select id, caminho, ordem from cadastro_fotos where produto_id=$1 and tipo='referencia' and excluido_em is null order by ordem", [id])).rows
+  const antes = await ativas()
   await comoDono("insert into cadastro_fotos(produto_id,tipo,caminho,situacao) values ($1,'ia','ia/1.png','pronta')", [id])
   await comoDono("update cadastro_produtos set situacao='foto_pronta' where id=$1", [id])
   await ana()
-  // Mesmas referências: foto pronta e as fotos de referência continuam como estavam.
-  await salvar({ ...produto({ variacoes: [{ cor: 'Prata', codigo_cor: 'brp178r', tamanho: 'N°14' }] }), id })
-  expect(await refs()).toEqual(antes)
+  // Mesmas referências em outra ordem: as linhas são as mesmas, a foto pronta continua valendo.
+  const [r1, r2, r3] = refs(id)
+  await salvar(produto({ id, referencias: [r3, r1, r2], variacoes: [{}] }))
+  const trocadas = await ativas()
+  expect(trocadas.map((f) => f.caminho)).toEqual([r3, r1, r2])
+  expect(trocadas.map((f) => f.id)).toEqual([antes[2].id, antes[0].id, antes[1].id])
   expect((await one('select situacao from cadastro_produtos where id=$1', [id])).situacao).toBe('foto_pronta')
   expect((await one('select count(*)::int as n from cadastro_variacoes where produto_id=$1 and excluido_em is null', [id])).n).toBe(1)
-  expect((await comoDono('select count(*)::int as n from cadastro_variacoes where produto_id=$1', [id])).rows[0].n).toBe(7)
-  // Referências diferentes: as antigas são marcadas, a foto pronta deixa de valer e volta a aguardar.
-  await ana()
-  await salvar({ ...produto({ referencias: ['novo/1.jpg', 'novo/2.jpg', 'novo/3.jpg', 'novo/4.jpg'] }), id })
-  expect((await refs()).length).toBe(4)
+  // Uma sai e duas entram: a que continua mantém o id, a foto pronta deixa de valer e o produto volta a aguardar.
+  await salvar(produto({ id, referencias: [r1, r2, ...refs(id, 2, 'nova')], variacoes: [{}] }))
+  const agora = await ativas()
+  expect(agora.map((f) => f.caminho)).toEqual([r1, r2, ...refs(id, 2, 'nova')])
+  expect(agora[0].id).toBe(antes[0].id)
   expect((await one('select situacao from cadastro_produtos where id=$1', [id])).situacao).toBe('aguardando_foto')
-  expect((await comoDono("select count(*)::int as n from cadastro_fotos where produto_id=$1 and tipo='referencia' and excluido_em is not null", [id])).rows[0].n).toBe(3)
+  expect((await comoDono("select caminho from cadastro_fotos where produto_id=$1 and tipo='referencia' and excluido_em is not null", [id])).rows.map((x) => x.caminho)).toEqual([r3])
+})
+
+test('multiplicador: no máximo 2 casas decimais, com erro em português', async () => {
+  await ana()
+  await recusa(() => salvar(produto({ multiplicador: 2.555 })), /no máximo 2 casas decimais/)
+  await recusa(() => salvar(produto({ multiplicador: 0.001 })), /no máximo 2 casas decimais/)
+  await recusa(() => salvar(produto({ multiplicador: '0.00' })), /maior que zero/)
+  const id = await salvar(produto({ multiplicador: 10.25 }))
+  expect(String((await one('select multiplicador from cadastro_produtos where id=$1', [id])).multiplicador)).toBe('10.25')
+  const outro = await salvar(produto({ codigo: 'OUTRO', multiplicador: 7.5, variacoes: [{}] }))
+  expect(String((await one('select multiplicador from cadastro_produtos where id=$1', [outro])).multiplicador)).toBe('7.50')
+})
+
+test('referências: o caminho começa por cadastro/<id do produto>/; produto novo aceita o id que a tela gerou', async () => {
+  await ana()
+  const id = randomUUID()
+  expect(await salvar(produto({ id }))).toBe(id)
+  expect((await one('select criado_por from cadastro_produtos where id=$1', [id])).criado_por).not.toBeNull()
+  const novo = randomUUID()
+  const p = (referencias) => produto({ id: novo, codigo: 'NOVO', referencias })
+  await recusa(() => salvar(p(['ref/a1.jpg'])), /precisa começar por cadastro/)
+  await recusa(() => salvar(p([`cadastro/${id}/a1.jpg`])), /precisa começar por cadastro/) // pasta de outro produto
+  await recusa(() => salvar(p([`cadastro/${novo}/../${id}/a1.jpg`])), /precisa começar por cadastro/)
+  await recusa(() => salvar(p([`cadastro/${novo}/`])), /precisa começar por cadastro/)
+  await recusa(() => salvar(p([`cadastro/${novo}/a.jpg`, `cadastro/${novo}/a.jpg`])), /repetida/)
+  // Sem id, o banco sorteia um e nenhuma referência pode casar: quem manda foto manda o id.
+  await recusa(() => salvar(produto({ id: undefined, codigo: 'SEMID', referencias: [`cadastro/${novo}/a.jpg`] })), /precisa começar por cadastro/)
+  // Id que já é de um produto excluído não volta a ser usado.
+  await one('select cadastro_excluir($1)', [id])
+  await recusa(() => salvar(produto({ id })), /não encontrado/)
+  expect(await salvar(p([`cadastro/${novo}/a.jpg`]))).toBe(novo)
+})
+
+test('Olist: produto que já está na Olist não é excluído (nem pelo gestor) e não troca de código; o gestor ainda ajusta o resto', async () => {
+  await ana()
+  const id = await salvar(produto())
+  const outro = await salvar(produto({ codigo: 'OUTRO', variacoes: [{}] }))
+  await comoDono("update cadastro_produtos set situacao='na_olist', olist_id='123' where id=$1", [id])
+  await comoDono("update cadastro_produtos set olist_id='456' where id=$1", [outro]) // id da Olist com a situação ainda não atualizada
+  await gestor()
+  await recusa(() => one('select cadastro_excluir($1)', [id]), /já está na Olist/)
+  await recusa(() => one('select cadastro_excluir($1)', [outro]), /já está na Olist/)
+  await recusa(() => salvar(produto({ id, codigo: 'NOVO-CODIGO' })), /não pode mudar/)
+  await recusa(() => salvar(produto({ id: outro, codigo: 'OUTRO2', variacoes: [{}] })), /não pode mudar/)
+  await salvar(produto({ id, nome: 'Nome novo', multiplicador: 12 }))
+  expect(await one('select nome, situacao, codigo from cadastro_produtos where id=$1', [id])).toEqual({ nome: 'Nome novo', situacao: 'na_olist', codigo: 'BRP178' })
+  // A funcionária que criou também não mexe mais, nem com a situação ainda em rascunho.
+  await ana()
+  await recusa(() => salvar(produto({ id: outro, codigo: 'OUTRO', nome: 'Tentativa', variacoes: [{}] })), /Só quem cadastrou/)
+  await recusa(() => one('select cadastro_excluir($1)', [outro]), /já está na Olist/)
+  expect((await comoDono('select count(*)::int as n from cadastro_produtos where excluido_em is not null')).rows[0].n).toBe(0)
 })
 
 test('preço: vem do multiplicador do pai; preço próprio da variação aparece na view e o custo continua o do pai', async () => {
@@ -243,4 +332,34 @@ test('Storage: bucket "referencias" privado, 20 MB, só imagem; a equipe envia e
   const pol = (await db.query("select policyname, cmd, roles::text as roles from pg_policies where schemaname='storage' and tablename='objects' and policyname like 'referencias%' order by cmd")).rows
   expect(pol.map((p) => p.cmd)).toEqual(['INSERT', 'SELECT'])
   expect(pol.every((p) => p.roles.includes('authenticated') && !p.roles.includes('anon'))).toBe(true)
+})
+
+test('volume: as duas views com 2.000 produtos e 10.000 variações respondem rápido (lista, ficha e filtro por produto)', async () => {
+  await db.exec('reset role')
+  await db.exec(`insert into equipe (nome, email, papel) values ('Vol', 'vol@arvenne.test', 'funcionaria')`)
+  await db.exec(`insert into cadastro_produtos (codigo, nome, categoria, multiplicador, situacao, criado_por, criado_em)
+    select 'P' || n, 'Produto ' || n, 'ANEL', 5 + (n % 20), (array['rascunho','aguardando_foto','foto_pronta','aprovado'])[1 + n % 4],
+           (select id from equipe where email='vol@arvenne.test'), now() - (n || ' minutes')::interval
+      from generate_series(1, 2000) n`)
+  await db.exec(`insert into cadastro_variacoes (produto_id, codigo, cor, codigo_cor, tamanho, ordem, preco_venda_proprio)
+    select p.id, p.codigo || '-' || k, 'Cor', 'C', 'N°' || k, k, case when k = 1 then 60 end
+      from cadastro_produtos p cross join generate_series(1, 5) k`)
+  await db.exec(`insert into cadastro_fotos (produto_id, tipo, caminho, ordem, situacao)
+    select p.id, 'referencia', 'cadastro/' || p.id || '/' || k, k, 'pronta' from cadastro_produtos p cross join generate_series(1, 3) k`)
+  await db.exec(`insert into cadastro_fotos (produto_id, tipo, caminho, situacao) select id, 'ia', 'ia/' || id, 'pronta' from cadastro_produtos`)
+  await db.exec('analyze cadastro_produtos; analyze cadastro_variacoes; analyze cadastro_fotos')
+  const alvo = (await db.query("select id from cadastro_produtos where codigo='P777'")).rows[0].id
+  await entrarComo('vol@arvenne.test', 'funcionaria')
+  const medir = async (sql, args = []) => { const t = performance.now(); const r = await db.query(sql, args); return { ms: performance.now() - t, linhas: r.rows.length, r } }
+  const lista = await medir('select * from v_cadastro_produtos order by criado_em desc limit 50')
+  const tudo = await medir('select * from v_cadastro_produtos')
+  const ficha = await medir('select * from v_cadastro_produtos where id=$1', [alvo])
+  const filhas = await medir('select * from v_cadastro_variacoes where produto_id=$1 order by ordem', [alvo])
+  const todas = await medir('select * from v_cadastro_variacoes')
+  expect([lista.linhas, tudo.linhas, ficha.linhas, filhas.linhas, todas.linhas]).toEqual([50, 2000, 1, 5, 10000])
+  expect(ficha.r.rows[0]).toMatchObject({ qtd_variacoes: 5, qtd_referencias: 3, foto_ia: `ia/${alvo}` })
+  expect(filhas.r.rows[0]).toMatchObject({ preco_proprio: true })
+  // Folga larga (PGlite divide a CPU com a suíte): só pega regressão de ordem de grandeza.
+  for (const m of [lista, ficha, filhas]) expect(m.ms).toBeLessThan(1000)
+  for (const m of [tudo, todas]) expect(m.ms).toBeLessThan(5000)
 })
