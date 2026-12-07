@@ -61,6 +61,14 @@ export async function responderBling(dados, { banco, estado, cors }) {
     return ok()
   }
 
+  // Cadastro de produtos: qualquer pessoa da equipe (funcionária também) pergunta se o código já existe no Bling.
+  if (dados.acao === "buscar_produto") {
+    const codigo = String(dados.codigo ?? "").trim()
+    if (!codigo) return resp(400, { erro: "Informe o código do produto." })
+    const achou = Object.entries(estado.produtos).find(([c]) => c.toLowerCase() === codigo.toLowerCase())?.[1]
+    return ok(achou ? { encontrado: true, nome: achou.nome, preco: achou.preco } : { encontrado: false })
+  }
+
   if (dados.acao === "preparar" || dados.acao === "gerar") {
     const mapa = Object.fromEntries((await banco.query("select sku, codigo_bling from bling_codigos")).rows.map((r) => [r.sku, r.codigo_bling]))
     const linhas = (dados.itens ?? []).map((i) => {

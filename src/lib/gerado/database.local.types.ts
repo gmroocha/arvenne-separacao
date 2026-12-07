@@ -97,6 +97,162 @@ type Adicoes = {
       }
       Relationships: []
     }
+    cadastro_config: {
+      Row: {
+        id: boolean
+        modelo: string
+        prompt: string
+        resolucao: string
+        formato: string
+        lote_noite: number
+      }
+      Insert: {
+        id?: boolean
+        modelo?: string
+        prompt?: string
+        resolucao?: string
+        formato?: string
+        lote_noite?: number
+      }
+      Update: {
+        id?: boolean
+        modelo?: string
+        prompt?: string
+        resolucao?: string
+        formato?: string
+        lote_noite?: number
+      }
+      Relationships: []
+    }
+    cadastro_fotos: {
+      Row: {
+        id: string
+        produto_id: string
+        tipo: string
+        caminho: string
+        ordem: number
+        modelo: string | null
+        creditos: number | null
+        situacao: string
+        tentativas: number
+        erro: string | null
+        criado_em: string
+        excluido_em: string | null
+      }
+      Insert: {
+        id?: string
+        produto_id: string
+        tipo: string
+        caminho: string
+        ordem?: number
+        modelo?: string | null
+        creditos?: number | null
+        situacao?: string
+        tentativas?: number
+        erro?: string | null
+        criado_em?: string
+        excluido_em?: string | null
+      }
+      Update: {
+        id?: string
+        produto_id?: string
+        tipo?: string
+        caminho?: string
+        ordem?: number
+        modelo?: string | null
+        creditos?: number | null
+        situacao?: string
+        tentativas?: number
+        erro?: string | null
+        criado_em?: string
+        excluido_em?: string | null
+      }
+      Relationships: []
+    }
+    cadastro_produtos: {
+      Row: {
+        id: string
+        codigo: string
+        nome: string
+        categoria: string
+        multiplicador: number
+        situacao: string
+        criado_por: string | null
+        criado_em: string
+        atualizado_em: string
+        excluido_em: string | null
+        olist_id: string | null
+        erro: string | null
+        observacao: string | null
+      }
+      Insert: {
+        id?: string
+        codigo: string
+        nome: string
+        categoria: string
+        multiplicador: number
+        situacao?: string
+        criado_por?: string | null
+        criado_em?: string
+        atualizado_em?: string
+        excluido_em?: string | null
+        olist_id?: string | null
+        erro?: string | null
+        observacao?: string | null
+      }
+      Update: {
+        id?: string
+        codigo?: string
+        nome?: string
+        categoria?: string
+        multiplicador?: number
+        situacao?: string
+        criado_por?: string | null
+        criado_em?: string
+        atualizado_em?: string
+        excluido_em?: string | null
+        olist_id?: string | null
+        erro?: string | null
+        observacao?: string | null
+      }
+      Relationships: []
+    }
+    cadastro_variacoes: {
+      Row: {
+        id: string
+        produto_id: string
+        cor: string | null
+        codigo_cor: string | null
+        tamanho: string | null
+        codigo: string
+        preco_venda_proprio: number | null
+        ordem: number
+        excluido_em: string | null
+      }
+      Insert: {
+        id?: string
+        produto_id: string
+        cor?: string | null
+        codigo_cor?: string | null
+        tamanho?: string | null
+        codigo: string
+        preco_venda_proprio?: number | null
+        ordem?: number
+        excluido_em?: string | null
+      }
+      Update: {
+        id?: string
+        produto_id?: string
+        cor?: string | null
+        codigo_cor?: string | null
+        tamanho?: string | null
+        codigo?: string
+        preco_venda_proprio?: number | null
+        ordem?: number
+        excluido_em?: string | null
+      }
+      Relationships: []
+    }
     clube_modelos: {
       Row: {
         id: string
@@ -630,6 +786,44 @@ type Adicoes = {
     }
   }
   Views: {
+    v_cadastro_produtos: {
+      Row: {
+        id: string | null
+        codigo: string | null
+        nome: string | null
+        categoria: string | null
+        multiplicador: number | null
+        situacao: string | null
+        criado_por: string | null
+        criado_em: string | null
+        atualizado_em: string | null
+        olist_id: string | null
+        erro: string | null
+        observacao: string | null
+        qtd_variacoes: number | null
+        qtd_referencias: number | null
+        foto_ia: string | null
+        criado_por_nome: string | null
+        preco_venda: number | null
+        preco_custo: number | null
+      }
+      Relationships: []
+    }
+    v_cadastro_variacoes: {
+      Row: {
+        id: string | null
+        produto_id: string | null
+        codigo: string | null
+        cor: string | null
+        codigo_cor: string | null
+        tamanho: string | null
+        ordem: number | null
+        preco_venda: number | null
+        preco_custo: number | null
+        preco_proprio: boolean | null
+      }
+      Relationships: []
+    }
     v_item_pago: {
       Row: {
         id: string | null
@@ -828,6 +1022,10 @@ type Adicoes = {
     anular_ocorrencia: { Args: { p_id: string | null }; Returns: undefined | null }
     autor_da_etapa: { Args: { p_pedido: string | null; p_etapa: string | null }; Returns: string | null }
     bling_situacao: { Args: Record<PropertyKey, never>; Returns: { conectado: boolean | null; contato_definido: boolean | null; contato_nome: string | null; expira_em: string | null }[] }
+    cadastro_codigo_filho: { Args: { codigo_pai: string | null; codigo_cor: string | null; tamanho: string | null }; Returns: string | null }
+    cadastro_excluir: { Args: { p_id: string | null }; Returns: undefined | null }
+    cadastro_preco: { Args: { multiplicador: number | null }; Returns: { venda: number | null; custo: number | null }[] }
+    cadastro_salvar: { Args: { dados: Json | null }; Returns: string | null }
     decisao_troca: { Args: { p_pedido: string | null; p_status: string | null }; Returns: Json | null }
     desfazer_soma: { Args: { p_pedido: string | null }; Returns: undefined | null }
     etapa_da_esteira: { Args: { p_status: string | null; p_antes: string | null }; Returns: string | null }

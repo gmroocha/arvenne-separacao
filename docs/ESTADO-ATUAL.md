@@ -1,5 +1,17 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro de produtos: base de banco e utilitários (08/12/2026) — **migration NÃO aplicada** (`20261208090000_cadastro_produtos.sql`); a tela `/cadastro` ainda não existe
+
+- Para as meninas cadastrarem produto de joia pelo celular (fotos de referência -> foto de IA -> aprovar -> Olist). Só a base está pronta; tela, geração da foto e envio à Olist vêm depois.
+- **Tabelas** (GRANT select/insert/update, sem DELETE; nada é apagado, `excluido_em`): `cadastro_produtos` (código do pai único entre os não excluídos, categoria, `multiplicador`, `situacao`: rascunho, aguardando_foto, foto_pronta, aprovado, na_olist), `cadastro_variacoes` (cor, `codigo_cor`, tamanho, `codigo` calculado, `preco_venda_proprio`, ordem; código único entre produtos), `cadastro_fotos` (`tipo` referencia/ia, `caminho` no Storage, `situacao` da foto), `cadastro_config` (linha única: modelo, prompt, resolução, formato, `lote_noite`; só o gestor lê e edita).
+- **RLS:** toda a equipe logada VÊ o catálogo não excluído (as meninas aprovam as fotos umas das outras); escrever direto nas tabelas é só do gestor; as meninas escrevem pelas funções.
+- **Funções:** `cadastro_preco(multiplicador)` (venda = m x 4,75, custo = m x 4,52 / 2,1, ao centavo; a tela mostra a prévia chamando isto), `cadastro_codigo_filho(pai, cor, tamanho)` (regra de 01/12: base = código da cor ou do pai; tamanho `N°14`->`14`, PEQUENO/MEDIO/GRANDE->P/M/G, `12 AO 14`->`12-14`), `cadastro_salvar(dados jsonb)` -> uuid (cria ou edita; edita só o gestor ou quem criou antes de `aprovado`; 3+ referências = `aguardando_foto`, senão `rascunho`; recusa código repetido dentro e fora do produto dizendo qual), `cadastro_excluir(id)` (gestor, ou quem criou em rascunho/aguardando_foto). Views `v_cadastro_produtos` (com `qtd_variacoes`, `qtd_referencias`, `foto_ia` = última de IA pronta ou aprovada, `criado_por_nome`, `preco_venda`, `preco_custo`) e `v_cadastro_variacoes` (`preco_venda` = próprio ou do pai, `preco_custo` do pai, `preco_proprio`), ambas `security_invoker`.
+- **Storage:** bucket privado `referencias` (20 MB, só imagem); a equipe envia e lê, sem atualizar nem apagar. Caminho das referências = o `caminho` que a tela passa em `referencias` de `cadastro_salvar`.
+- **Função Edge `bling`, ação nova `buscar_produto`** `{ codigo }` -> `{ ok, encontrado, nome?, preco? }` (qualquer pessoa da equipe; código exato; não grava). Wrapper `blingBuscarProduto` em `src/lib/bling.ts`; o simulador responde pelos produtos falsos. **Função ainda não publicada.**
+- `src/lib/nomeProduto.ts` (`nomePadrao`): porte de `titulo()` do padrão de nomes Olist de 03/12 (iniciais maiúsculas, `nas`/`de` minúsculas, siglas e medidas).
+- Testes: `tests/banco/cadastro.test.mjs`, `tests/unidade/nomeProduto.test.ts`, caso novo em `tests/unidade/bling-edge.test.mjs`.
+- **Passo do Gustavo:** com o "sim", `db push` da migration (dry-run antes) e publicar a função `bling`.
+
 ## Reiniciar pedido desfaz as trocas (07/12/2026) — **migration NÃO aplicada** (`20261207120000_reiniciar_desfaz_trocas.sql`)
 
 - Motivo: ARV-1341 (3 trocas, 2 créditos abertos, 1 ocorrência) não podia voltar ao estado em que chegou da Shopify. Agora **"Reiniciar pedido" (do zero) funciona mesmo com trocas concluídas**, desde que nenhum dinheiro tenha se movido de verdade.

@@ -13,6 +13,8 @@
 //                    atuais, as de depois de adicionar e se pode mudar (só "Em aberto" e sem nota fiscal). Não grava nada.
 //   adicionar        numero | bling_id, itens[...], lembrar[...], pedido_id?, confirmar_repetido?  → relê o pedido no
 //                    Bling, soma as peças (PATCH só de itens), relê e devolve o total do Bling.
+//   buscar_produto  (qualquer pessoa da equipe) codigo → { ok, encontrado, nome?, preco? }: acha o produto no Bling pelo código
+//                    exato (cadastro de produtos: avisa se o código já existe). Não grava nada.
 // Com pedido_id, vale quem VÊ o pedido (RLS, com o login de quem chamou); sem ele, só o gestor.
 // Saída: { ok: true, ... } ou { erro } em português simples, com status 4xx/5xx.
 // Segredos (só no painel do Supabase): BLING_CLIENT_ID e BLING_CLIENT_SECRET.
@@ -234,6 +236,19 @@ Deno.serve(async (req) => {
       const { error } = await sb.from("bling_codigos").upsert({ sku, codigo_bling: codigo, atualizado_por: await nomeDeQuem(req, sb), atualizado_em: new Date().toISOString() })
       if (error) throw new Error(error.message)
       return json({ ok: true })
+    }
+
+    if (acao === "buscar_produto") {
+      // Aberta a toda a equipe (não só o gestor), mas só a quem é da equipe: login sem cadastro no Time não passa.
+      if (!ehGestor) {
+        const { data: membro } = await eu.rpc("membro_atual")
+        if (!membro) throw new ErroBling("Só a equipe pode fazer isso.", 403)
+      }
+      const codigo = limparCodigo(corpo.codigo)
+      if (!codigo) return json({ erro: "Informe o código do produto." }, 400)
+      if (codigo.length > 100) return json({ erro: "Código grande demais." }, 400)
+      const achado = (await buscarProdutos(f, await tokenValido(sb), [codigo])).get(codigo.toLowerCase())
+      return json(achado ? { ok: true, encontrado: true, nome: achado.nome, preco: achado.preco } : { ok: true, encontrado: false })
     }
 
     if (acao === "preparar" || acao === "gerar") {

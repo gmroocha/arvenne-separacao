@@ -444,3 +444,22 @@ test('adicionar: erro do Bling no PATCH volta em português e nada é marcado ne
   expect(sim.tabelas.bling_pedidos).toHaveLength(0)
   expect(sim.escritasUsuario).toHaveLength(0)
 })
+
+test('buscar_produto: qualquer pessoa da equipe acha pelo código exato; quem não é da equipe e código vazio não chegam ao Bling', async () => {
+  const achou = await ler(await chamar({ acao: 'buscar_produto', codigo: ' anel-001 ' }))
+  expect(achou).toEqual({ status: 200, ok: true, encontrado: true, nome: 'Anel Liso', preco: 12.5 })
+  expect(sim.bling).toHaveLength(1)
+  expect(sim.bling[0].consulta.getAll('codigos[]')).toEqual(['anel-001'])
+  expect(await ler(await chamar({ acao: 'buscar_produto', codigo: 'NAO-EXISTE' }))).toEqual({ status: 200, ok: true, encontrado: false })
+  // Funcionária (não gestor) também pode; o resultado não grava nada.
+  sim.gestor = false
+  expect((await ler(await chamar({ acao: 'buscar_produto', codigo: 'BR-2' }))).encontrado).toBe(true)
+  expect(sim.tabelas.bling_pedidos).toHaveLength(0)
+  // Login sem cadastro no Time: recusa sem chamar o Bling.
+  sim.bling = []
+  sim.rpcs = { membro_atual: null }
+  expect((await ler(await chamar({ acao: 'buscar_produto', codigo: 'BR-2' }))).status).toBe(403)
+  sim.rpcs = { membro_atual: 'm1' }
+  expect((await ler(await chamar({ acao: 'buscar_produto', codigo: '  ' }))).status).toBe(400)
+  expect(sim.bling).toHaveLength(0)
+})

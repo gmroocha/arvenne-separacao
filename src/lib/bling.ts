@@ -51,6 +51,9 @@ export const blingVerPedido = (a: AlvoPedido & { itens: LinhaPedidoLr[]; pedidoI
   chamarFuncao<PedidoExistente>("bling", { acao: "ver_pedido", numero: a.numero, bling_id: a.blingId, pedido_id: a.pedidoId, itens: a.itens })
 export const blingAdicionar = (a: AlvoPedido & { itens: LinhaPedidoLr[]; lembrar: { sku: string; codigo: string }[]; pedidoId?: string; confirmarRepetido?: boolean }) =>
   chamarFuncao<Gerado>("bling", { acao: "adicionar", numero: a.numero, bling_id: a.blingId, pedido_id: a.pedidoId, itens: a.itens, lembrar: a.lembrar, confirmar_repetido: a.confirmarRepetido })
+// Procura um produto no Bling pelo código exato (cadastro de produtos). Qualquer pessoa da equipe pode.
+export type ProdutoNoBling = { ok: true; encontrado: boolean; nome?: string; preco?: number }
+export const blingBuscarProduto = (codigo: string) => chamarFuncao<ProdutoNoBling>("bling", { acao: "buscar_produto", codigo })
 export const blingConectarInicio = () => chamarFuncao<{ ok: true; url: string }>("bling", { acao: "conectar_inicio" })
 export const blingConectarFim = (code: string, state: string) => chamarFuncao<{ ok: true }>("bling", { acao: "conectar_fim", code, state })
 export const blingContatos = (busca: string) => chamarFuncao<{ ok: true; contatos: ContatoBling[] }>("bling", { acao: "contatos", busca })
