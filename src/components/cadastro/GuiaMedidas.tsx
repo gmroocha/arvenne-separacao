@@ -225,6 +225,7 @@ const GUIAS: Record<string, Guiado> = {
   CORRENTE: { desenho: (p) => <Corrente {...p} />, altura: 210, campos: CORRENTE_CAMPOS.filter((c) => c[0] !== "Extensor") },
   PULSEIRA: { desenho: (p) => <Corrente {...p} />, altura: 210, campos: CORRENTE_CAMPOS },
   PINGENTE: { desenho: (p) => <Pingente {...p} />, altura: 205, campos: PINGENTE_CAMPOS },
+  BERLOQUE: { desenho: (p) => <Pingente {...p} />, altura: 205, campos: PINGENTE_CAMPOS },
   PIERCING: {
     desenho: (p) => <Piercing {...p} />, altura: 205,
     campos: [

@@ -951,6 +951,15 @@ test('v3: piercing é uma categoria (espessura e tamanho em mm, decimal com pont
   expect(await filho('PAI', null, '12 AO 14')).toBe('PAI-12-14')
 })
 
+test('berloque é uma categoria (como o pingente: tamanho P/M/G e cor no código)', async () => {
+  await ana()
+  const id = await salvar(produto({ codigo: 'BE10', categoria: 'berloque', nome: 'Berloque Coração', variacoes: [
+    { atributos: [at('Cor', 'Cristal'), at('Tamanho', 'P')] }, { atributos: [at('Cor', 'Cristal'), at('Tamanho', 'G')] }],
+  detalhes: { altura_mm: 12, passante_mm: 4 } }))
+  expect(await codigosDe(id)).toEqual(['BE10-CR-P', 'BE10-CR-G'])
+  expect(await one('select categoria, detalhes from v_cadastro_produtos where id=$1', [id])).toEqual({ categoria: 'BERLOQUE', detalhes: { altura_mm: 12, passante_mm: 4 } })
+})
+
 test('v3: detalhes com várias pedras da lista (nome sem diferenciar acento, sem repetir), tipo de corrente, e o texto antigo "pedra" só é lido', async () => {
   await ana()
   expect(await limpar({ pedras: ['zirconia', 'Ágata', 'Ágata', ' Ônix ', ''], peso_g: '2,5' })).toEqual({ pedras: ['Zircônia', 'Ágata', 'Ônix'], peso_g: 2.5 })

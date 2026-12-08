@@ -31,7 +31,7 @@ export function mascaraMultiplicador(texto: string): string {
 
 export const CATEGORIAS = [
   ["ANEL", "Anel"], ["BRINCO", "Brinco"], ["COLAR", "Colar"], ["CORRENTE", "Corrente"], ["PULSEIRA", "Pulseira"],
-  ["PINGENTE", "Pingente"], ["TORNOZELEIRA", "Tornozeleira"], ["PIERCING", "Piercing"], ["CONJUNTO", "Conjunto"], ["OUTRO", "Outro"],
+  ["PINGENTE", "Pingente"], ["BERLOQUE", "Berloque"], ["TORNOZELEIRA", "Tornozeleira"], ["PIERCING", "Piercing"], ["CONJUNTO", "Conjunto"], ["OUTRO", "Outro"],
 ] as const
 
 // Uma peça varia em até 4 grupos (`MAX_GRUPOS`): Cor e Pedra, as medidas (Tamanho, Comprimento, Espessura, Criança) e quantas
@@ -62,6 +62,7 @@ const MEDIDAS: Record<string, Partial<Record<TipoMedida, Opcoes>>> = {
   PULSEIRA: { Espessura: op(ESPESSURA) },
   TORNOZELEIRA: { Espessura: op(ESPESSURA) },
   PINGENTE: { Tamanho: op(["P", "M", "G"]), "Tamanho da pedra": PEDRA_MM, Criança: op(["Menino", "Menina"]) },
+  BERLOQUE: { Tamanho: op(["P", "M", "G"]), "Tamanho da pedra": PEDRA_MM, Criança: op(["Menino", "Menina"]) },
   PIERCING: { Espessura: op(["0,8mm", "1mm", "1,2mm"]), Tamanho: op(mm(6, 8, 10)), "Tamanho da pedra": PEDRA_MM },
   CONJUNTO: { "Tamanho da pedra": PEDRA_MM },
   OUTRO: { Tamanho: LIVRE, Comprimento: op(cm), Espessura: op(ESPESSURA), "Tamanho da pedra": PEDRA_MM, Criança: op(["Menino", "Menina"]) },

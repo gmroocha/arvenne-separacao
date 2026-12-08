@@ -45,6 +45,7 @@ const POR_CATEGORIA: Record<string, Campo[]> = {
   OUTRO: [n("altura_mm", "Altura", "mm"), n("largura_mm", "Largura", "mm"), n("espessura_mm", "Espessura", "mm")],
 }
 POR_CATEGORIA.TORNOZELEIRA = POR_CATEGORIA.PULSEIRA
+POR_CATEGORIA.BERLOQUE = POR_CATEGORIA.PINGENTE
 
 // Todas as peças têm Pedras (some quando a peça varia por Pedra) e Peso aproximado. Sem tipo escolhido ainda, sem campos.
 // "Tamanho da pedra" some quando a peça varia por tamanho da pedra.

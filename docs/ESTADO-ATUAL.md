@@ -1,6 +1,13 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Cadastro: Olist confere a família do código (08/12/2026, tarde) — tela no ar; função `olist` nova AGUARDA o "sim" para publicar
+## Cadastro: tipo de peça Berloque (08/12/2026) — migration `20261211090000_cadastro_berloque.sql` NÃO aplicada; commit local sem push
+
+- Berloque igual ao Pingente na tela (Tamanho P/M/G, Tamanho da pedra, Criança; detalhes altura, largura, espessura, passante; guia
+  do pingente). Banco: categoria BERLOQUE aceita na tabela e em `cadastro_salvar` (corpo copiado da v3).
+- **Passo:** com o "sim", `db push` (dry-run já conferido: só esta migration) e depois `git push` (a tela não pode ir antes).
+- Fotos de referência: 2,2 MB em média, sem compressão, no Storage do Supabase (1 GB no gratuito; `fotos` já usa 202 MB).
+
+## Cadastro: Olist confere a família do código (08/12/2026, tarde) — no ar (função `olist` publicada em 08/12)
 
 - **Bug:** BRP0094 está na Olist (só as variações `BRP0094-AMA`, `-CRI`...; o pai de outras famílias é `XXX-PAI`), mas a pesquisa da Olist pelo código é
   **exata** (conferido na conta real: "BRP0094" e "BRP009" não acham nada; "BRP0091" acha só a variação BRP0091). O cadastro dizia
@@ -10,7 +17,6 @@
   "XXX-". BRP0091F (outro produto) não conta para BRP0091. Catálogo que não carrega vai para `falhas` (bloqueia).
 - **Tela:** "BRP0094 já existe na Olist: nome. Este produto não pode ser cadastrado de novo." + linha "Lá: códigos (e mais N)".
 - Testes: `tests/unidade/olist-shared.test.ts` (família, catálogo guardado, falha), `tests/e2e/cadastro-v3.spec.mjs` ("Olist: ...").
-- **Passo:** com o "sim", `npx supabase functions deploy olist`. Antes disso a tela segue funcionando como antes (só o exato).
 
 ## Cadastro: conferência na Olist e ajustes (08/12/2026) — ajustes no ar (migration `20261210100000_cadastro_v3_ajustes.sql` aplicada); conferência na Olist no ar (`OLIST_TOKEN` gravado, função `olist` publicada em 08/12)
 
