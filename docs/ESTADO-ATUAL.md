@@ -23,9 +23,8 @@
   Olist e o da Shopify (de hora em hora) não rodam. Enquanto isso a conferência usa o catálogo ao vivo (~5 s na 1ª vez).
 - **Desenhos do "Como medir" (no ar):** `GuiaMedidas.tsx` refeito em traço de joalheria (anel de cima e de frente, brinco, pingente/
   berloque, corrente/pulseira com paquímetro medindo a largura do fio = "Espessura", colar, conjunto, outro); piercing sem guia.
-- **Fotos leves + originais no R2 (branch `worktree-agent-a3bd99edf3a4fc859`, commit d7ce200, NÃO juntado):** foto reduzida a 2000 px
+- **Fotos leves + originais no R2 (no ar desde 08/12; bucket criado pelo Gustavo):** foto reduzida a 2000 px
   JPEG 0,85 no bucket `referencias`; original pelo Worker (`worker/`, rota `/api/originais/*`, binding R2 `ORIGINAIS` →
-  `arvenne-originais`). Só juntar na `main` depois que o Gustavo criar o bucket no Cloudflare (senão o deploy falha).
 
 ## Cadastro: bolinha da cor e piercing enxuto (08/12/2026) — no ar (migration `20261211110000_cadastro_cores_hex_piercing.sql` aplicada)
 
