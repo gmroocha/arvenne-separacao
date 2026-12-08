@@ -1,5 +1,15 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro: Bling instantâneo, cards, sliders e seletor de pedras (08/12/2026) — no ar (migration `20261212090000_bling_produtos.sql` aplicada; função `bling` publicada com `verify_jwt = false`)
+
+- `bling_produtos`/`bling_sincronizacao` (cópia dos ativos do Bling, `sumiu_em`, sincroniza em partes de até 100 s; cron `bling-sincronizar`
+  30 min), `codigo_base(text)` (= `src/lib/codigoBase.ts`, casos em `tests/dados/codigoBase.json`), `cadastro_codigo_info(codigo)`: Bling +
+  Olist + `irmaos_bling` numa chamada (~5 ms com 5.000 linhas no PGlite). Tela: cópia fresca = sem chamada ao vivo enquanto digita;
+  velha/sem o código = ao vivo; salvar confere a Olist ao vivo. `useCodigoInfo` expõe `irmaos_bling` (UI dos irmãos ainda não feita).
+- **Pendente:** os agendamentos (Olist, Bling, Shopify) respondem 401: `CRON_SECRET` (funções) e `cron_secret` (Vault) estão diferentes.
+  Não confirmado se a lista `GET /produtos` do Bling traz as variações.
+- Visual: seções em Card, localização com dois Slider (gaveteiro/gaveta), pedras por ToggleGroup (Naturais, Sintéticas, Pérolas) com contador.
+
 ## Cadastro: leitor de código, avisos curtos, detalhes por medida, Sintéticas (08/12/2026) — no ar (migration `20261211120000_cadastro_detalhes_variacao.sql` aplicada)
 
 - **Código:** leitor de código de barras (`LeitorCodigo.tsx`, `src/lib/leitorCodigo.ts`: `BarcodeDetector` nativo ou `barcode-detector/ponyfill`

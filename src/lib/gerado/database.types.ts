@@ -220,6 +220,74 @@ export type Database = {
           },
         ]
       }
+      bling_produtos: {
+        Row: {
+          atualizado_em: string
+          codigo: string
+          codigo_original: string
+          id_bling: string
+          nome: string
+          preco: number
+          situacao: string
+          sumiu_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          codigo: string
+          codigo_original: string
+          id_bling?: string
+          nome?: string
+          preco?: number
+          situacao?: string
+          sumiu_em?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          codigo?: string
+          codigo_original?: string
+          id_bling?: string
+          nome?: string
+          preco?: number
+          situacao?: string
+          sumiu_em?: string | null
+        }
+        Relationships: []
+      }
+      bling_sincronizacao: {
+        Row: {
+          ciclo_inicio: string | null
+          ciclo_total: number
+          duracao_ms: number | null
+          erro: string | null
+          id: boolean
+          pagina_proxima: number
+          total: number
+          ultima_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ciclo_inicio?: string | null
+          ciclo_total?: number
+          duracao_ms?: number | null
+          erro?: string | null
+          id?: boolean
+          pagina_proxima?: number
+          total?: number
+          ultima_em?: string | null
+        }
+        Update: {
+          ciclo_inicio?: string | null
+          ciclo_total?: number
+          duracao_ms?: number | null
+          erro?: string | null
+          id?: boolean
+          pagina_proxima?: number
+          total?: number
+          ultima_em?: string | null
+        }
+        Relationships: []
+      }
       cadastro_config: {
         Row: {
           formato: string
@@ -3527,6 +3595,7 @@ export type Database = {
         Args: { codigo_cor: string; codigo_pai: string; tamanho: string }
         Returns: string
       }
+      cadastro_codigo_info: { Args: { codigo: string }; Returns: Json }
       cadastro_codigo_medida: { Args: { tamanho: string }; Returns: string }
       cadastro_codigo_variacao: {
         Args: {
@@ -3571,6 +3640,7 @@ export type Database = {
           total: number
         }[]
       }
+      codigo_base: { Args: { codigo: string }; Returns: string }
       contagem_repetidas: { Args: Record<PropertyKey, never>; Returns: number }
       contagens_pedidos: { Args: Record<PropertyKey, never>; Returns: Json }
       corrigir_frete_pedido: {
@@ -3877,6 +3947,10 @@ export type Database = {
       sair_do_desvio: { Args: { p_pedido: string }; Returns: string }
       saldo_financeiro: { Args: { p_pedido: string }; Returns: number }
       salvar_modelo_clube: { Args: { p: Json }; Returns: Json }
+      sincronizar_bling_agendado: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       sincronizar_olist_agendado: {
         Args: Record<PropertyKey, never>
         Returns: number
