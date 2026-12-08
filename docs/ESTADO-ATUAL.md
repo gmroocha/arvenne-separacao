@@ -1,5 +1,17 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro: leitor de código, avisos curtos, detalhes por medida, Sintéticas (08/12/2026) — no ar (migration `20261211120000_cadastro_detalhes_variacao.sql` aplicada)
+
+- **Código:** leitor de código de barras (`LeitorCodigo.tsx`, `src/lib/leitorCodigo.ts`: `BarcodeDetector` nativo ou `barcode-detector/ponyfill`
+  zxing-wasm carregado só ao abrir; code_128, code_39, ean_13, ean_8, qr_code; gancho de teste `window.__detectorFalso`); botão Enviar e
+  Enter conferem Bling + Olist na hora. Avisos curtos (`AvisoCodigo.tsx`, contorno vermelho 1,5 px). **Bling sem o código só avisa**
+  (decisão do Gustavo); Olist continua bloqueando. Falta testar com câmera real (iPhone usa o zxing-wasm).
+- **Detalhes por medida:** `cadastro_variacoes.detalhes`; quando a peça varia por Tamanho, Tamanho da pedra, Espessura ou Comprimento, os
+  campos numéricos ficam por valor (abas P/M/G em `DetalhesTecnicos.tsx`; regras em `src/lib/cadastroDetalhes.ts`: `dividePorMedida`,
+  `chaveMedida`, `detalhesDaPeca`, `detalhesAoAbrir`). Variação por pedra grava `pedras` em cada variante. Anel sem Peso.
+- **Sintéticas:** grupo renomeado; Zircônia, Moissanite e Vidro nele, de volta na variação Pedra.
+- **Desenhos:** halo como faixa cravejada; extensor com fecho lagosta, correntinha fina e plaquinha.
+
 ## Cadastro: Olist instantânea, desenhos novos, fotos leves + R2 (08/12/2026)
 
 - **Olist instantânea (no ar; migration `20261211100000_olist_produtos.sql` aplicada, função `olist` publicada com `verify_jwt = false`):**

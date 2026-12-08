@@ -519,6 +519,7 @@ export type Database = {
           codigo_cor: string | null
           cor: string | null
           corrente_kit_id: string | null
+          detalhes: NonNullable<Json>
           excluido_em: string | null
           id: string
           multiplicador_proprio: number | null
@@ -534,6 +535,7 @@ export type Database = {
           codigo_cor?: string | null
           cor?: string | null
           corrente_kit_id?: string | null
+          detalhes?: NonNullable<Json>
           excluido_em?: string | null
           id?: string
           multiplicador_proprio?: number | null
@@ -548,6 +550,7 @@ export type Database = {
           codigo_cor?: string | null
           cor?: string | null
           corrente_kit_id?: string | null
+          detalhes?: NonNullable<Json>
           excluido_em?: string | null
           id?: string
           multiplicador_proprio?: number | null
@@ -2429,6 +2432,7 @@ export type Database = {
           codigo_cor: string | null
           cor: string | null
           corrente_codigo: string | null
+          detalhes: Json | null
           id: string | null
           kit: boolean | null
           multiplicador: number | null
