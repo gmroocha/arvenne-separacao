@@ -1,6 +1,7 @@
 import { useState, type ComponentType } from "react"
 import { Baby, ChevronDown, Diamond, ChevronLeft, ChevronRight, Gem, MoveHorizontal, Minus, Palette, PenLine, Pencil, Plus, Ruler, Trash2, X } from "lucide-react"
-import { Chips } from "@/components/cadastro/Chips"
+import { BolinhaCor, BolinhaDe } from "@/components/cadastro/BolinhaCor"
+import { Chips, type Opcao } from "@/components/cadastro/Chips"
 import RespDialog from "@/components/RespDialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -89,7 +90,12 @@ export default function VariacoesEditor({ categoria, grade, aoMudar, cores, suge
               </Button>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-1.5">
-              {itensOrdenados(categoria, g).map((i) => <Badge key={i.valor} variant="secondary">{i.valor}</Badge>)}
+              {itensOrdenados(categoria, g).map((i) => (
+                <Badge key={i.valor} variant="secondary">
+                  {ehTipoCor(g.tipo) && (i.hex ? <BolinhaCor hex={i.hex} /> : <BolinhaDe nome={i.valor} cores={cores} />)}
+                  {i.valor}
+                </Badge>
+              ))}
             </CardContent>
           </Card>
         )
@@ -192,7 +198,7 @@ function PassoRodape({ grade, grupo, aoPronto }: { grade: Grade; grupo: Grupo; a
 const CAMPO_CODIGO = "h-11 min-w-0 text-base font-mono uppercase lg:h-9 lg:text-sm"
 
 // Código de cada cor, pedra ou valor marcado: rótulo e campo (já vem o sugerido; mude só se a etiqueta tiver outro).
-function ListaCodigos({ itens, tipo, sugerido, mudar }: { itens: ItemGrupo[]; tipo: Tipo; sugerido: (grupo: string, valor: string) => string | null; mudar: (itens: ItemGrupo[]) => void }) {
+function ListaCodigos({ itens, tipo, cores, sugerido, mudar }: { itens: ItemGrupo[]; tipo: Tipo; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null; mudar: (itens: ItemGrupo[]) => void }) {
   if (itens.length === 0) return null
   return (
     <div className="flex flex-col gap-2">
@@ -201,7 +207,10 @@ function ListaCodigos({ itens, tipo, sugerido, mudar }: { itens: ItemGrupo[]; ti
         const sug = sugerido(tipo, c.valor)
         return (
           <div key={c.valor} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2">
-            <Label htmlFor={`cor-cod-${c.valor}`} className="truncate text-sm">{c.valor} <span className="text-muted-foreground">— código</span></Label>
+            <Label htmlFor={`cor-cod-${c.valor}`} className="min-w-0 gap-1.5 text-sm">
+              {c.hex ? <BolinhaCor hex={c.hex} /> : <BolinhaDe nome={c.valor} cores={cores} />}
+              <span className="truncate">{c.valor} <span className="text-muted-foreground">— código</span></span>
+            </Label>
             <div className="flex items-center gap-1">
               <Input
                 id={`cor-cod-${c.valor}`}
@@ -227,8 +236,9 @@ function ListaCodigos({ itens, tipo, sugerido, mudar }: { itens: ItemGrupo[]; ti
 }
 
 // Campo "Nova cor" / "Nova pedra": ao digitar aparece o chip tracejado "+ Nome" com a sigla que o banco sugere; tocar (ou Enter) marca.
-function NovaCorOuPedra({ tipo, lista, itens, sugerido, adicionar }: { tipo: "Cor" | "Pedra"; lista: CorLista[]; itens: ItemGrupo[]; sugerido: (grupo: string, valor: string) => string | null; adicionar: (nome: string) => void }) {
+function NovaCorOuPedra({ tipo, lista, itens, sugerido, adicionar }: { tipo: "Cor" | "Pedra"; lista: CorLista[]; itens: ItemGrupo[]; sugerido: (grupo: string, valor: string) => string | null; adicionar: (nome: string, hex?: string) => void }) {
   const [texto, setTexto] = useState("")
+  const [hex, setHex] = useState("")
   const nome = primeiraMaiuscula(texto.trim())
   const usadas = itens.filter((i) => !lista.some((c) => c.nome === i.valor)).map((i) => sugerido(tipo, i.valor)).filter((x): x is string => !!x)
   const sigla = useSiglaSugerida(nome, usadas).data
@@ -236,8 +246,9 @@ function NovaCorOuPedra({ tipo, lista, itens, sugerido, adicionar }: { tipo: "Co
   const marcada = itens.some((i) => semAcento(i.valor) === semAcento(nome))
   const incluir = () => {
     if (!nome) return
-    if (!marcada) adicionar(existente?.nome ?? nome)
+    if (!marcada) adicionar(existente?.nome ?? nome, existente ? undefined : hex || undefined)
     setTexto("")
+    setHex("")
   }
   return (
     <div className="flex flex-col gap-1.5">
@@ -255,24 +266,38 @@ function NovaCorOuPedra({ tipo, lista, itens, sugerido, adicionar }: { tipo: "Co
       {nome.length >= 2 && !marcada && (
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" size="toque" className="border-dashed" aria-label={`Adicionar ${existente?.nome ?? nome}`} onClick={incluir}>
+            {existente ? <BolinhaCor hex={existente.hex} efeito={existente.efeito} /> : <BolinhaCor hex={hex} />}
             <Plus /> {existente?.nome ?? nome}
           </Button>
           {!existente && sigla && <span className="font-mono text-xs text-muted-foreground">{sigla}</span>}
+          {!existente && (
+            <label className="relative ml-auto flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 text-xs text-muted-foreground" title="Cor da bolinha">
+              <BolinhaCor hex={hex} className="size-6" />
+              <span className="sr-only">Cor da bolinha</span>
+              <input
+                type="color"
+                aria-label="Cor da bolinha"
+                className="absolute inset-0 size-full cursor-pointer opacity-0"
+                value={hex || "#cccccc"}
+                onChange={(e) => setHex(e.target.value.toUpperCase())}
+              />
+            </label>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-// Pedras agrupadas como na loja; Zircônia, Moissanite e Vidro dividem uma seção.
+// Pedras agrupadas como na loja. Zircônia, moissanite e vidro não são variação (ficam só nos detalhes técnicos).
+const SEM_VARIACAO = ["Zircônia", "Moissanite", "Vidro"]
 const SECOES_PEDRA: { titulo: string; grupos: string[] }[] = [
   { titulo: "Pedra natural", grupos: ["Pedra natural"] },
   { titulo: "Pérola", grupos: ["Pérola"] },
-  { titulo: "Zircônia, moissanite e vidro", grupos: ["Zircônia", "Moissanite", "Vidro"] },
   { titulo: "Sintética ou reconstituída", grupos: ["Sintética ou reconstituída"] },
 ]
 
-function SecaoPedra({ titulo, nomes, marcadas, aoMudar, aberta: abertaInicial }: { titulo: string; nomes: string[]; marcadas: string[]; aoMudar: (v: string[]) => void; aberta: boolean }) {
+function SecaoPedra({ titulo, nomes, marcadas, aoMudar, aberta: abertaInicial, opcao }: { titulo: string; nomes: string[]; marcadas: string[]; aoMudar: (v: string[]) => void; aberta: boolean; opcao: (n: string) => Opcao }) {
   const [aberta, setAberta] = useState(abertaInicial)
   return (
     <Collapsible open={aberta} onOpenChange={setAberta} className="rounded-lg border">
@@ -284,7 +309,7 @@ function SecaoPedra({ titulo, nomes, marcadas, aoMudar, aberta: abertaInicial }:
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent className="px-3 pb-3">
-        <Chips rotulo={titulo} opcoes={nomes.map((n) => ({ valor: n }))} valor={marcadas} aoMudar={(v) => aoMudar(v as string[])} />
+        <Chips rotulo={titulo} opcoes={nomes.map(opcao)} valor={marcadas} aoMudar={(v) => aoMudar(v as string[])} />
       </CollapsibleContent>
     </Collapsible>
   )
@@ -292,8 +317,10 @@ function SecaoPedra({ titulo, nomes, marcadas, aoMudar, aberta: abertaInicial }:
 
 function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: (g: Grupo) => void; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null }) {
   const tipo = grupo.tipo as "Cor" | "Pedra"
-  const lista = cores.filter((c) => c.pedra === (tipo === "Pedra"))
+  const lista = cores.filter((c) => c.pedra === (tipo === "Pedra") && !(c.grupo && SEM_VARIACAO.includes(c.grupo)))
   const itens = grupo.itens
+  const bolinha = (n: string) => { const x = itens.find((i) => i.valor === n); return x?.hex ? <BolinhaCor hex={x.hex} /> : <BolinhaDe nome={n} cores={lista} /> }
+  const opcao = (n: string) => ({ valor: n, nome: n, rotulo: <span className="inline-flex items-center gap-2">{bolinha(n)}{n}</span> })
   const nomes = itens.map((i) => i.valor)
   const noBanco = new Set(lista.map((c) => c.nome))
   const fora = nomes.filter((n) => !noBanco.has(n)) // escrita agora, ou de um produto antigo: não está na lista
@@ -303,14 +330,14 @@ function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: 
     mudar([...itens.filter((i) => !escopo.includes(i.valor) || v.includes(i.valor)), ...v.filter((n) => !nomes.includes(n)).map((valor) => ({ valor, codigo: "" }))])
   const ordem = [...lista.map((c) => c.nome), ...fora]
   const ordenados = [...itens].sort((a, b) => ordem.indexOf(a.valor) - ordem.indexOf(b.valor))
-  const nova = <NovaCorOuPedra tipo={tipo} lista={lista} itens={itens} sugerido={sugerido} adicionar={(nome) => mudar([...itens, { valor: nome, codigo: "" }])} />
+  const nova = <NovaCorOuPedra tipo={tipo} lista={lista} itens={itens} sugerido={sugerido} adicionar={(nome, hex) => mudar([...itens, { valor: nome, codigo: "", ...(hex ? { hex } : {}) }])} />
   if (tipo === "Cor") {
     const todos = [...lista.map((c) => c.nome), ...fora]
     return (
       <div className="flex flex-col gap-4">
-        <Chips rotulo="Cores" opcoes={todos.map((n) => ({ valor: n }))} valor={nomes} aoMudar={(v) => marcar(todos, v as string[])} />
+        <Chips rotulo="Cores" opcoes={todos.map(opcao)} valor={nomes} aoMudar={(v) => marcar(todos, v as string[])} />
         {nova}
-        <ListaCodigos itens={ordenados} tipo={tipo} sugerido={sugerido} mudar={mudar} />
+        <ListaCodigos itens={ordenados} tipo={tipo} cores={lista} sugerido={sugerido} mudar={mudar} />
       </div>
     )
   }
@@ -324,12 +351,12 @@ function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: 
       <div className="flex flex-col gap-2">
         {secoes.map((x) => {
           const marcadas = nomes.filter((n) => x.nomes.includes(n))
-          return <SecaoPedra key={x.titulo} titulo={x.titulo} nomes={x.nomes} marcadas={marcadas} aoMudar={(v) => marcar(x.nomes, v)} aberta={marcadas.length > 0} />
+          return <SecaoPedra key={x.titulo} titulo={x.titulo} nomes={x.nomes} marcadas={marcadas} aoMudar={(v) => marcar(x.nomes, v)} aberta={marcadas.length > 0} opcao={opcao} />
         })}
       </div>
-      {fora.length > 0 && <Chips rotulo="Adicionadas agora" opcoes={fora.map((n) => ({ valor: n }))} valor={fora} aoMudar={(v) => marcar(fora, v as string[])} />}
+      {fora.length > 0 && <Chips rotulo="Adicionadas agora" opcoes={fora.map(opcao)} valor={fora} aoMudar={(v) => marcar(fora, v as string[])} />}
       {nova}
-      <ListaCodigos itens={ordenados} tipo={tipo} sugerido={sugerido} mudar={mudar} />
+      <ListaCodigos itens={ordenados} tipo={tipo} cores={lista} sugerido={sugerido} mudar={mudar} />
     </div>
   )
 }

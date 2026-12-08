@@ -85,10 +85,10 @@ export const EXPLICACAO_TIPO: Record<Tipo, string> = {
   Personalizada: "Outra variação, com o nome e o código que você escolher",
 }
 
-export type Item = { valor: string; codigo: string } // codigo vazio = o que o banco sugere (cor, pedra); obrigatório na personalizada; medida não usa
+export type Item = { valor: string; codigo: string; hex?: string } // codigo vazio = o que o banco sugere (cor, pedra); obrigatório na personalizada; medida não usa
 export type Grupo = { tipo: Tipo; nome: string; itens: Item[] } // `nome` só vale na Personalizada
 export type Grade = { grupos: Grupo[]; removidas: string[] }
-export type Atributo = { grupo: string; valor: string; codigo: string }
+export type Atributo = { grupo: string; valor: string; codigo: string; hex?: string }
 export type LinhaVariacao = { id: string; chave: string; atributos: Atributo[] }
 
 export const gradeVazia = (): Grade => ({ grupos: [], removidas: [] })
@@ -165,7 +165,7 @@ export function itensOrdenados(categoria: string, g: Grupo): Item[] {
     const valor = x.valor.trim()
     if (!valor || vistos.has(valor.toLowerCase())) continue
     vistos.add(valor.toLowerCase())
-    limpos.push({ valor, codigo: x.codigo.trim() })
+    limpos.push({ valor, codigo: x.codigo.trim(), ...(x.hex ? { hex: x.hex } : {}) })
   }
   return valoresOrdenados(limpos.map((x) => x.valor), ordem).map((v) => limpos.find((x) => x.valor === v)!)
 }
@@ -177,7 +177,7 @@ export function linhasDaGrade(g: Grade, categoria = ""): LinhaVariacao[] {
   for (const gr of grupos) {
     const itens = itensOrdenados(categoria, gr)
     const comCodigo = gr.tipo === "Cor" || gr.tipo === "Pedra" || gr.tipo === "Personalizada"
-    linhas = linhas.flatMap((base) => itens.map((i) => [...base, { grupo: nomeDoGrupo(gr), valor: i.valor, codigo: comCodigo ? i.codigo : "" }]))
+    linhas = linhas.flatMap((base) => itens.map((i) => [...base, { grupo: nomeDoGrupo(gr), valor: i.valor, codigo: comCodigo ? i.codigo : "", ...(i.hex ? { hex: i.hex } : {}) }]))
   }
   const vistos = new Set<string>()
   const saida: LinhaVariacao[] = []
@@ -381,13 +381,13 @@ export async function codigoJaCadastrado(codigo: string, ignorarId?: string): Pr
 
 // Cores e pedras ativas da lista do banco, com a sigla (2 ou 3 letras). `pedra` separa as duas listas; `grupo` agrupa as pedras
 // (Pedra natural, Pérola, Zircônia, Moissanite, Vidro, Sintética ou reconstituída) e é null nas cores.
-export type CorLista = { id: string; nome: string; sigla: string; pedra: boolean; ordem: number; grupo: string | null }
+export type CorLista = { id: string; nome: string; sigla: string; pedra: boolean; ordem: number; grupo: string | null; hex: string | null; efeito: "furta_cor" | null }
 export function useCores() {
   return useQuery({
     queryKey: ["cadastro", "cores"],
     staleTime: 10 * 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.from("cadastro_cores").select("id,nome,sigla,pedra,ordem,grupo").eq("ativo", true).order("ordem", { ascending: true })
+      const { data, error } = await supabase.from("cadastro_cores").select("id,nome,sigla,pedra,ordem,grupo,hex,efeito").eq("ativo", true).order("ordem", { ascending: true })
       if (error) throw new Error(msgBanco(error))
       return (data ?? []) as CorLista[]
     },
@@ -434,14 +434,15 @@ export type Previa = {
   personalizadas: { grupo: string; valor: string; codigo_salvo: string | null }[]
   variacoes: { chave: string; codigo: string | null }[]
 }
-export type AtributoEnvio = { grupo: string; valor: string; codigo?: string; grupo_pedra?: string }
+export type AtributoEnvio = { grupo: string; valor: string; codigo?: string; grupo_pedra?: string; hex?: string }
 export type EntradaPrevia = { codigo: string; categoria: string; variacoes: { atributos: AtributoEnvio[] }[] }
 // Código vazio não vai (o banco usa o da lista ou o já salvo). A chave de cada variação na resposta é `linha.chave`.
 export const atributosParaEnvio = (l: LinhaVariacao, gruposDePedra: Record<string, string> = {}): AtributoEnvio[] =>
   l.atributos.map((a) => {
     const base: AtributoEnvio = a.codigo.trim() ? { grupo: a.grupo, valor: a.valor, codigo: a.codigo.trim().toUpperCase() } : { grupo: a.grupo, valor: a.valor }
     const gp = a.grupo === "Pedra" ? gruposDePedra[minusculo(a.valor)] : undefined
-    return gp ? { ...base, grupo_pedra: gp } : base
+    const comHex = a.hex && (a.grupo === "Cor" || a.grupo === "Pedra") ? { ...base, hex: a.hex.toUpperCase() } : base // só vale para cor ou pedra nova
+    return gp ? { ...comHex, grupo_pedra: gp } : comHex
   })
 export const entradaPrevia = (codigo: string, categoria: string, linhas: LinhaVariacao[], gruposDePedra: Record<string, string> = {}): EntradaPrevia => ({
   codigo: codigo.trim().toUpperCase(),

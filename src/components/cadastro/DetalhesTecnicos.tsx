@@ -1,16 +1,27 @@
-import { ChevronDown } from "lucide-react"
+import { useState } from "react"
+import { ChevronDown, Plus, X } from "lucide-react"
+import { BolinhaDe } from "@/components/cadastro/BolinhaCor"
 import { Chips } from "@/components/cadastro/Chips"
+import RespDialog from "@/components/RespDialog"
+import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { lerDecimal, type CorLista } from "@/lib/cadastro"
-import { camposDe, gruposDePedras, pedrasDe, textoDe, type DetalhesTexto } from "@/lib/cadastroDetalhes"
+import { camposDe, gruposDePedras, medidasOpcionaisDe, pedrasDe, textoDe, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 
 // Detalhes técnicos, tudo opcional. Medidas em campos com sufixo (mm, cm, g), duas por linha; fecho e modelo em chips de escolha
 // única; pedras em grupos que abrem e fecham (várias marcáveis); "Ajustável" num interruptor. Os campos mudam com o tipo de peça; Pedra some quando a peça varia por pedra.
 export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTamanhoPedra = false, valor, aoMudar, cores = [] }: { categoria: string; variaPorPedra: boolean; variaPorTamanhoPedra?: boolean; valor: DetalhesTexto; aoMudar: (v: DetalhesTexto) => void; cores?: CorLista[] }) {
   const campos = camposDe(categoria, variaPorPedra, variaPorTamanhoPedra)
+  // Medidas opcionais (piercing): aparecem as que a pessoa adicionou e as que o produto salvo já tem.
+  const opcionais = medidasOpcionaisDe(categoria, variaPorTamanhoPedra)
+  const [escolhidas, setEscolhidas] = useState<string[]>([])
+  const [gaveta, setGaveta] = useState(false)
+  const visiveis = opcionais.filter((c) => escolhidas.includes(c.chave) || !!textoDe(valor, c.chave).trim())
+  const faltam = opcionais.filter((c) => !visiveis.includes(c))
+  const remover = (chave: string) => { setEscolhidas((e) => e.filter((x) => x !== chave)); aoMudar({ ...valor, [chave]: "" }) }
   const set = (chave: string, v: string) => aoMudar({ ...valor, [chave]: v })
   // Zircônia, Moissanite e Vidro são três grupos no banco, mas uma gaveta só na tela.
   const grupos = gruposDePedras(cores).reduce<{ grupo: string; pedras: string[] }[]>((acc, g) => {
@@ -21,7 +32,7 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTam
     return acc
   }, [])
   if (campos.length === 0) return <p className="text-sm text-muted-foreground">Escolha o tipo de peça para ver os campos.</p>
-  const numeros = campos.filter((c) => c.tipo === "numero")
+  const numeros = [...campos.filter((c) => c.tipo === "numero"), ...visiveis]
   return (
     <div className="flex flex-col gap-5">
       {campos.filter((c) => c.tipo === "pedras").map((c) => (
@@ -41,7 +52,7 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTam
                   <CollapsibleContent className="px-3 pb-3">
                     <Chips
                       rotulo={g.grupo}
-                      opcoes={g.pedras.map((v) => ({ valor: v }))}
+                      opcoes={g.pedras.map((v) => ({ valor: v, nome: v, rotulo: <span className="inline-flex items-center gap-2"><BolinhaDe nome={v} cores={cores} />{v}</span> }))}
                       valor={marcadas}
                       aoMudar={(v) => aoMudar({ ...valor, pedras: [...pedrasDe(valor).filter((p) => !g.pedras.includes(p)), ...(v as string[])] })}
                     />
@@ -70,10 +81,31 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTam
                   <InputGroupInput id={`det-${c.chave}`} inputMode="decimal" autoComplete="off" className="text-base tabular-nums md:text-base lg:text-sm" aria-invalid={ruim} value={t} onChange={(e) => set(c.chave, e.target.value)} />
                   <InputGroupAddon align="inline-end"><InputGroupText>{c.sufixo}</InputGroupText></InputGroupAddon>
                 </InputGroup>
+                {visiveis.includes(c) && (
+                  <Button type="button" variant="ghost" size="sm" className="self-start text-muted-foreground" aria-label={`Remover ${c.rotulo}`} onClick={() => remover(c.chave)}>
+                    <X /> Remover
+                  </Button>
+                )}
               </div>
             )
           })}
         </div>
+      )}
+      {opcionais.length > 0 && (
+        <>
+          <Button type="button" variant="outline" size="toque" className="self-start" disabled={faltam.length === 0} onClick={() => setGaveta(true)}>
+            <Plus /> Adicionar medida
+          </Button>
+          <RespDialog aberto={gaveta} aoMudar={setGaveta} titulo="Adicionar medida" descricao="Escolha a medida que a peça tem.">
+            <div className="flex flex-col gap-2 pb-2">
+              {faltam.map((c) => (
+                <Button key={c.chave} type="button" variant="outline" size="toque" className="justify-start" onClick={() => { setEscolhidas((e) => [...e, c.chave]); setGaveta(false) }}>
+                  {c.rotulo}
+                </Button>
+              ))}
+            </div>
+          </RespDialog>
+        </>
       )}
       {campos.filter((c) => c.tipo === "sim_nao").map((c) => (
         <div key={c.chave} className="flex items-center justify-between gap-3">

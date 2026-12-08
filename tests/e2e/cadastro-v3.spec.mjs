@@ -58,8 +58,16 @@ test("anel em 3 grupos: cor com cor nova, personalizada com código e tamanho; a
   await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
   const gc = gaveta(page, "Cores")
   await gc.getByRole("button", { name: "Safira", exact: true }).click()
+  // Bolinha de 16 px com a cor da lista antes do nome.
+  const bolinhaSafira = gc.getByRole("button", { name: "Safira", exact: true }).locator("[data-bolinha]")
+  await expect(bolinhaSafira).toHaveAttribute("data-bolinha", "#1F4FA3")
+  await expect(bolinhaSafira).toHaveCSS("width", "16px")
+  await expect(gc.getByRole("button", { name: "Furta-cor", exact: true }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "furta_cor")
+  await cap(page, "gaveta-cores", info)
   await gc.getByLabel("Nova cor").fill("ouro velho")
   await expect(gc.getByRole("button", { name: "Adicionar Ouro velho" })).toBeVisible()
+  await gc.getByLabel("Cor da bolinha").fill("#b8860b")
+  await expect(gc.getByRole("button", { name: "Adicionar Ouro velho" }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "#B8860B")
   await cap(page, "gaveta-cor-nova", info)
   await gc.getByRole("button", { name: "Adicionar Ouro velho" }).click()
   await gc.getByLabel("Código de Ouro velho").fill("ov")
@@ -84,7 +92,7 @@ test("anel em 3 grupos: cor com cor nova, personalizada com código e tamanho; a
   await expect(toast(page, "AN335 salvo")).toBeVisible({ timeout: 15_000 })
   const cods = (await sim.banco.query("select codigo from cadastro_variacoes where excluido_em is null order by ordem")).rows.map((r) => r.codigo)
   expect(cods).toEqual(["AN335-SF-RD-14", "AN335-SF-GT-14", "AN335-OV-RD-14", "AN335-OV-GT-14"])
-  expect((await sim.one("select sigla from cadastro_cores where nome = 'Ouro velho' and ativo")).sigla).toBe("OV") // cor nova entrou na lista
+  expect(await sim.one("select sigla, hex from cadastro_cores where nome = 'Ouro velho' and ativo")).toEqual({ sigla: "OV", hex: "#B8860B" }) // cor nova entrou na lista, com a bolinha
 
   // Próxima peça: a personalizada salva aparece com os valores e os códigos.
   await page.goto("/cadastro/novo")
@@ -122,9 +130,29 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   await page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
   await page.getByRole("button", { name: /^Pérola/ }).click()
   await page.getByRole("toolbar", { name: "Pérola" }).getByRole("button", { name: "Pérola barroca", exact: true }).click()
-  await page.getByRole("radiogroup", { name: "Tipo de piercing" }).getByRole("radio", { name: "Argola" }).click()
-  await page.getByLabel("Diâmetro interno").fill("8")
-  await page.getByLabel("Espessura da haste").fill("1")
+  // Zircônia, moissanite e vidro continuam nos detalhes técnicos; bolinha nas pedras.
+  await expect(page.getByRole("button", { name: /^Zircônia, moissanite e vidro/ })).toBeVisible()
+  await expect(page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "#7B4BA8")
+  const tipos = page.getByRole("radiogroup", { name: "Tipo de piercing" })
+  await expect(tipos.getByRole("radio")).toHaveText(["Nostril", "Argola", "Fake"])
+  await tipos.getByRole("radio", { name: "Argola" }).click()
+  // Medidas só aparecem quando adicionadas.
+  await expect(page.getByLabel("Diâmetro interno", { exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "Adicionar medida" }).click()
+  const med = gaveta(page, "Adicionar medida")
+  await expect(med.getByRole("button").filter({ hasNotText: /^(Close|Fechar)$/ })).toHaveText(["Espessura da haste", "Comprimento da haste", "Diâmetro interno", "Altura", "Largura", "Tamanho da pedra"])
+  await cap(page, "piercing-adicionar-medida", info)
+  await med.getByRole("button", { name: "Diâmetro interno" }).click()
+  await page.getByRole("button", { name: "Adicionar medida" }).click()
+  await expect(gaveta(page, "Adicionar medida").getByRole("button", { name: "Diâmetro interno" })).toHaveCount(0) // já adicionada: some da lista
+  await gaveta(page, "Adicionar medida").getByRole("button", { name: "Altura" }).click()
+  await page.getByLabel("Altura", { exact: true }).fill("5")
+  await page.getByRole("button", { name: "Remover Altura" }).click() // tirada: não vai ao banco
+  await expect(page.getByLabel("Altura", { exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "Adicionar medida" }).click()
+  await gaveta(page, "Adicionar medida").getByRole("button", { name: "Espessura da haste" }).click()
+  await page.getByLabel("Diâmetro interno", { exact: true }).fill("8")
+  await page.getByLabel("Espessura da haste", { exact: true }).fill("1")
   await page.getByLabel("Peso aproximado", { exact: true }).fill("0,8")
   await page.getByRole("toolbar", { name: "Pedra natural" }).scrollIntoViewIfNeeded()
   await cap(page, "detalhes-piercing", info)
@@ -141,12 +169,38 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   const p = await sim.one("select categoria, localizacao, detalhes from cadastro_produtos")
   expect(p).toMatchObject({ categoria: "PIERCING", localizacao: "O12" })
   expect(p.detalhes).toMatchObject({ pedras: ["Ametista", "Pérola barroca"], tipo_piercing: "Argola", diametro_interno_mm: 8, espessura_haste_mm: 1, peso_g: 0.8 })
+  expect(p.detalhes.altura_mm).toBeUndefined()
 
   // Lista: localização no item e na busca.
   await expect(page).toHaveURL(/\/cadastro$/)
   await expect(page.getByRole("button", { name: "Abrir PC-1" })).toContainText("O12")
   await page.getByLabel("Buscar por código ou nome").fill("o12")
   await expect(page.getByRole("button", { name: "Abrir PC-1" })).toBeVisible()
+  expect(sim.bloqueadas).toEqual([])
+})
+
+test("variação Pedra: sem o bloco Zircônia, moissanite e vidro, com bolinha nas pedras", async ({ page, context, baseURL }, info) => {
+  await abrirNovo(page, context, baseURL)
+  await codigo(page).fill("an337")
+  await tipo(page, "Anel")
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Pedra/ }).click()
+  const gp = gaveta(page, "Pedras")
+  await expect(gp.getByRole("button", { name: /^Pedra natural/ })).toBeVisible()
+  await expect(gp.getByRole("button", { name: /^Pérola/ })).toBeVisible()
+  await expect(gp.getByRole("button", { name: /^Sintética/ })).toBeVisible()
+  await expect(gp.getByRole("button", { name: /Zircônia/ })).toHaveCount(0)
+  await gp.getByRole("button", { name: /^Pedra natural/ }).click()
+  await gp.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
+  await expect(gp.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "#7B4BA8")
+  await gp.getByLabel("Nova pedra").fill("turmalina rosa")
+  await gp.getByLabel("Cor da bolinha").fill("#e07aa0")
+  await cap(page, "gaveta-pedras", info)
+  await gp.getByRole("button", { name: "Adicionar Turmalina rosa" }).click()
+  await gp.getByLabel("Código de Turmalina rosa").fill("tur")
+  await gp.getByRole("button", { name: "Pronto (2)" }).click()
+  // O cartão do grupo também mostra a bolinha.
+  await expect(page.getByRole("group", { name: "Variação Pedra" }).locator("[data-bolinha]")).toHaveCount(2)
   expect(sim.bloqueadas).toEqual([])
 })
 

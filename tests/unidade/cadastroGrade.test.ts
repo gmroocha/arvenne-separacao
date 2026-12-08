@@ -4,7 +4,7 @@ import {
   linhasDaGrade, mascaraMultiplicador, nomeGradeDe, opcoesDe, rotuloVariacao, tipoDoNome, tiposDeCor, tiposDeMedida, tiposQueCabem, trocarCategoria,
   valoresOrdenados, variaPorPedra, type Grade, type Grupo, type Tipo,
 } from '../../src/lib/cadastro'
-import { camposDe, detalhesParaEnvio, detalhesParaTela, gruposDePedras, pedrasDe } from '../../src/lib/cadastroDetalhes'
+import { camposDe, detalhesParaEnvio, detalhesParaTela, gruposDePedras, medidasOpcionaisDe, pedrasDe } from '../../src/lib/cadastroDetalhes'
 
 // A grade da tela tem até 4 grupos (cor, pedra, medidas e personalizadas); as variações são o cruzamento deles menos as tiradas.
 // Ao abrir um produto salvo o caminho de volta tem de dar a mesma lista. Código e preço não são calculados aqui (vêm do banco).
@@ -213,8 +213,8 @@ test('detalhes técnicos: campos por categoria; pedras some quando a peça varia
   expect(chaves('PINGENTE')).toEqual(expect.arrayContaining(['passante_mm']))
   expect(chaves('CONJUNTO')).toEqual(expect.arrayContaining(['brinco_altura_mm', 'brinco_largura_mm']))
   expect(chaves('CONJUNTO')).not.toContain('tamanho_pedra_mm') // conjunto perdeu o tamanho da pedra
-  expect(chaves('PIERCING')).toEqual(['pedras', 'tipo_piercing', 'espessura_haste_mm', 'comprimento_haste_mm', 'diametro_interno_mm', 'peso_g'])
-  expect(camposDe('PIERCING', false).find((c) => c.chave === 'tipo_piercing')).toMatchObject({ opcoes: ['Argola', 'Labret', 'Nostril', 'Barbell', 'Septo'] })
+  expect(chaves('PIERCING')).toEqual(['pedras', 'tipo_piercing', 'peso_g'])
+  expect(camposDe('PIERCING', false).find((c) => c.chave === 'tipo_piercing')).toMatchObject({ opcoes: ['Nostril', 'Argola', 'Fake'] })
   expect(chaves('')).toEqual([])
   const ok = detalhesParaEnvio('ANEL', false, { pedras: ['Ônix', 'Ágata'], largura_aro_mm: '3,5', peso_g: '', ajustavel: 'sim', altura_mm: '9' })
   expect(ok).toEqual({ envio: { pedras: ['Ônix', 'Ágata'], largura_aro_mm: 3.5, ajustavel: true }, erro: null }) // altura_mm não é do anel: fica de fora
@@ -222,7 +222,10 @@ test('detalhes técnicos: campos por categoria; pedras some quando a peça varia
   expect(detalhesParaEnvio('ANEL', false, { pedras: [] }).envio).toEqual({})
   expect(detalhesParaEnvio('ANEL', false, { peso_g: '0' }).erro).toMatch(/peso/i)
   expect(detalhesParaEnvio('ANEL', false, { peso_g: '1,234' }).erro).toMatch(/peso/i) // 3 casas
-  expect(detalhesParaEnvio('PIERCING', false, { tipo_piercing: 'Labret', espessura_haste_mm: '1,2' }).envio).toEqual({ tipo_piercing: 'Labret', espessura_haste_mm: 1.2 })
+  expect(detalhesParaEnvio('PIERCING', false, { tipo_piercing: 'Fake', espessura_haste_mm: '1,2', altura_mm: '' }).envio).toEqual({ tipo_piercing: 'Fake', espessura_haste_mm: 1.2 })
+  expect(medidasOpcionaisDe('PIERCING').map((c) => c.chave)).toEqual(['espessura_haste_mm', 'comprimento_haste_mm', 'diametro_interno_mm', 'altura_mm', 'largura_mm', 'tamanho_pedra_mm'])
+  expect(medidasOpcionaisDe('PIERCING', true).map((c) => c.chave)).not.toContain('tamanho_pedra_mm')
+  expect(medidasOpcionaisDe('ANEL')).toEqual([])
   expect(detalhesParaTela({ peso_g: 2.5, pedras: ['Ônix'], ajustavel: true, fecho: '  ' })).toEqual({ peso_g: '2,5', pedras: ['Ônix'], ajustavel: 'sim' })
   // `pedra` (texto, versão anterior) abre como uma pedra da lista.
   expect(pedrasDe(detalhesParaTela({ pedra: 'Zircônia' }))).toEqual(['Zircônia'])

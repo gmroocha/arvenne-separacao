@@ -133,6 +133,8 @@ type Adicoes = {
         ordem: number
         ativo: boolean
         grupo: string | null
+        hex: string | null
+        efeito: string | null
       }
       Insert: {
         id?: string
@@ -142,6 +144,8 @@ type Adicoes = {
         ordem?: number
         ativo?: boolean
         grupo?: string | null
+        hex?: string | null
+        efeito?: string | null
       }
       Update: {
         id?: string
@@ -151,6 +155,8 @@ type Adicoes = {
         ordem?: number
         ativo?: boolean
         grupo?: string | null
+        hex?: string | null
+        efeito?: string | null
       }
       Relationships: []
     }

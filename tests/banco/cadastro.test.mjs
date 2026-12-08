@@ -934,13 +934,19 @@ test('v3: localização A1 a O12 (opcional, uma por produto): válida grava em m
 
 test('v3: piercing é uma categoria (espessura e tamanho em mm, decimal com ponto no código) e tem detalhes próprios', async () => {
   await ana()
-  const id = await salvar(produto({ codigo: 'PI10', categoria: 'PIERCING', nome: 'Piercing Labret', variacoes: [
+  const id = await salvar(produto({ codigo: 'PI10', categoria: 'PIERCING', nome: 'Piercing Nostril', variacoes: [
     { atributos: [at('Espessura', '0,8mm'), at('Tamanho', '6mm')] }, { atributos: [at('Espessura', '1,2mm'), at('Tamanho', '10mm')] }, { atributos: [at('Cor', 'Cristal'), at('Espessura', '1mm')] }],
-  detalhes: { tipo_piercing: 'labret', espessura_haste_mm: '1,2', comprimento_haste_mm: 8, diametro_interno_mm: 10, peso_g: 0.5 } }))
+  detalhes: { tipo_piercing: 'nostril', espessura_haste_mm: '1,2', comprimento_haste_mm: 8, diametro_interno_mm: 10, peso_g: 0.5 } }))
   expect(await codigosDe(id)).toEqual(['PI10-0.8MM-6MM', 'PI10-1.2MM-10MM', 'PI10-CR-1MM'])
   expect(await one('select categoria, detalhes from v_cadastro_produtos where id=$1', [id])).toEqual({
-    categoria: 'PIERCING', detalhes: { tipo_piercing: 'Labret', espessura_haste_mm: 1.2, comprimento_haste_mm: 8, diametro_interno_mm: 10, peso_g: 0.5 } })
-  for (const t of ['Argola', 'Nostril', 'Barbell', 'Septo']) expect(await limpar({ tipo_piercing: t })).toEqual({ tipo_piercing: t })
+    categoria: 'PIERCING', detalhes: { tipo_piercing: 'Nostril', espessura_haste_mm: 1.2, comprimento_haste_mm: 8, diametro_interno_mm: 10, peso_g: 0.5 } })
+  for (const t of ['Argola', 'Nostril', 'Fake']) expect(await limpar({ tipo_piercing: t })).toEqual({ tipo_piercing: t })
+  expect(await limpar({ tipo_piercing: 'fake' })).toEqual({ tipo_piercing: 'Fake' })
+  await recusa(() => limpar({ tipo_piercing: 'Labret' }), /Tipo de piercing desconhecido: Labret\. Use Nostril, Argola ou Fake/)
+  await recusa(() => limpar({ tipo_piercing: 'Septo' }), /Tipo de piercing desconhecido/)
+  // Medidas opcionais do piercing: todas aceitas.
+  expect(await limpar({ altura_mm: 5, largura_mm: '4,5', tamanho_pedra_mm: 2, espessura_haste_mm: 1, comprimento_haste_mm: 8, diametro_interno_mm: 10 }))
+    .toEqual({ altura_mm: 5, largura_mm: 4.5, tamanho_pedra_mm: 2, espessura_haste_mm: 1, comprimento_haste_mm: 8, diametro_interno_mm: 10 })
   await recusa(() => limpar({ tipo_piercing: 'Orelha' }), /Tipo de piercing desconhecido: Orelha/)
   await recusa(() => limpar({ tipo_piercing: 3 }), /"tipo_piercing" precisa ser um texto/)
   await recusa(() => limpar({ espessura_haste_mm: 0 }), /"espessura_haste_mm"/)
@@ -1107,4 +1113,29 @@ test('ajustes: "Tamanho da pedra" é medida (código pela regra das medidas, no 
   expect(await limpar({ espessura_aro_mm: '1,8', pingente_espessura_mm: 2 })).toEqual({ espessura_aro_mm: 1.8, pingente_espessura_mm: 2 })
   const cereja = await one("select nome, sigla from cadastro_cores where ativo and not pedra and nome in ('Cereja', 'Granada')")
   expect(cereja).toEqual({ nome: 'Cereja', sigla: 'CE' })
+})
+
+test('cores com bolinha: toda cor e pedra ativa tem hex válido; furta-cor tem efeito; hex mal formado é recusado; cor nova grava o hex', async () => {
+  await ana()
+  expect(await one("select count(*)::int as n from cadastro_cores where ativo and hex is null")).toEqual({ n: 0 })
+  expect(await one("select count(*)::int as n from cadastro_cores where ativo and hex !~ '^#[0-9A-F]{6}$'")).toEqual({ n: 0 })
+  expect(await one("select nome, efeito from cadastro_cores where efeito is not null and ativo")).toEqual({ nome: 'Furta-cor', efeito: 'furta_cor' })
+  expect(await one("select hex from cadastro_cores where nome='Safira'")).toEqual({ hex: '#1F4FA3' })
+  // A tabela protege o formato (o dono escrevendo direto).
+  await recusa(() => comoDono("update cadastro_cores set hex='azul' where sigla='SF'"), /check/)
+  await recusa(() => comoDono("update cadastro_cores set hex='#1f4fa3' where sigla='SF'"), /check/)
+  await recusa(() => comoDono("update cadastro_cores set efeito='brilho' where sigla='SF'"), /check/)
+  await ana()
+  const um = (atributos, codigo) => salvar(produto({ codigo, variacoes: [{ atributos }] }))
+  const at = (grupo, valor, codigo, extra = {}) => ({ grupo, valor, codigo, ...extra })
+  await recusa(() => um([at('Cor', 'Ouro velho', 'OVE', { hex: 'dourado' })], 'HX1'), /formato #RRGGBB/)
+  await recusa(() => um([at('Cor', 'Ouro velho', 'OVE', { hex: '#12345' })], 'HX1'), /formato #RRGGBB/)
+  expect(await one("select count(*)::int as n from cadastro_cores where nome='Ouro velho'")).toEqual({ n: 0 })
+  await um([at('Cor', 'Ouro velho', 'OVE', { hex: '#b8860b' })], 'HX2')
+  await um([at('Pedra', 'Quartzo fumê', 'QFU')], 'HX3') // sem hex: continua valendo
+  expect((await db.query("select nome, hex from cadastro_cores where nome in ('Ouro velho','Quartzo fumê') order by nome")).rows)
+    .toEqual([{ nome: 'Ouro velho', hex: '#B8860B' }, { nome: 'Quartzo fumê', hex: null }])
+  // Cor que já está na lista: o hex mandado não muda a lista.
+  await um([at('Cor', 'Safira', null, { hex: '#000000' })], 'HX4')
+  expect(await one("select hex from cadastro_cores where nome='Safira'")).toEqual({ hex: '#1F4FA3' })
 })

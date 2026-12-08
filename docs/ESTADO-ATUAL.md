@@ -1,5 +1,12 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro: bolinha da cor e piercing enxuto (08/12/2026) — migration `20261211110000_cadastro_cores_hex_piercing.sql` NÃO aplicada
+
+- `cadastro_cores.hex` (#RRGGBB) e `efeito` (`furta_cor`); todas as cores e pedras ativas já vêm com o tom. Cor ou pedra nova aceita `hex`
+  opcional (seletor "Cor da bolinha"). Bolinha de 16 px (`BolinhaCor.tsx`) nos chips, cartões e detalhes.
+- Variação Pedra não mostra mais Zircônia, moissanite e vidro (seguem nos detalhes técnicos).
+- Piercing: tipos Nostril, Argola e Fake (Labret, Barbell e Septo saem); medidas por "Adicionar medida" (6 opções, com Remover).
+
 ## Cadastro: tipo de peça Berloque (08/12/2026) — no ar (migration `20261211090000_cadastro_berloque.sql` aplicada em 08/12)
 
 - Berloque igual ao Pingente na tela (Tamanho P/M/G, Tamanho da pedra, Criança; detalhes altura, largura, espessura, passante; guia
