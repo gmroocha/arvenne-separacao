@@ -1,10 +1,9 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Cadastro: tipo de peça Berloque (08/12/2026) — migration `20261211090000_cadastro_berloque.sql` NÃO aplicada; commit local sem push
+## Cadastro: tipo de peça Berloque (08/12/2026) — no ar (migration `20261211090000_cadastro_berloque.sql` aplicada em 08/12)
 
 - Berloque igual ao Pingente na tela (Tamanho P/M/G, Tamanho da pedra, Criança; detalhes altura, largura, espessura, passante; guia
   do pingente). Banco: categoria BERLOQUE aceita na tabela e em `cadastro_salvar` (corpo copiado da v3).
-- **Passo:** com o "sim", `db push` (dry-run já conferido: só esta migration) e depois `git push` (a tela não pode ir antes).
 - Fotos de referência: 2,2 MB em média, sem compressão, no Storage do Supabase (1 GB no gratuito; `fotos` já usa 202 MB).
 
 ## Cadastro: Olist confere a família do código (08/12/2026, tarde) — no ar (função `olist` publicada em 08/12)
