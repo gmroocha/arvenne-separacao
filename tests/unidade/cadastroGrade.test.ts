@@ -199,10 +199,10 @@ test('multiplicador digitado: só dígitos e uma vírgula, 2 dígitos antes e 1 
 
 test('detalhes técnicos: campos por categoria; pedras some quando a peça varia por pedra; só números válidos vão para o banco', () => {
   const chaves = (c: string, pedra = false) => camposDe(c, pedra).map((x) => x.chave)
-  expect(chaves('ANEL')).toEqual(['pedras', 'tamanho_pedra_mm', 'largura_aro_mm', 'espessura_aro_mm', 'ajustavel', 'peso_g'])
-  expect(chaves('ANEL', true)).toEqual(['tamanho_pedra_mm', 'largura_aro_mm', 'espessura_aro_mm', 'ajustavel', 'peso_g'])
+  expect(chaves('ANEL')).toEqual(['pedras', 'tamanho_pedra_mm', 'largura_aro_mm', 'espessura_aro_mm', 'ajustavel']) // anel não tem peso
+  expect(chaves('ANEL', true)).toEqual(['tamanho_pedra_mm', 'largura_aro_mm', 'espessura_aro_mm', 'ajustavel'])
   expect(camposDe('ANEL', false, true).map((x) => x.chave)).not.toContain('tamanho_pedra_mm') // varia por tamanho da pedra
-  expect(camposDe('ANEL', false).at(-1)).toMatchObject({ chave: 'peso_g', rotulo: 'Peso aproximado' })
+  expect(camposDe('BRINCO', false).at(-1)).toMatchObject({ chave: 'peso_g', rotulo: 'Peso aproximado' })
   expect(chaves('BRINCO')).not.toContain('fecho')
   expect(chaves('COLAR')).toEqual(expect.arrayContaining(['tipo_corrente', 'comprimento_cm', 'extensor_cm', 'pingente_altura_mm', 'pingente_largura_mm', 'pingente_espessura_mm']))
   expect(camposDe('COLAR', false).find((c) => c.chave === 'tipo_corrente')).toMatchObject({ rotulo: 'Tipo de corrente', tipo: 'escolha' })
@@ -216,12 +216,12 @@ test('detalhes técnicos: campos por categoria; pedras some quando a peça varia
   expect(chaves('PIERCING')).toEqual(['pedras', 'tipo_piercing', 'peso_g'])
   expect(camposDe('PIERCING', false).find((c) => c.chave === 'tipo_piercing')).toMatchObject({ opcoes: ['Nostril', 'Argola', 'Fake'] })
   expect(chaves('')).toEqual([])
-  const ok = detalhesParaEnvio('ANEL', false, { pedras: ['Ônix', 'Ágata'], largura_aro_mm: '3,5', peso_g: '', ajustavel: 'sim', altura_mm: '9' })
-  expect(ok).toEqual({ envio: { pedras: ['Ônix', 'Ágata'], largura_aro_mm: 3.5, ajustavel: true }, erro: null }) // altura_mm não é do anel: fica de fora
+  const ok = detalhesParaEnvio('ANEL', false, { pedras: ['Ônix', 'Ágata'], largura_aro_mm: '3,5', peso_g: '2', ajustavel: 'sim', altura_mm: '9' })
+  expect(ok).toEqual({ envio: { pedras: ['Ônix', 'Ágata'], largura_aro_mm: 3.5, ajustavel: true }, erro: null }) // altura_mm e peso_g não são do anel: ficam de fora
   expect(detalhesParaEnvio('ANEL', true, { pedras: ['Ônix'] }).envio).toEqual({}) // varia por pedra: as pedras não vão nos detalhes
   expect(detalhesParaEnvio('ANEL', false, { pedras: [] }).envio).toEqual({})
-  expect(detalhesParaEnvio('ANEL', false, { peso_g: '0' }).erro).toMatch(/peso/i)
-  expect(detalhesParaEnvio('ANEL', false, { peso_g: '1,234' }).erro).toMatch(/peso/i) // 3 casas
+  expect(detalhesParaEnvio('BRINCO', false, { peso_g: '0' }).erro).toMatch(/peso/i)
+  expect(detalhesParaEnvio('BRINCO', false, { peso_g: '1,234' }).erro).toMatch(/peso/i) // 3 casas
   expect(detalhesParaEnvio('PIERCING', false, { tipo_piercing: 'Fake', espessura_haste_mm: '1,2', altura_mm: '' }).envio).toEqual({ tipo_piercing: 'Fake', espessura_haste_mm: 1.2 })
   expect(medidasOpcionaisDe('PIERCING').map((c) => c.chave)).toEqual(['espessura_haste_mm', 'comprimento_haste_mm', 'diametro_interno_mm', 'altura_mm', 'largura_mm', 'tamanho_pedra_mm'])
   expect(medidasOpcionaisDe('PIERCING', true).map((c) => c.chave)).not.toContain('tamanho_pedra_mm')
@@ -234,8 +234,8 @@ test('detalhes técnicos: campos por categoria; pedras some quando a peça varia
 test('pedras do detalhe: agrupadas pelo grupo da lista, na ordem da lista; cores ficam de fora', () => {
   const lista = [
     { nome: 'Safira', pedra: false, grupo: null, ordem: 3 }, { nome: 'Ágata', pedra: true, grupo: 'Pedra natural', ordem: 2 },
-    { nome: 'Ametista', pedra: true, grupo: 'Pedra natural', ordem: 1 }, { nome: 'Pérola barroca', pedra: true, grupo: 'Pérola', ordem: 3 }, { nome: 'Zircônia', pedra: true, grupo: 'Zircônia', ordem: 4 },
+    { nome: 'Ametista', pedra: true, grupo: 'Pedra natural', ordem: 1 }, { nome: 'Pérola barroca', pedra: true, grupo: 'Pérola', ordem: 3 }, { nome: 'Zircônia', pedra: true, grupo: 'Sintéticas', ordem: 4 }, { nome: 'Vidro', pedra: true, grupo: 'Sintéticas', ordem: 5 },
   ]
   expect(gruposDePedras(lista)).toEqual([
-    { grupo: 'Pedra natural', pedras: ['Ametista', 'Ágata'] }, { grupo: 'Pérola', pedras: ['Pérola barroca'] }, { grupo: 'Zircônia', pedras: ['Zircônia'] }])
+    { grupo: 'Pedra natural', pedras: ['Ametista', 'Ágata'] }, { grupo: 'Pérola', pedras: ['Pérola barroca'] }, { grupo: 'Sintéticas', pedras: ['Zircônia', 'Vidro'] }])
 })

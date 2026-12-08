@@ -291,6 +291,7 @@ export type VariacaoCadastro = {
   corrente_codigo: string | null
   multiplicador: number
   multiplicador_proprio: number | null
+  detalhes: Record<string, unknown> | null // medidas desta variação e, na peça por pedra, a pedra (`pedras`)
 }
 
 // Quem pode editar e excluir (a regra de verdade é do banco; a tela só esconde o que não vale).
@@ -380,7 +381,7 @@ export async function codigoJaCadastrado(codigo: string, ignorarId?: string): Pr
 }
 
 // Cores e pedras ativas da lista do banco, com a sigla (2 ou 3 letras). `pedra` separa as duas listas; `grupo` agrupa as pedras
-// (Pedra natural, Pérola, Zircônia, Moissanite, Vidro, Sintética ou reconstituída) e é null nas cores.
+// (Pedra natural, Pérola, Sintéticas) e é null nas cores.
 export type CorLista = { id: string; nome: string; sigla: string; pedra: boolean; ordem: number; grupo: string | null; hex: string | null; efeito: "furta_cor" | null }
 export function useCores() {
   return useQuery({
@@ -495,7 +496,7 @@ export type DadosSalvar = {
   localizacao: string
   observacao: string
   detalhes: Record<string, string | number | boolean | string[]>
-  variacoes: { atributos: AtributoEnvio[]; multiplicador_proprio: number | null }[]
+  variacoes: { atributos: AtributoEnvio[]; multiplicador_proprio: number | null; detalhes: Record<string, string | number | boolean | string[]> }[]
   referencias: string[]
 }
 

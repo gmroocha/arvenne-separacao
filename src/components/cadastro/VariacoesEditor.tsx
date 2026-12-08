@@ -289,12 +289,11 @@ function NovaCorOuPedra({ tipo, lista, itens, sugerido, adicionar }: { tipo: "Co
   )
 }
 
-// Pedras agrupadas como na loja. Zircônia, moissanite e vidro não são variação (ficam só nos detalhes técnicos).
-const SEM_VARIACAO = ["Zircônia", "Moissanite", "Vidro"]
+// Pedras agrupadas como na loja (Zircônia, moissanite e vidro ficam em Sintéticas).
 const SECOES_PEDRA: { titulo: string; grupos: string[] }[] = [
   { titulo: "Pedra natural", grupos: ["Pedra natural"] },
   { titulo: "Pérola", grupos: ["Pérola"] },
-  { titulo: "Sintética ou reconstituída", grupos: ["Sintética ou reconstituída"] },
+  { titulo: "Sintéticas", grupos: ["Sintéticas"] },
 ]
 
 function SecaoPedra({ titulo, nomes, marcadas, aoMudar, aberta: abertaInicial, opcao }: { titulo: string; nomes: string[]; marcadas: string[]; aoMudar: (v: string[]) => void; aberta: boolean; opcao: (n: string) => Opcao }) {
@@ -317,7 +316,7 @@ function SecaoPedra({ titulo, nomes, marcadas, aoMudar, aberta: abertaInicial, o
 
 function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: (g: Grupo) => void; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null }) {
   const tipo = grupo.tipo as "Cor" | "Pedra"
-  const lista = cores.filter((c) => c.pedra === (tipo === "Pedra") && !(c.grupo && SEM_VARIACAO.includes(c.grupo)))
+  const lista = cores.filter((c) => c.pedra === (tipo === "Pedra"))
   const itens = grupo.itens
   const bolinha = (n: string) => { const x = itens.find((i) => i.valor === n); return x?.hex ? <BolinhaCor hex={x.hex} /> : <BolinhaDe nome={n} cores={lista} /> }
   const opcao = (n: string) => ({ valor: n, nome: n, rotulo: <span className="inline-flex items-center gap-2">{bolinha(n)}{n}</span> })

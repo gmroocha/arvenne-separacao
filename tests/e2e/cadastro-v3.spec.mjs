@@ -133,8 +133,8 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   await page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
   await page.getByRole("button", { name: /^Pérola/ }).click()
   await page.getByRole("toolbar", { name: "Pérola" }).getByRole("button", { name: "Pérola barroca", exact: true }).click()
-  // Zircônia, moissanite e vidro continuam nos detalhes técnicos; bolinha nas pedras.
-  await expect(page.getByRole("button", { name: /^Zircônia, moissanite e vidro/ })).toBeVisible()
+  // Zircônia, moissanite e vidro ficam no grupo Sintéticas; bolinha nas pedras.
+  await expect(page.getByRole("button", { name: /^Sintéticas/ })).toBeVisible()
   await expect(page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "#7B4BA8")
   const tipos = page.getByRole("radiogroup", { name: "Tipo de piercing" })
   await expect(tipos.getByRole("radio")).toHaveText(["Nostril", "Argola", "Fake"])
@@ -167,8 +167,9 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   await expect(toast(page, "PC-1 salvo")).toBeVisible({ timeout: 15_000 })
   const p = await sim.one("select categoria, localizacao, detalhes from cadastro_produtos")
   expect(p).toMatchObject({ categoria: "PIERCING", localizacao: "O12" })
-  expect(p.detalhes).toMatchObject({ pedras: ["Ametista", "Pérola barroca"], tipo_piercing: "Argola", diametro_interno_mm: 8, espessura_haste_mm: 1, peso_g: 0.8 })
-  expect(p.detalhes.altura_mm).toBeUndefined()
+  // A peça varia por espessura (1mm): as medidas ficam na variação; pedras e tipo, no produto.
+  expect(p.detalhes).toEqual({ pedras: ["Ametista", "Pérola barroca"], tipo_piercing: "Argola" })
+  expect((await sim.one("select detalhes from cadastro_variacoes where excluido_em is null")).detalhes).toEqual({ diametro_interno_mm: 8, espessura_haste_mm: 1, peso_g: 0.8 }) // sem altura (tirada)
 
   // Lista: localização no item e na busca.
   await expect(page).toHaveURL(/\/cadastro$/)
@@ -178,7 +179,7 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   expect(sim.bloqueadas).toEqual([])
 })
 
-test("variação Pedra: sem o bloco Zircônia, moissanite e vidro, com bolinha nas pedras", async ({ page, context, baseURL }, info) => {
+test("variação Pedra: Zircônia, moissanite e vidro aparecem no grupo Sintéticas, com bolinha nas pedras", async ({ page, context, baseURL }, info) => {
   await abrirNovo(page, context, baseURL)
   await codigo(page).fill("an337")
   await tipo(page, "Anel")
@@ -187,8 +188,15 @@ test("variação Pedra: sem o bloco Zircônia, moissanite e vidro, com bolinha n
   const gp = gaveta(page, "Pedras")
   await expect(gp.getByRole("button", { name: /^Pedra natural/ })).toBeVisible()
   await expect(gp.getByRole("button", { name: /^Pérola/ })).toBeVisible()
-  await expect(gp.getByRole("button", { name: /^Sintética/ })).toBeVisible()
-  await expect(gp.getByRole("button", { name: /Zircônia/ })).toHaveCount(0)
+  await expect(gp.getByRole("button", { name: /^Sintéticas/ })).toBeVisible()
+  await expect(gp.getByRole("button", { name: /^Sintética ou reconstituída/ })).toHaveCount(0) // o nome antigo saiu
+  await expect(gp.getByRole("button", { name: /^Zircônia, moissanite e vidro/ })).toHaveCount(0) // não é mais um bloco à parte
+  await gp.getByRole("button", { name: /^Sintéticas/ }).click()
+  const sinteticas = gp.getByRole("toolbar", { name: "Sintéticas" })
+  for (const n of ["Zircônia", "Moissanite", "Vidro", "Opalina"]) await expect(sinteticas.getByRole("button", { name: n, exact: true })).toBeVisible()
+  await sinteticas.getByRole("button", { name: "Zircônia", exact: true }).click()
+  await expect(sinteticas.getByRole("button", { name: "Zircônia", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await sinteticas.getByRole("button", { name: "Zircônia", exact: true }).click() // desmarca: a variação fica só com a Ametista e a nova
   await gp.getByRole("button", { name: /^Pedra natural/ }).click()
   await gp.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
   await expect(gp.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "#7B4BA8")
@@ -236,7 +244,111 @@ test("variação por tamanho da pedra: código no fim e o detalhe some; anel tem
   await expect(toast(page, "AN400 salvo")).toBeVisible({ timeout: 15_000 })
   const cods = (await sim.banco.query("select codigo from cadastro_variacoes where excluido_em is null order by ordem")).rows.map((r) => r.codigo)
   expect(cods).toEqual(["AN400-4MM", "AN400-6MM"])
-  expect((await sim.one("select detalhes from cadastro_produtos")).detalhes).toEqual({ espessura_aro_mm: 1.5 })
+  // Tamanho da pedra divide as medidas: o que foi digitado antes vale para as duas variações (nada se perde).
+  expect((await sim.one("select detalhes from cadastro_produtos")).detalhes).toEqual({})
+  expect((await sim.banco.query("select detalhes from cadastro_variacoes where excluido_em is null order by ordem")).rows.map((r) => r.detalhes)).toEqual([{ espessura_aro_mm: 1.5 }, { espessura_aro_mm: 1.5 }])
+  expect(sim.bloqueadas).toEqual([])
+})
+
+// Especificação técnica por medida: Tamanho, Tamanho da pedra, Espessura e Comprimento dividem os campos de medida em abas.
+test("pingente P/M/G com alturas diferentes: uma aba por tamanho; as cores repetem a medida; salva e reabre certo", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  await codigo(page).fill("pg9")
+  await page.getByLabel("Nome", { exact: true }).fill("Pingente Gota")
+  await tipo(page, "Pingente")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("4")
+  // Sem medida que divide: campos de medida soltos, sem abas.
+  await expect(page.getByRole("tablist", { name: "Medida" })).toHaveCount(0)
+  await page.getByLabel("Altura", { exact: true }).fill("9")
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
+  const gc = gaveta(page, "Cores")
+  for (const c of ["Safira", "Rubi"]) await gc.getByRole("button", { name: c, exact: true }).click()
+  await gc.getByRole("button", { name: "Pronto (2)" }).click()
+  await expect(page.getByRole("tablist", { name: "Medida" })).toHaveCount(0) // cor não divide
+  await page.getByRole("button", { name: "Adicionar outra variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho Medida/ }).click()
+  const gt = gaveta(page, "Tamanho")
+  for (const t of ["P", "M", "G"]) await gt.getByRole("button", { name: t, exact: true }).click()
+  await gt.getByRole("button", { name: "Pronto (3)" }).click()
+  const abas = page.getByRole("tablist", { name: "Medida" })
+  await expect(abas.getByRole("tab")).toHaveText(["P", "M", "G"])
+  await page.getByRole("button", { name: /^Pedra natural/ }).click()
+  await page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
+  await expect(page.getByLabel("Altura", { exact: true })).toHaveValue("9") // a altura digitada antes vale para a aba que ninguém mexeu
+  await page.getByLabel("Altura", { exact: true }).fill("10")
+  await page.getByLabel("Largura", { exact: true }).fill("5")
+  await abas.getByRole("tab", { name: "M" }).click()
+  await page.getByLabel("Altura", { exact: true }).fill("12,5")
+  await abas.getByRole("tab", { name: "G" }).click()
+  await page.getByLabel("Altura", { exact: true }).fill("15")
+  await page.getByLabel("Peso aproximado", { exact: true }).fill("3")
+  await page.getByText("Medidas de cada variação").evaluate((el) => { el.scrollIntoView({ block: "start" }); window.scrollBy(0, -70) })
+  await cap(page, "detalhes-abas-pingente", info)
+  await page.getByRole("button", { name: "Salvar produto" }).click()
+  await expect(toast(page, "PG9 salvo")).toBeVisible({ timeout: 15_000 })
+  expect((await sim.one("select detalhes from cadastro_produtos")).detalhes).toEqual({ pedras: ["Ametista"] })
+  const lido = async () => Object.fromEntries((await sim.banco.query("select codigo, detalhes from cadastro_variacoes where excluido_em is null order by ordem")).rows.map((r) => [r.codigo, r.detalhes]))
+  const esperado = { P: { altura_mm: 10, largura_mm: 5 }, M: { altura_mm: 12.5 }, G: { altura_mm: 15, peso_g: 3 } }
+  expect(await lido()).toEqual({
+    "PG9-SF-P": esperado.P, "PG9-SF-M": esperado.M, "PG9-SF-G": esperado.G, // Safira
+    "PG9-RU-P": esperado.P, "PG9-RU-M": esperado.M, "PG9-RU-G": esperado.G, // Rubi: a mesma medida do mesmo tamanho
+  })
+
+  // Reabrir: as mesmas abas com o que foi salvo; editar uma aba muda as duas cores.
+  await page.getByRole("button", { name: "Abrir PG9" }).click()
+  await expect(page.getByRole("heading", { name: "PG9" })).toBeVisible()
+  const abas2 = page.getByRole("tablist", { name: "Medida" })
+  await abas2.scrollIntoViewIfNeeded()
+  await expect(abas2.getByRole("tab")).toHaveText(["P", "M", "G"])
+  await expect(page.getByLabel("Altura", { exact: true })).toHaveValue("10")
+  await expect(page.getByLabel("Largura", { exact: true })).toHaveValue("5")
+  await abas2.getByRole("tab", { name: "M" }).click()
+  await expect(page.getByLabel("Altura", { exact: true })).toHaveValue("12,5")
+  await expect(page.getByLabel("Largura", { exact: true })).toHaveValue("")
+  await abas2.getByRole("tab", { name: "G" }).click()
+  await expect(page.getByLabel("Altura", { exact: true })).toHaveValue("15")
+  await expect(page.getByLabel("Peso aproximado", { exact: true })).toHaveValue("3")
+  await page.getByLabel("Altura", { exact: true }).fill("16")
+  // Trocar a grade (tirar o M, pôr o GG) mantém o que já foi digitado em P e G.
+  await page.getByRole("group", { name: "Variação Tamanho" }).getByRole("button").first().click()
+  const gt2 = gaveta(page, "Tamanho")
+  await gt2.getByRole("button", { name: "M", exact: true }).click()
+  await gt2.getByRole("button", { name: "Pronto (2)" }).click()
+  await expect(page.getByRole("tablist", { name: "Medida" }).getByRole("tab")).toHaveText(["P", "G"])
+  await page.getByRole("button", { name: "Salvar alterações" }).click()
+  await expect(toast(page, "PG9 salvo")).toBeVisible()
+  expect(await lido()).toEqual({ "PG9-SF-P": esperado.P, "PG9-SF-G": { altura_mm: 16, peso_g: 3 }, "PG9-RU-P": esperado.P, "PG9-RU-G": { altura_mm: 16, peso_g: 3 } })
+  expect(sim.bloqueadas).toEqual([])
+})
+
+test("anel não tem peso; variação por pedra grava a pedra em cada variação e os campos gerais ficam no produto", async ({ page, context, baseURL }) => {
+  await abrirNovo(page, context, baseURL)
+  await codigo(page).fill("an600")
+  await page.getByLabel("Nome", { exact: true }).fill("Anel Pedras")
+  await tipo(page, "Anel")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("5")
+  await expect(page.getByLabel("Largura do aro")).toBeVisible()
+  await expect(page.getByLabel("Peso aproximado", { exact: true })).toHaveCount(0) // anel não tem peso
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Pedra/ }).click()
+  const gp = gaveta(page, "Pedras")
+  await gp.getByRole("button", { name: /^Pedra natural/ }).click()
+  await gp.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
+  await gp.getByRole("button", { name: /^Sintéticas/ }).click()
+  await gp.getByRole("toolbar", { name: "Sintéticas" }).getByRole("button", { name: "Zircônia", exact: true }).click()
+  await gp.getByRole("button", { name: "Pronto (2)" }).click()
+  // O campo Pedras sai do produto: a pedra vem da variação.
+  await expect(page.getByText("Pedra: vem da variação.")).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Pedra natural/ })).toHaveCount(0)
+  await page.getByLabel("Largura do aro").fill("2")
+  await page.getByRole("switch", { name: "Ajustável" }).click()
+  await page.getByRole("button", { name: "Salvar produto" }).click()
+  await expect(toast(page, "AN600 salvo")).toBeVisible({ timeout: 15_000 })
+  expect((await sim.one("select detalhes from cadastro_produtos")).detalhes).toEqual({ largura_aro_mm: 2, ajustavel: true })
+  expect((await sim.banco.query("select codigo, detalhes from cadastro_variacoes where excluido_em is null order by ordem")).rows).toEqual([
+    { codigo: "AN600-AT", detalhes: { pedras: ["Ametista"] } }, { codigo: "AN600-ZC", detalhes: { pedras: ["Zircônia"] } }])
   expect(sim.bloqueadas).toEqual([])
 })
 

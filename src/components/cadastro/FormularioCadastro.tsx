@@ -26,7 +26,7 @@ import {
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
   useSalvarCadastro, variaPorPedra, variaPorTamanhoPedra, type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
-import { detalhesParaEnvio, detalhesParaTela, localizacaoCompleta, type DetalhesTexto } from "@/lib/cadastroDetalhes"
+import { chavesDeMedida, detalhesAoAbrir, detalhesDaPeca, localizacaoCompleta, medidasDe, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 import { numeroParaTexto } from "@/lib/formato"
 import { nomePadrao } from "@/lib/nomeProduto"
 import { useDebounce } from "@/lib/useDebounce"
@@ -73,7 +73,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [proprios, setProprios] = useState<Record<string, string>>(() =>
     Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.multiplicador_proprio != null).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)), numeroParaTexto(v.multiplicador_proprio)])))
   const [localizacao, setLocalizacao] = useState(inicial?.produto.localizacao ?? "")
-  const [detalhes, setDetalhes] = useState<DetalhesTexto>(() => detalhesParaTela(inicial?.produto.detalhes))
+  const [detalhes, setDetalhes] = useState<DetalhesTexto>(() => (inicial ? detalhesAoAbrir(inicial.produto, inicial.variacoes).geral : {}))
+  // Medidas por valor de Tamanho, Tamanho da pedra, Espessura ou Comprimento ("P", "45cm · 3mm"); as chaves que saem da grade ficam guardadas.
+  const [porMedida, setPorMedida] = useState<Record<string, DetalhesTexto>>(() => (inicial ? detalhesAoAbrir(inicial.produto, inicial.variacoes).porMedida : {}))
   const [repetido, setRepetido] = useState<string | null>(null)
   const [bling, setBling] = useState<Bling>("parado")
   const [nomeDoBling, setNomeDoBling] = useState(false)
@@ -194,7 +196,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
       )}
     </>
   )
-  const det = detalhesParaEnvio(categoria, porPedra, detalhes, porTamanhoPedra)
+  const chavesMedida = useMemo(() => chavesDeMedida(linhas), [linhas])
+  const det = detalhesDaPeca({ categoria, linhas, variaPorPedra: porPedra, variaPorTamanhoPedra: porTamanhoPedra, geral: detalhes, porMedida })
   const propriosRuins = linhas.some((l) => proprios[l.id]?.trim() && (lerDecimal(proprios[l.id]) ?? 0) <= 0)
   const falta = !codigo.trim() ? "Informe o código."
     : !nome.trim() ? "Informe o nome."
@@ -211,7 +214,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     ?? (previa.isError ? "Não consegui montar os códigos das variações. Confira a internet." : null)
     ?? (!previaPronta ? "Montando os códigos das variações…" : null)
 
-  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), codigo, nome, categoria, observacao, grade, mult, proprios, detalhes, localizacao])
+  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), codigo, nome, categoria, observacao, grade, mult, proprios, detalhes, porMedida, localizacao])
   const [inicialSnap] = useState(instantaneo)
   const sujo = instantaneo !== inicialSnap
 
@@ -242,11 +245,12 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         grade_cor: gradeCorDe(grade),
         multiplicador: multNumero,
         observacao: observacao.trim(),
-        detalhes: det.envio,
+        detalhes: det.produto,
         localizacao,
-        variacoes: linhas.map((l) => ({
+        variacoes: linhas.map((l, i) => ({
           atributos: atributosParaEnvio(l),
           multiplicador_proprio: proprios[l.id]?.trim() ? lerDecimal(proprios[l.id]) : null,
+          detalhes: det.variantes[i],
         })),
         referencias: fotos.flatMap((f) => (f?.caminho ? [f.caminho] : [])),
       },
@@ -337,7 +341,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         </Secao>
 
         <Secao n={n0 + 2} titulo="Detalhes técnicos" acao={<GuiaMedidas categoria={categoria} />}>
-          <DetalhesTecnicos categoria={categoria} variaPorPedra={porPedra} variaPorTamanhoPedra={porTamanhoPedra} valor={detalhes} aoMudar={setDetalhes} cores={cores.data ?? []} />
+          <DetalhesTecnicos categoria={categoria} variaPorPedra={porPedra} variaPorTamanhoPedra={porTamanhoPedra} valor={detalhes} aoMudar={setDetalhes} cores={cores.data ?? []}
+            chaves={chavesMedida} porMedida={porMedida} aoMudarMedida={(chave, campo, texto) => setPorMedida((m) => ({ ...m, [chave]: { ...(m[chave] ?? medidasDe(detalhes)), [campo]: texto } }))} />
         </Secao>
 
         <Secao n={n0 + 3} titulo="Observação">

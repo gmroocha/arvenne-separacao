@@ -559,7 +559,7 @@ test('v2: as views ganham as colunas novas no fim e o produto salvo antes contin
   // As duas views terminam com as colunas novas (create or replace não reordena as antigas).
   const cols = async (v) => (await db.query("select column_name from information_schema.columns where table_schema='public' and table_name=$1 order by ordinal_position", [v])).rows.map((r) => r.column_name)
   expect((await cols('v_cadastro_produtos')).slice(-4)).toEqual(['nome_grade', 'grade_cor', 'detalhes', 'localizacao'])
-  expect((await cols('v_cadastro_variacoes')).slice(-3)).toEqual(['multiplicador', 'multiplicador_proprio', 'atributos'])
+  expect((await cols('v_cadastro_variacoes')).slice(-4)).toEqual(['multiplicador', 'multiplicador_proprio', 'atributos', 'detalhes'])
 })
 
 test('detalhes técnicos: aceita os válidos (limpa vazios, vírgula e espaços) e recusa chave estranha, número ruim e texto grande', async () => {
@@ -604,12 +604,12 @@ test('cadastro_cores: lista nova (17 cores e 27 pedras ativas), as antigas ficam
     { nome: 'Pérola natural', sigla: 'PE', pedra: true, grupo: 'Pérola', ativo: true },     // a sigla PE passou para a nova
     { nome: 'Quartzo rosa', sigla: 'QR', pedra: true, grupo: 'Pedra natural', ativo: true },
     { nome: 'Safira', sigla: 'SF', pedra: false, grupo: null, ativo: true },                // era pedra, virou cor
-    { nome: 'Turquesa', sigla: 'TQ', pedra: true, grupo: 'Sintética ou reconstituída', ativo: true },
-    { nome: 'Zircônia', sigla: 'ZC', pedra: true, grupo: 'Zircônia', ativo: true }])
+    { nome: 'Turquesa', sigla: 'TQ', pedra: true, grupo: 'Sintéticas', ativo: true },
+    { nome: 'Zircônia', sigla: 'ZC', pedra: true, grupo: 'Sintéticas', ativo: true }])
   // As ordens seguem as listas do plano (cores 1..17; pedras 1..27 por grupo).
   expect((await db.query("select nome from cadastro_cores where ativo and not pedra order by ordem")).rows.map((r) => r.nome).slice(0, 4)).toEqual(['Cristal', 'Furta-cor', 'Safira', 'Água-marinha'])
   expect((await db.query("select grupo, count(*)::int as n from cadastro_cores where ativo and pedra group by grupo order by grupo")).rows).toEqual([
-    { grupo: 'Moissanite', n: 1 }, { grupo: 'Pedra natural', n: 16 }, { grupo: 'Pérola', n: 4 }, { grupo: 'Sintética ou reconstituída', n: 4 }, { grupo: 'Vidro', n: 1 }, { grupo: 'Zircônia', n: 1 }])
+    { grupo: 'Pedra natural', n: 16 }, { grupo: 'Pérola', n: 4 }, { grupo: 'Sintéticas', n: 7 }]) // Zircônia, Moissanite e Vidro entraram em Sintéticas
   await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Ouro', 'OU')"), /row-level security/)
   expect((await db.query("update cadastro_cores set ativo=false where sigla='SF' returning id")).rows).toHaveLength(0)
   await recusa(() => one('delete from cadastro_cores'), /permission denied/)
@@ -883,7 +883,7 @@ test('v3: cor nova escrita na tela entra na lista ao salvar (qualquer pessoa da 
   await um([{ ...at('Pedra', 'Vidro fosco', 'VF'), grupo_pedra: 'Vidro' }], 'AN505')
   await recusa(() => um([{ ...at('Pedra', 'Quartzo azul', 'QA'), grupo_pedra: 'Xis' }], 'AN506'), /Grupo de pedra desconhecido: Xis\./)
   expect((await db.query("select nome, pedra, grupo from cadastro_cores where sigla in ('QF','VF') order by sigla")).rows).toEqual([
-    { nome: 'Quartzo fumê', pedra: true, grupo: 'Pedra natural' }, { nome: 'Vidro fosco', pedra: true, grupo: 'Vidro' }])
+    { nome: 'Quartzo fumê', pedra: true, grupo: 'Pedra natural' }, { nome: 'Vidro fosco', pedra: true, grupo: 'Sintéticas' }]) // o grupo antigo 'Vidro' vira Sintéticas
   // Sigla que era de uma cor antiga (Azul/AZ saiu da lista) hoje é de outra ativa: vale a ativa.
   await recusa(() => um([at('Cor', 'Nova', 'AZ')], 'AN507'), /A sigla AZ já é da cor Amazonita\./)
 })
@@ -1138,4 +1138,66 @@ test('cores com bolinha: toda cor e pedra ativa tem hex válido; furta-cor tem e
   // Cor que já está na lista: o hex mandado não muda a lista.
   await um([at('Cor', 'Safira', null, { hex: '#000000' })], 'HX4')
   expect(await one("select hex from cadastro_cores where nome='Safira'")).toEqual({ hex: '#1F4FA3' })
+})
+
+test('pedras: o grupo Sintéticas tem Zircônia, Moissanite e Vidro; grupos antigos não existem mais na tabela nem entram por cadastro_salvar', async () => {
+  await ana()
+  const grupo = async (nome) => (await one('select grupo from cadastro_cores where ativo and nome=$1', [nome])).grupo
+  expect([await grupo('Zircônia'), await grupo('Moissanite'), await grupo('Vidro'), await grupo('Opalina')]).toEqual(['Sintéticas', 'Sintéticas', 'Sintéticas', 'Sintéticas'])
+  expect((await one("select count(*)::int as n from cadastro_cores where grupo in ('Zircônia','Moissanite','Vidro','Sintética ou reconstituída')")).n).toBe(0)
+  await recusa(() => comoDono("update cadastro_cores set grupo='Vidro' where nome='Vidro'"), /check/)
+  const um = (grupo_pedra, valor, sigla, codigo) => salvar(produto({ codigo, variacoes: [{ atributos: [{ grupo: 'Pedra', valor, codigo: sigla, grupo_pedra }] }] }))
+  await um('Sintéticas', 'Cristal sintético', 'CSI', 'SN1')
+  await um('Sintética ou reconstituída', 'Opala sintética', 'OSI', 'SN2') // nome antigo vira Sintéticas
+  await recusa(() => um('Zircônias', 'Zirconia azul', 'ZAZ', 'SN3'), /Grupo de pedra desconhecido: Zircônias\./)
+  expect((await db.query("select nome, grupo from cadastro_cores where sigla in ('CSI','OSI') order by sigla")).rows).toEqual([
+    { nome: 'Cristal sintético', grupo: 'Sintéticas' }, { nome: 'Opala sintética', grupo: 'Sintéticas' }])
+})
+
+test('detalhes por variação: gravados e conferidos como os do produto; aparecem na view; editar sem o campo mantém; chave inválida é recusada', async () => {
+  await ana()
+  const at = (grupo, valor, codigo) => ({ grupo, valor, codigo })
+  const vars = (detalhes) => ['P', 'M', 'G'].map((t, i) => ({ atributos: [at('Cor', 'Safira'), at('Tamanho', t)], ...(detalhes ? { detalhes: detalhes[i] } : {}) }))
+  const id = randomUUID()
+  const dados = (extra = {}) => produto({ id, codigo: 'PG1', categoria: 'PINGENTE', detalhes: { tipo_corrente: undefined, pedras: ['Zircônia'] }, ...extra })
+  await salvar(dados({ variacoes: vars([{ altura_mm: '10', largura_mm: 5, pedras: ['zirconia'] }, { altura_mm: 12.5 }, {}]) }))
+  const ler = async () => (await db.query('select codigo, detalhes from v_cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
+  // Conferidas pela mesma função do produto: número normalizado, pedra com o nome da lista, vazio vira {}.
+  expect(await ler()).toEqual([
+    { codigo: 'PG1-SF-P', detalhes: { altura_mm: 10, largura_mm: 5, pedras: ['Zircônia'] } },
+    { codigo: 'PG1-SF-M', detalhes: { altura_mm: 12.5 } },
+    { codigo: 'PG1-SF-G', detalhes: {} }])
+  // Editar sem o campo `detalhes`: mantém o que está salvo (o produto e as variações).
+  await salvar(dados({ variacoes: vars(null) }))
+  expect((await ler()).map((x) => x.detalhes)).toEqual([{ altura_mm: 10, largura_mm: 5, pedras: ['Zircônia'] }, { altura_mm: 12.5 }, {}])
+  // Com o campo, troca (e `{}` limpa).
+  await salvar(dados({ variacoes: vars([{ altura_mm: 11 }, {}, { peso_g: 3 }]) }))
+  expect((await ler()).map((x) => x.detalhes)).toEqual([{ altura_mm: 11 }, {}, { peso_g: 3 }])
+  // Variação nova sem o campo nasce com {}.
+  await salvar(dados({ variacoes: [...vars(null), { atributos: [at('Cor', 'Safira'), at('Tamanho', 'GG')] }] }))
+  expect((await ler()).map((x) => x.detalhes)).toEqual([{ altura_mm: 11 }, {}, { peso_g: 3 }, {}])
+  // Chave desconhecida, número ruim, pedra desconhecida e formato errado: recusados, e nada muda.
+  await recusa(() => salvar(dados({ variacoes: vars([{ cor_do_fio: 'azul' }, {}, {}]) })), /Detalhe técnico desconhecido: cor_do_fio/)
+  await recusa(() => salvar(dados({ variacoes: vars([{ altura_mm: 0 }, {}, {}]) })), /"altura_mm" precisa ser um número maior que zero/)
+  await recusa(() => salvar(dados({ variacoes: vars([{ pedras: ['Rubi'] }, {}, {}]) })), /Pedra desconhecida: Rubi/)
+  await recusa(() => salvar(dados({ variacoes: vars([[1], {}, {}]) })), /precisam ser um objeto/)
+  expect((await ler()).map((x) => x.detalhes)).toEqual([{ altura_mm: 11 }, {}, { peso_g: 3 }, {}])
+  // `detalhes` é a última coluna da view e a coluna só aceita objeto.
+  const cols = (await db.query("select column_name from information_schema.columns where table_name='v_cadastro_variacoes' order by ordinal_position")).rows.map((c) => c.column_name)
+  expect(cols.at(-1)).toBe('detalhes')
+  expect(cols.at(-2)).toBe('atributos')
+  await recusa(() => comoDono("update cadastro_variacoes set detalhes='[]'::jsonb where produto_id=$1", [id]), /check/)
+})
+
+test('detalhes por variação na peça por pedra: cada variação grava a pedra dela (nova pedra da mesma peça vale)', async () => {
+  await ana()
+  const id = randomUUID()
+  const at = (grupo, valor, codigo) => ({ grupo, valor, codigo })
+  await salvar(produto({ id, codigo: 'PD1', variacoes: [
+    { atributos: [at('Pedra', 'Ametista'), at('Tamanho', 'N°14')], detalhes: { pedras: ['Ametista'], largura_aro_mm: 2 } },
+    { atributos: [at('Pedra', 'Zircônia'), at('Tamanho', 'N°14')], detalhes: { pedras: ['Zircônia'], largura_aro_mm: 2 } },
+    { atributos: [at('Pedra', 'Turmalina rosa', 'TUR'), at('Tamanho', 'N°14')], detalhes: { pedras: ['Turmalina rosa'], largura_aro_mm: 2 } }] }))
+  const v = (await db.query('select codigo, detalhes from v_cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
+  expect(v.map((x) => x.detalhes.pedras)).toEqual([['Ametista'], ['Zircônia'], ['Turmalina rosa']])
+  expect(v.map((x) => x.detalhes.largura_aro_mm)).toEqual([2, 2, 2])
 })
