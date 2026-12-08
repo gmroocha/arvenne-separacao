@@ -129,12 +129,8 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   await page.getByRole("toolbar", { name: "Pedra natural" }).scrollIntoViewIfNeeded()
   await cap(page, "detalhes-piercing", info)
 
-  // Guia "Como medir" do piercing.
-  await page.getByRole("button", { name: "Como medir" }).click()
-  const guia = gaveta(page, "Como medir: Piercing")
-  await expect(guia.getByRole("img", { name: /Desenho de como medir/ })).toBeVisible()
-  await cap(page, "guia-piercing", info)
-  await page.keyboard.press("Escape")
+  // Piercing não tem guia "Como medir".
+  await expect(page.getByRole("button", { name: "Como medir" })).toHaveCount(0)
 
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "PC-1 salvo")).toBeVisible({ timeout: 15_000 })
@@ -150,9 +146,9 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   expect(sim.bloqueadas).toEqual([])
 })
 
-test("guia de medidas do anel e do colar", async ({ page, context, baseURL }, info) => {
+test("guia de medidas de cada tipo (desenhos novos); piercing não tem o botão", async ({ page, context, baseURL }, info) => {
   await abrirNovo(page, context, baseURL)
-  for (const [t, nome] of [["Anel", "anel"], ["Colar", "colar"]]) {
+  for (const [t, nome] of [["Anel", "anel"], ["Brinco", "brinco"], ["Pingente", "pingente"], ["Corrente", "corrente"], ["Pulseira", "pulseira"], ["Colar", "colar"], ["Conjunto", "conjunto"], ["Outro", "outro"]]) {
     await tipo(page, t)
     await page.getByRole("button", { name: "Como medir" }).click()
     await expect(gaveta(page, `Como medir: ${t}`).getByRole("img")).toBeVisible()
@@ -160,6 +156,8 @@ test("guia de medidas do anel e do colar", async ({ page, context, baseURL }, in
     await page.keyboard.press("Escape")
     await expect(gaveta(page, `Como medir: ${t}`)).toBeHidden()
   }
+  await tipo(page, "Piercing")
+  await expect(page.getByRole("button", { name: "Como medir" })).toHaveCount(0)
 })
 
 test("variação por tamanho da pedra: código no fim e o detalhe some; anel tem espessura do aro", async ({ page, context, baseURL }) => {

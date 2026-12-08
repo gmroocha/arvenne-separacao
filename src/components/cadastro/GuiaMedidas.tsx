@@ -5,184 +5,329 @@ import { Button } from "@/components/ui/button"
 import { CATEGORIAS } from "@/lib/cadastro"
 
 // Guia "Como medir" do passo Detalhes técnicos: um desenho por tipo de peça, com as mesmas palavras dos campos, e uma linha
-// por campo dizendo como medir. Traço em `currentColor` (claro e escuro), cotas e rótulos na cor primária.
+// por campo dizendo como medir. Esboço técnico de joalheria: traço fino em `currentColor` (claro e escuro), cotas e letras na
+// cor primária. A letra em círculo no desenho é a mesma da lista (mesma ordem). Piercing não tem guia.
 
-type Seta = "ambas" | "fim" | "nenhuma"
+type Pt = [number, number]
+type P = { m: string }
+const r1 = (n: number) => Math.round(n * 10) / 10
 
-// Linha de cota com seta nas pontas (pelo id do marcador). Rótulo opcional, no ponto (lx, ly).
-function Cota({ x1, y1, x2, y2, seta = "ambas", marcador }: { x1: number; y1: number; x2: number; y2: number; seta?: Seta; marcador: string }) {
+// Cota: linha com setas nas pontas. Com `fora`, duas setinhas vindas de fora apontam para as duas marcas (para medidas curtas).
+function Cota({ x1, y1, x2, y2, m, fora }: { x1: number; y1: number; x2: number; y2: number; m: string; fora?: boolean }) {
+  const cls = "stroke-primary"
+  if (!fora) {
+    return <line x1={x1} y1={y1} x2={x2} y2={y2} className={cls} strokeWidth={1} markerStart={`url(#${m})`} markerEnd={`url(#${m})`} />
+  }
+  const L = Math.hypot(x2 - x1, y2 - y1) || 1
+  const ux = ((x2 - x1) / L) * 14, uy = ((y2 - y1) / L) * 14
   return (
-    <line
-      x1={x1} y1={y1} x2={x2} y2={y2}
-      className="stroke-primary" strokeWidth={1.5} strokeLinecap="round"
-      markerStart={seta === "ambas" ? `url(#${marcador})` : undefined}
-      markerEnd={seta === "nenhuma" ? undefined : `url(#${marcador})`}
-    />
+    <g className={cls} strokeWidth={1}>
+      <line x1={x1 - ux} y1={y1 - uy} x2={x1} y2={y1} markerEnd={`url(#${m})`} />
+      <line x1={x2 + ux} y1={y2 + uy} x2={x2} y2={y2} markerEnd={`url(#${m})`} />
+    </g>
   )
 }
-const Rotulo = ({ x, y, ancora = "start", children }: { x: number; y: number; ancora?: "start" | "middle" | "end"; children: ReactNode }) => (
-  <text x={x} y={y} textAnchor={ancora} className="fill-primary text-xs font-medium" stroke="none">{children}</text>
+// Letra em círculo pequeno: liga a cota à lista "Como medir".
+const Marca = ({ x, y, l }: { x: number; y: number; l: string }) => (
+  <g>
+    <circle cx={x} cy={y} r={6.5} className="fill-background stroke-primary" strokeWidth={1} />
+    <text x={x} y={y + 3.4} textAnchor="middle" className="fill-primary text-[10px] font-semibold" stroke="none">{l}</text>
+  </g>
 )
 const Legenda = ({ x, y, children }: { x: number; y: number; children: ReactNode }) => (
   <text x={x} y={y} textAnchor="middle" className="fill-muted-foreground text-xs" stroke="none">{children}</text>
 )
-// Risco fino que leva o olho do desenho até a cota.
+// Linha de construção / de chamada da cota: fina, tracejada e clara.
 const Guia = ({ x1, y1, x2, y2 }: { x1: number; y1: number; x2: number; y2: number }) => (
-  <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeWidth={1} strokeDasharray="3 3" opacity={0.45} />
+  <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeWidth={0.5} strokeDasharray="2 3" opacity={0.35} />
 )
 
-type P = { m: string }
+// Granitos (bolinhas de cravação) em cima de uma lista de pontos.
+function Granitos({ pts, r = 1.4 }: { pts: Pt[]; r?: number }) {
+  return <>{pts.map(([x, y], i) => <circle key={i} cx={r1(x)} cy={r1(y)} r={r} strokeWidth={0.75} />)}</>
+}
+const arco = (cx: number, cy: number, r: number, a0: number, a1: number, n: number): Pt[] =>
+  Array.from({ length: n }, (_, i) => { const a = ((a0 + ((a1 - a0) * i) / (n - 1)) * Math.PI) / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)] })
+const reta = (x1: number, y1: number, x2: number, y2: number, n: number): Pt[] =>
+  Array.from({ length: n }, (_, i) => [x1 + ((x2 - x1) * i) / (n - 1), y1 + ((y2 - y1) * i) / (n - 1)])
 
-function Anel({ m }: P) {
+// Pedra em gota (ponta para cima) com mesa e facetas da coroa, e halo de granitos. Coordenadas locais da gota: topo -24, base 20.
+const GOTA_FACETAS: Pt[] = [[0, -24], [14, 6], [-14, 6], [0, 20], [9.9, 15.9], [-9.9, 15.9], [4.7, -15.6], [-4.7, -15.6]]
+const HALO_LADO: Pt[] = [[19, 6], [18, -3], [15, -10], [11, -17], [6, -24]]
+function PedraGota({ cx, cy, s }: { cx: number; cy: number; s: number }) {
+  const T = (x: number, y: number, f = 1): Pt => [r1(cx + x * f * s), r1(cy + (2 + (y - 2) * f) * s)]
+  const contorno = (f: number) => {
+    const t = (x: number, y: number) => T(x, y, f).join(" ")
+    return `M${t(0, -24)} C${t(6, -12)} ${t(14, -4)} ${t(14, 6)} A${r1(14 * f * s)} ${r1(14 * f * s)} 0 0 1 ${t(-14, 6)} C${t(-14, -4)} ${t(-6, -12)} ${t(0, -24)} Z`
+  }
+  const lado = HALO_LADO.map(([x, y]): Pt => [cx + x * s, cy + y * s])
+  const lado2 = HALO_LADO.map(([x, y]): Pt => [cx - x * s, cy + y * s])
+  return (
+    <g>
+      <path d={contorno(1)} /><path d={contorno(0.5)} strokeWidth={0.75} />
+      <g strokeWidth={0.75}>{GOTA_FACETAS.map((p, i) => { const a = T(p[0], p[1]), b = T(p[0], p[1], 0.5); return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} /> })}</g>
+      <Granitos pts={arco(cx, cy + 6 * s, 19 * s, 0, 180, 9)} />
+      <Granitos pts={[...lado, ...lado2, [cx, cy - 30 * s]]} />
+    </g>
+  )
+}
+const topoGota = (cy: number, s: number) => cy - 30 * s
+const baseGota = (cy: number, s: number) => r1(cy + 25 * s + 1.4)
+const meioGota = (cy: number, s: number) => r1(cy + 6 * s)
+const ladoGota = (s: number) => r1(19 * s + 1.4)
+
+// Pingente de frente: passante (argola com furo) no alto e gota com halo.
+const centroPassante = (cy: number, s: number) => r1(topoGota(cy, s) - 14)
+function PingenteFrente({ cx, cy, s }: { cx: number; cy: number; s: number }) {
+  const py = centroPassante(cy, s)
   return (
     <>
-      {/* de frente: aro com a pedra no alto */}
-      <circle cx={140} cy={112} r={60} /><circle cx={140} cy={112} r={48} />
-      <circle cx={140} cy={46} r={13} /><path d="M134 46 L140 40 L146 46 L140 52 Z" />
-      <Guia x1={127} y1={32} x2={127} y2={20} /><Guia x1={153} y1={32} x2={153} y2={20} />
-      <Cota marcador={m} x1={127} y1={23} x2={153} y2={23} /><Rotulo x={162} y={27}>Tamanho da pedra</Rotulo>
-      <Cota marcador={m} x1={80} y1={112} x2={92} y2={112} />
-      <Guia x1={84} y1={118} x2={48} y2={168} /><Rotulo x={4} y={182}>Espessura do aro</Rotulo>
-      {/* de lado: a faixa do aro */}
-      <rect x={240} y={62} width={26} height={100} rx={5} />
-      <Guia x1={240} y1={166} x2={240} y2={180} /><Guia x1={266} y1={166} x2={266} y2={180} />
-      <Cota marcador={m} x1={240} y1={176} x2={266} y2={176} /><Rotulo x={253} y={194} ancora="middle">Largura do aro</Rotulo>
-      <Legenda x={160} y={194}>de frente</Legenda><Legenda x={253} y={50}>de lado</Legenda>
+      <ellipse cx={cx} cy={py} rx={9} ry={8} /><ellipse cx={cx} cy={py} rx={4.5} ry={3.5} strokeWidth={0.75} />
+      <line x1={cx} y1={py + 8} x2={cx} y2={topoGota(cy, s) - 1.4} strokeWidth={0.75} />
+      <PedraGota cx={cx} cy={cy} s={s} />
+    </>
+  )
+}
+const lamina = (cx: number, top: number, base: number, t: number) => {
+  const h = t / 2
+  return `M${cx} ${top} L${cx + h} ${top + 10} L${cx + h} ${base - h} A${h} ${h} 0 0 1 ${cx - h} ${base - h} L${cx - h} ${top + 10} Z`
+}
+// Pingente de lado: lâmina fina (a espessura) e o passante girado, mostrando o furo.
+function PingentePerfil({ cx, cy, s, t }: { cx: number; cy: number; s: number; t: number }) {
+  const py = centroPassante(cy, s), top = topoGota(cy, s), base = baseGota(cy, s)
+  return (
+    <>
+      <circle cx={cx} cy={py} r={8} /><circle cx={cx} cy={py} r={3.5} strokeWidth={0.75} />
+      <line x1={cx} y1={py + 8} x2={cx} y2={top} strokeWidth={0.75} />
+      <path d={lamina(cx, top, base, t)} />
+    </>
+  )
+}
+
+// Brinco de frente: pino com argolinha e gota com halo. De perfil: lâmina fina.
+const topoBrinco = (cy: number, s: number) => r1(cy - 30 * s - 26.5)
+function BrincoFrente({ cx, cy, s }: { cx: number; cy: number; s: number }) {
+  const ay = r1(cy - 30 * s - 9), t = topoBrinco(cy, s)
+  return (
+    <>
+      <path d={`M${cx} ${ay - 5.5} V${t + 8} C${cx} ${t + 2} ${cx + 6} ${t} ${cx + 11} ${t + 3}`} />
+      <circle cx={cx} cy={ay} r={5.5} />
+      <line x1={cx} y1={ay + 5.5} x2={cx} y2={topoGota(cy, s) - 1.4} strokeWidth={0.75} />
+      <PedraGota cx={cx} cy={cy} s={s} />
+    </>
+  )
+}
+function BrincoPerfil({ cx, cy, s, t }: { cx: number; cy: number; s: number; t: number }) {
+  const ay = r1(cy - 30 * s - 9), top = topoGota(cy, s), base = baseGota(cy, s), tb = topoBrinco(cy, s)
+  return (
+    <>
+      <path d={`M${cx} ${ay - 5.5} V${tb + 8} C${cx} ${tb + 2} ${cx + 5} ${tb} ${cx + 9} ${tb + 3}`} />
+      <ellipse cx={cx} cy={ay} rx={2} ry={5.5} />
+      <line x1={cx} y1={ay + 5.5} x2={cx} y2={top} strokeWidth={0.75} />
+      <path d={lamina(cx, top, base, t)} />
+    </>
+  )
+}
+
+function Anel({ m }: P) {
+  const cx = 70, cy = 62, s = 1.2, ox = 250, oy = 112
+  return (
+    <>
+      {/* de frente: pedra gota com halo e o aro descendo pelos lados, com fileira de granitos */}
+      <PedraGota cx={cx} cy={cy} s={s} />
+      {[[22, 40], [100, 118]].map(([a, b]) => (
+        <g key={a}>
+          <line x1={a} y1={70} x2={a} y2={166} /><line x1={b} y1={70} x2={b} y2={166} />
+          <Granitos pts={reta((a + b) / 2, 80, (a + b) / 2, 160, 9)} />
+        </g>
+      ))}
+      {/* de lado: aro (dois círculos) e a cabeça da pedra no alto */}
+      <circle cx={ox} cy={oy} r={54} /><circle cx={ox} cy={oy} r={42} />
+      <path d={`M${ox - 17} 58 L${ox - 11} 33 L${ox + 11} 33 L${ox + 17} 58`} /><line x1={ox - 14} y1={46} x2={ox + 14} y2={46} strokeWidth={0.75} />
+      <path d={`M${ox - 6} 33 L${ox - 8} 58 M${ox + 6} 33 L${ox + 8} 58`} strokeWidth={0.75} />
+      {/* linhas de construção entre as duas vistas */}
+      <Guia x1={112} y1={33} x2={ox - 14} y2={33} /><Guia x1={118} y1={58} x2={ox - 19} y2={58} /><Guia x1={118} y1={166} x2={ox - 4} y2={166} />
+      {/* A: largura do aro */}
+      <Guia x1={22} y1={166} x2={22} y2={182} /><Guia x1={40} y1={166} x2={40} y2={182} />
+      <Cota m={m} x1={22} y1={182} x2={40} y2={182} fora /><Marca x={62} y={182} l="A" />
+      {/* B: espessura do aro */}
+      <Cota m={m} x1={ox - 54} y1={oy} x2={ox - 42} y2={oy} fora /><Marca x={ox - 80} y={oy} l="B" />
+      {/* C: tamanho da pedra */}
+      <Guia x1={cx - 14 * s} y1={102} x2={cx - 14 * s} y2={132} /><Guia x1={cx + 14 * s} y1={102} x2={cx + 14 * s} y2={132} />
+      <Cota m={m} x1={cx - 14 * s} y1={128} x2={cx + 14 * s} y2={128} /><Marca x={cx} y={142} l="C" />
+      <Legenda x={70} y={206}>de frente</Legenda><Legenda x={ox} y={206}>de lado</Legenda>
     </>
   )
 }
 
 function Brinco({ m }: P) {
+  const cx = 110, cy = 100, s = 1.5, px = 250
+  const top = topoBrinco(cy, s), base = baseGota(cy, s), ex = r1(cx - ladoGota(s)), dx = r1(cx + ladoGota(s))
   return (
     <>
-      <circle cx={150} cy={34} r={6} />
-      <path d="M150 40 C192 82 192 138 150 152 C108 138 108 82 150 40 Z" />
-      <circle cx={150} cy={108} r={15} />
-      <Guia x1={158} y1={28} x2={222} y2={28} /><Guia x1={156} y1={152} x2={222} y2={152} />
-      <Cota marcador={m} x1={216} y1={28} x2={216} y2={152} /><Rotulo x={226} y={94}>Altura</Rotulo>
-      <Guia x1={111} y1={110} x2={111} y2={172} /><Guia x1={189} y1={110} x2={189} y2={172} />
-      <Cota marcador={m} x1={111} y1={168} x2={189} y2={168} /><Rotulo x={150} y={186} ancora="middle">Largura</Rotulo>
+      <BrincoFrente cx={cx} cy={cy} s={s} /><BrincoPerfil cx={px} cy={cy} s={s} t={12} />
+      {/* A: altura (alinhada com o perfil) */}
+      <Guia x1={cx + 14} y1={top} x2={px - 6} y2={top} /><Guia x1={cx + 8} y1={base} x2={px - 6} y2={base} />
+      <Cota m={m} x1={188} y1={top} x2={188} y2={base} /><Marca x={188} y={r1((top + base) / 2)} l="A" />
+      {/* B: largura */}
+      <Guia x1={ex} y1={cy + 10 * s} x2={ex} y2={168} /><Guia x1={dx} y1={cy + 10 * s} x2={dx} y2={168} />
+      <Cota m={m} x1={ex} y1={164} x2={dx} y2={164} /><Marca x={cx} y={164} l="B" />
+      {/* C: tamanho da pedra (altura da gota) */}
+      <Guia x1={cx - 28} y1={cy - 24 * s} x2={48} y2={cy - 24 * s} /><Guia x1={cx - 22} y1={cy + 20 * s} x2={48} y2={cy + 20 * s} />
+      <Cota m={m} x1={52} y1={cy - 24 * s} x2={52} y2={cy + 20 * s} /><Marca x={52} y={cy - 2 * s} l="C" />
+      <Legenda x={cx} y={196}>de frente</Legenda><Legenda x={px} y={196}>de perfil</Legenda>
     </>
   )
 }
 
-function Corrente({ m, comPingente }: P & { comPingente?: boolean }) {
-  const elos = Array.from({ length: 12 }, (_, i) => 48 + i * 17)
+// Elo da corrente: dois contornos (o aro do metal). `fino` = elo visto de lado, estreito.
+function Elo({ cx, cy, rx, ry, rot = 0, fino }: { cx: number; cy: number; rx: number; ry: number; rot?: number; fino?: boolean }) {
+  const e = fino ? 1.6 : 3.2
+  return (
+    <g transform={`rotate(${rot} ${cx} ${cy})`}>
+      <ellipse cx={cx} cy={cy} rx={rx} ry={ry} /><ellipse cx={cx} cy={cy} rx={Math.max(rx - e, 0.8)} ry={ry - e} strokeWidth={0.75} />
+    </g>
+  )
+}
+
+// Paquímetro desenhado: régua com graduação, bico fixo e móvel e visor. Origem (0,0) = meio do fio; os bicos abraçam 22 de largura.
+function Paquimetro({ x, y, visor }: { x: number; y: number; visor: string }) {
+  const ticks = Array.from({ length: 28 }, (_, i) => -15 + i * 5).filter((t) => t <= 10 || t >= 90)
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path d="M-19 8 H11 M-19 24 H11 M86 8 H140 M86 24 H140 M-19 8 V24 M140 8 V24" />
+      <g strokeWidth={0.75}>{ticks.map((t, i) => <line key={t} x1={t} y1={24} x2={t} y2={i % 2 ? 20 : 17} />)}</g>
+      <path d="M-19 24 V70 L-15 78 H-11 V24" />
+      <rect x={11} y={3} width={75} height={26} rx={3} />
+      <path d="M11 29 V70 L15 78 H19 V29" />
+      <rect x={26} y={8} width={50} height={16} rx={2} strokeWidth={0.75} />
+      <text x={51} y={20.5} textAnchor="middle" className="fill-foreground text-[10px] font-medium" stroke="none">{visor}</text>
+    </g>
+  )
+}
+
+// Trecho de corrente na horizontal (elos largos alternando com elos de lado, levemente inclinados), com fecho e argola final.
+function CorrenteLinha({ y, ext }: { y: number; ext?: boolean }) {
   return (
     <>
-      {/* fecho (lagosta) à esquerda */}
-      <path d="M16 60 C16 50 34 50 34 60 C34 70 16 70 16 60 Z" /><circle cx={25} cy={60} r={2} />
-      {elos.map((x, i) => (i % 2 === 0 ? <ellipse key={x} cx={x} cy={60} rx={11} ry={6} /> : <ellipse key={x} cx={x} cy={60} rx={7} ry={3.5} />))}
-      {/* extensor: três elos e uma gotinha no fim */}
-      <ellipse cx={262} cy={60} rx={9} ry={5} /><ellipse cx={278} cy={60} rx={9} ry={5} /><ellipse cx={294} cy={60} rx={9} ry={5} />
-      <path d="M303 60 L312 60" /><path d="M312 55 L317 60 L312 65 L307 60" />
-      <Cota marcador={m} x1={16} y1={92} x2={316} y2={92} /><Rotulo x={166} y={110} ancora="middle">Comprimento (ponta a ponta, com o fecho)</Rotulo>
-      <Guia x1={16} y1={68} x2={16} y2={96} /><Guia x1={316} y1={68} x2={316} y2={96} />
-      <Cota marcador={m} x1={253} y1={34} x2={317} y2={34} /><Rotulo x={285} y={26} ancora="middle">Extensor</Rotulo>
-      <Guia x1={253} y1={52} x2={253} y2={30} />
-      {comPingente ? (
+      <path d={`M10 ${y} C10 ${y - 8} 24 ${y - 8} 28 ${y} C24 ${y + 8} 10 ${y + 8} 10 ${y} Z`} /><circle cx={17} cy={y} r={1.6} strokeWidth={0.75} />
+      {Array.from({ length: 13 }, (_, i) => {
+        const peq = ext && i >= 9
+        const x = 44 + i * 19, rx = peq ? 9.5 : 11
+        return i % 2 === 0
+          ? <Elo key={i} cx={x} cy={y} rx={rx} ry={peq ? 5.5 : 6.5} rot={i % 4 === 0 ? -6 : 6} />
+          : <Elo key={i} cx={x} cy={y} rx={rx} ry={peq ? 2.6 : 3} rot={i % 4 === 1 ? 6 : -6} fino />
+      })}
+      <circle cx={291} cy={y} r={6} /><circle cx={291} cy={y} r={3.4} strokeWidth={0.75} />
+    </>
+  )
+}
+
+function Corrente({ m, ext }: P & { ext?: boolean }) {
+  return (
+    <>
+      {/* paquímetro abraçando a largura do fio */}
+      <Paquimetro x={90} y={8} visor="6.00" />
+      <Elo cx={90} cy={66} rx={10} ry={16} rot={-5} /><Elo cx={90} cy={88} rx={4} ry={16} rot={5} fino />
+      <Elo cx={90} cy={110} rx={10} ry={16} rot={-5} /><Elo cx={90} cy={132} rx={4} ry={16} rot={5} fino /><Elo cx={90} cy={154} rx={10} ry={16} rot={-5} />
+      <Cota m={m} x1={79} y1={42} x2={101} y2={42} /><Marca x={56} y={42} l="B" />
+      {/* corrente inteira, com a cota de comprimento */}
+      <CorrenteLinha y={208} ext={ext} />
+      <Guia x1={10} y1={216} x2={10} y2={238} /><Guia x1={297} y1={216} x2={297} y2={238} />
+      <Cota m={m} x1={10} y1={238} x2={297} y2={238} /><Marca x={153} y={238} l="A" />
+      {ext && (
         <>
-          {/* pingente pendurado no meio da corrente */}
-          <path d="M166 66 L166 124" opacity={0.45} strokeDasharray="3 3" />
-          <ellipse cx={166} cy={130} rx={7} ry={5} />
-          <rect x={142} y={136} width={48} height={62} rx={12} /><path d="M166 156 l6 6 l-6 10 l-6 -10 z" />
-          <Guia x1={158} y1={125} x2={122} y2={125} /><Guia x1={142} y1={198} x2={122} y2={198} />
-          <Cota marcador={m} x1={126} y1={125} x2={126} y2={198} /><Rotulo x={118} y={165} ancora="end">Pingente: altura</Rotulo>
-          <Guia x1={142} y1={200} x2={142} y2={214} /><Guia x1={190} y1={200} x2={190} y2={214} />
-          <Cota marcador={m} x1={142} y1={210} x2={190} y2={210} /><Rotulo x={166} y={228} ancora="middle">Pingente: largura</Rotulo>
-        </>
-      ) : (
-        <>
-          {/* elo ampliado */}
-          <ellipse cx={86} cy={160} rx={46} ry={28} /><ellipse cx={86} cy={160} rx={30} ry={12} />
-          <Cota marcador={m} x1={116} y1={160} x2={132} y2={160} /><Rotulo x={140} y={164}>Espessura</Rotulo>
-          <Legenda x={86} y={202}>elo ampliado</Legenda>
+          <Guia x1={198} y1={200} x2={198} y2={186} /><Guia x1={297} y1={200} x2={297} y2={186} />
+          <Cota m={m} x1={198} y1={190} x2={297} y2={190} /><Marca x={247} y={190} l="C" />
         </>
       )}
     </>
   )
 }
 
-// Corpo do pingente (vista de frente) em coordenadas locais: centro x = 0, passante no alto.
-function PingenteFrente({ m, cotas = true }: P & { cotas?: boolean }) {
+function Colar({ m }: P) {
+  const cx = 160, cy = 142, s = 1.2, px = 250
+  const top = r1(centroPassante(cy, s) - 8), base = baseGota(cy, s), ex = r1(cx - ladoGota(s)), dx = r1(cx + ladoGota(s))
   return (
     <>
-      <ellipse cx={0} cy={36} rx={10} ry={8} /><ellipse cx={0} cy={36} rx={5} ry={3.5} />
-      <rect x={-34} y={46} width={68} height={94} rx={16} />
-      <path d="M0 78 l8 8 l-8 14 l-8 -14 z" />
-      {cotas && (
-        <>
-          <Guia x1={-12} y1={28} x2={-60} y2={28} /><Guia x1={-34} y1={140} x2={-60} y2={140} />
-          <Cota marcador={m} x1={-56} y1={28} x2={-56} y2={140} /><Rotulo x={-62} y={88} ancora="end">Altura</Rotulo>
-          <Guia x1={-34} y1={144} x2={-34} y2={160} /><Guia x1={34} y1={144} x2={34} y2={160} />
-          <Cota marcador={m} x1={-34} y1={156} x2={34} y2={156} /><Rotulo x={0} y={174} ancora="middle">Largura</Rotulo>
-          <Cota marcador={m} x1={-5} y1={14} x2={5} y2={14} /><Rotulo x={14} y={18}>Passante</Rotulo>
-          <Guia x1={-5} y1={32} x2={-5} y2={14} /><Guia x1={5} y1={32} x2={5} y2={14} />
-        </>
-      )}
+      <CorrenteLinha y={42} ext />
+      <Guia x1={10} y1={34} x2={10} y2={14} /><Guia x1={297} y1={34} x2={297} y2={14} />
+      <Cota m={m} x1={10} y1={18} x2={297} y2={18} /><Marca x={80} y={18} l="A" />
+      <Guia x1={198} y1={50} x2={198} y2={66} /><Guia x1={297} y1={50} x2={297} y2={66} />
+      <Cota m={m} x1={198} y1={62} x2={297} y2={62} /><Marca x={247} y={62} l="B" />
+      <Guia x1={cx} y1={50} x2={cx} y2={top} />
+      <PingenteFrente cx={cx} cy={cy} s={s} /><PingentePerfil cx={px} cy={cy} s={s} t={14} />
+      <Guia x1={cx + 12} y1={top} x2={px - 10} y2={top} /><Guia x1={cx + 6} y1={base} x2={px - 8} y2={base} />
+      <Guia x1={cx - 12} y1={top} x2={108} y2={top} /><Guia x1={cx - 6} y1={base} x2={108} y2={base} />
+      <Cota m={m} x1={112} y1={top} x2={112} y2={base} /><Marca x={112} y={r1((top + base) / 2)} l="C" />
+      <Guia x1={ex} y1={meioGota(cy, s) + 6} x2={ex} y2={194} /><Guia x1={dx} y1={meioGota(cy, s) + 6} x2={dx} y2={194} />
+      <Cota m={m} x1={ex} y1={190} x2={dx} y2={190} /><Marca x={cx} y={190} l="D" />
+      <Guia x1={px - 7} y1={base - 14} x2={px - 7} y2={194} /><Guia x1={px + 7} y1={base - 14} x2={px + 7} y2={194} />
+      <Cota m={m} x1={px - 7} y1={190} x2={px + 7} y2={190} fora /><Marca x={px + 30} y={190} l="E" />
+      <Legenda x={cx} y={218}>de frente</Legenda><Legenda x={px} y={218}>de perfil</Legenda>
     </>
   )
 }
 
 function Pingente({ m }: P) {
+  const cx = 100, cy = 104, s = 1.8, px = 250
+  const py = centroPassante(cy, s), top = r1(py - 8), base = baseGota(cy, s), ex = r1(cx - ladoGota(s)), dx = r1(cx + ladoGota(s))
   return (
     <>
-      <g transform="translate(116 0)"><PingenteFrente m={m} /></g>
-      <rect x={240} y={46} width={12} height={94} rx={4} /><ellipse cx={246} cy={36} rx={3.5} ry={8} />
-      <Cota marcador={m} x1={240} y1={156} x2={252} y2={156} /><Guia x1={240} y1={144} x2={240} y2={160} /><Guia x1={252} y1={144} x2={252} y2={160} />
-      <Rotulo x={246} y={174} ancora="middle">Espessura (de perfil)</Rotulo>
-      <Legenda x={116} y={196}>de frente</Legenda><Legenda x={246} y={196}>de perfil</Legenda>
-    </>
-  )
-}
-
-function Piercing({ m }: P) {
-  return (
-    <>
-      <circle cx={80} cy={80} r={46} /><circle cx={80} cy={80} r={38} />
-      <Cota marcador={m} x1={42} y1={80} x2={118} y2={80} />
-      <Rotulo x={80} y={66} ancora="middle">Diâmetro</Rotulo><Rotulo x={80} y={102} ancora="middle">interno</Rotulo>
-      <Cota marcador={m} x1={80} y1={134} x2={80} y2={126} seta="ambas" /><Cota marcador={m} x1={80} y1={134} x2={80} y2={148} seta="nenhuma" />
-      <Rotulo x={80} y={164} ancora="middle">Espessura da haste</Rotulo>
-      <Legenda x={80} y={196}>argola</Legenda>
-      {/* labret: disco chato de um lado, bolinha do outro */}
-      <path d="M190 62 L190 98" strokeWidth={3} /><path d="M190 80 L268 80" strokeWidth={3} /><circle cx={278} cy={80} r={9} />
-      <Guia x1={190} y1={104} x2={190} y2={132} /><Guia x1={268} y1={88} x2={268} y2={132} />
-      <Cota marcador={m} x1={190} y1={128} x2={268} y2={128} /><Rotulo x={229} y={148} ancora="middle">Comprimento da haste</Rotulo>
-      <Legenda x={235} y={196}>labret</Legenda>
+      <PingenteFrente cx={cx} cy={cy} s={s} /><PingentePerfil cx={px} cy={cy} s={s} t={16} />
+      {/* A: altura, do alto do passante à base */}
+      <Guia x1={cx + 12} y1={top} x2={px - 10} y2={top} /><Guia x1={cx + 6} y1={base} x2={px - 8} y2={base} />
+      <Cota m={m} x1={180} y1={top} x2={180} y2={base} /><Marca x={180} y={r1((top + base) / 2)} l="A" />
+      {/* B: largura */}
+      <Guia x1={ex} y1={meioGota(cy, s) + 6} x2={ex} y2={170} /><Guia x1={dx} y1={meioGota(cy, s) + 6} x2={dx} y2={170} />
+      <Cota m={m} x1={ex} y1={166} x2={dx} y2={166} /><Marca x={cx} y={166} l="B" />
+      {/* C: espessura (de perfil) */}
+      <Guia x1={px - 8} y1={base - 12} x2={px - 8} y2={170} /><Guia x1={px + 8} y1={base - 12} x2={px + 8} y2={170} />
+      <Cota m={m} x1={px - 8} y1={166} x2={px + 8} y2={166} fora /><Marca x={px + 32} y={166} l="C" />
+      {/* D: furo do passante */}
+      <Guia x1={cx - 4.5} y1={py - 3} x2={cx - 4.5} y2={10} /><Guia x1={cx + 4.5} y1={py - 3} x2={cx + 4.5} y2={10} />
+      <Cota m={m} x1={cx - 4.5} y1={10} x2={cx + 4.5} y2={10} fora /><Marca x={cx + 28} y={10} l="D" />
+      <Legenda x={cx} y={200}>de frente</Legenda><Legenda x={px} y={200}>de perfil</Legenda>
     </>
   )
 }
 
 function Conjunto({ m }: P) {
+  const pcx = 85, pcy = 112, bcx = 240, bcy = 110, s = 1.1
+  const pTop = r1(centroPassante(pcy, s) - 8), pBase = baseGota(pcy, s), pe = r1(pcx - ladoGota(s)), pd = r1(pcx + ladoGota(s))
+  const bTop = topoBrinco(bcy, s), bBase = baseGota(bcy, s), be = r1(bcx - ladoGota(s)), bd = r1(bcx + ladoGota(s))
   return (
     <>
-      <g transform="translate(86 0) scale(0.78) translate(0 12)"><PingenteFrente m={m} cotas={false} /></g>
-      <Guia x1={80} y1={31} x2={22} y2={31} /><Guia x1={59} y1={119} x2={22} y2={119} />
-      <Cota marcador={m} x1={26} y1={31} x2={26} y2={119} /><Rotulo x={20} y={78} ancora="end">Altura</Rotulo>
-      <Guia x1={59} y1={123} x2={59} y2={146} /><Guia x1={113} y1={123} x2={113} y2={146} />
-      <Cota marcador={m} x1={59} y1={142} x2={113} y2={142} /><Rotulo x={86} y={160} ancora="middle">Largura</Rotulo>
-      <Legenda x={86} y={188}>pingente</Legenda>
-      <circle cx={238} cy={34} r={6} />
-      <path d="M238 40 C276 78 276 126 238 138 C200 126 200 78 238 40 Z" /><circle cx={238} cy={98} r={13} />
-      <Guia x1={246} y1={34} x2={296} y2={34} /><Guia x1={244} y1={138} x2={296} y2={138} />
-      <Cota marcador={m} x1={292} y1={34} x2={292} y2={138} /><Rotulo x={296} y={62} ancora="end">Altura</Rotulo>
-      <Guia x1={200} y1={100} x2={200} y2={156} /><Guia x1={276} y1={100} x2={276} y2={156} />
-      <Cota marcador={m} x1={200} y1={152} x2={276} y2={152} /><Rotulo x={238} y={170} ancora="middle">Largura</Rotulo>
-      <Legenda x={238} y={188}>brinco</Legenda>
+      <PingenteFrente cx={pcx} cy={pcy} s={s} />
+      <Guia x1={pcx - 12} y1={pTop} x2={34} y2={pTop} /><Guia x1={pcx - 6} y1={pBase} x2={34} y2={pBase} />
+      <Cota m={m} x1={38} y1={pTop} x2={38} y2={pBase} /><Marca x={38} y={r1((pTop + pBase) / 2)} l="A" />
+      <Guia x1={pe} y1={pcy + 8} x2={pe} y2={168} /><Guia x1={pd} y1={pcy + 8} x2={pd} y2={168} />
+      <Cota m={m} x1={pe} y1={164} x2={pd} y2={164} /><Marca x={pcx} y={164} l="A" />
+      <BrincoFrente cx={bcx} cy={bcy} s={s} />
+      <Guia x1={bcx + 12} y1={bTop} x2={294} y2={bTop} /><Guia x1={bcx + 6} y1={bBase} x2={294} y2={bBase} />
+      <Cota m={m} x1={290} y1={bTop} x2={290} y2={bBase} /><Marca x={290} y={r1((bTop + bBase) / 2)} l="B" />
+      <Guia x1={be} y1={bcy + 8} x2={be} y2={168} /><Guia x1={bd} y1={bcy + 8} x2={bd} y2={168} />
+      <Cota m={m} x1={be} y1={164} x2={bd} y2={164} /><Marca x={bcx} y={164} l="B" />
+      <Legenda x={pcx} y={194}>pingente</Legenda><Legenda x={bcx} y={194}>brinco</Legenda>
     </>
   )
 }
 
+// Medalha oval genérica, de frente e de perfil.
 function Outro({ m }: P) {
+  const cx = 100, cy = 98, px = 250
   return (
     <>
-      <rect x={80} y={70} width={120} height={80} />
-      <path d="M80 70 L110 45 L230 45 L200 70 M230 45 L230 125 L200 150" />
-      <Cota marcador={m} x1={58} y1={70} x2={58} y2={150} /><Rotulo x={52} y={114} ancora="end">Altura</Rotulo>
-      <Guia x1={78} y1={70} x2={58} y2={70} /><Guia x1={78} y1={150} x2={58} y2={150} />
-      <Cota marcador={m} x1={80} y1={172} x2={200} y2={172} /><Rotulo x={140} y={190} ancora="middle">Largura</Rotulo>
-      <Cota marcador={m} x1={210} y1={162} x2={240} y2={137} /><Rotulo x={216} y={186}>Espessura</Rotulo>
+      <ellipse cx={cx} cy={cy} rx={40} ry={55} /><ellipse cx={cx} cy={cy} rx={32} ry={47} strokeWidth={0.75} />
+      <circle cx={cx} cy={38} r={5} /><circle cx={cx} cy={38} r={2} strokeWidth={0.75} />
+      <rect x={px - 7} y={cy - 55} width={14} height={110} rx={7} />
+      <Guia x1={cx + 6} y1={cy - 55} x2={px - 9} y2={cy - 55} /><Guia x1={cx + 6} y1={cy + 55} x2={px - 9} y2={cy + 55} />
+      <Cota m={m} x1={180} y1={cy - 55} x2={180} y2={cy + 55} /><Marca x={180} y={cy} l="A" />
+      <Guia x1={cx - 40} y1={cy + 6} x2={cx - 40} y2={176} /><Guia x1={cx + 40} y1={cy + 6} x2={cx + 40} y2={176} />
+      <Cota m={m} x1={cx - 40} y1={172} x2={cx + 40} y2={172} /><Marca x={cx} y={172} l="B" />
+      <Guia x1={px - 7} y1={cy + 48} x2={px - 7} y2={176} /><Guia x1={px + 7} y1={cy + 48} x2={px + 7} y2={176} />
+      <Cota m={m} x1={px - 7} y1={172} x2={px + 7} y2={172} fora /><Marca x={px + 30} y={172} l="C" />
+      <Legenda x={cx} y={202}>de frente</Legenda><Legenda x={px} y={202}>de perfil</Legenda>
     </>
   )
 }
@@ -190,7 +335,7 @@ function Outro({ m }: P) {
 type Guiado = { desenho: (p: P) => ReactNode; altura: number; campos: [string, string][] }
 const CORRENTE_CAMPOS: [string, string][] = [
   ["Comprimento", "estique a peça e meça de uma ponta à outra, com o fecho, com fita ou régua (em cm)."],
-  ["Espessura", "meça a largura de um elo com o paquímetro (em mm)."],
+  ["Espessura", "meça a largura do fio com o paquímetro, como no desenho (em mm)."],
   ["Extensor", "é a correntinha extra depois do fecho; meça só ela (em cm)."],
 ]
 const PINGENTE_CAMPOS: [string, string][] = [
@@ -200,21 +345,22 @@ const PINGENTE_CAMPOS: [string, string][] = [
   ["Passante", "a argolinha onde passa a corrente: meça o furo por dentro (em mm)."],
 ]
 
+// Piercing não tem guia (o botão "Como medir" nem aparece).
 const GUIAS: Record<string, Guiado> = {
   ANEL: {
-    desenho: (p) => <Anel {...p} />, altura: 204,
+    desenho: (p) => <Anel {...p} />, altura: 214,
     campos: [
-      ["Largura do aro", "olhando o anel de lado, de uma borda à outra da faixa, com paquímetro (em mm)."],
-      ["Espessura do aro", "olhando de frente, a grossura do metal do aro (em mm)."],
+      ["Largura do aro", "olhando o anel de frente, de uma borda à outra da faixa do aro, com paquímetro (em mm)."],
+      ["Espessura do aro", "olhando de lado, a grossura do metal (a diferença entre o círculo de fora e o de dentro) (em mm)."],
       ["Tamanho da pedra", "de ponta a ponta da pedra, na parte mais larga (em mm)."],
     ],
   },
   BRINCO: {
-    desenho: (p) => <Brinco {...p} />, altura: 195,
+    desenho: (p) => <Brinco {...p} />, altura: 204,
     campos: [["Altura", "do alto, onde passa a haste, até a ponta de baixo (em mm)."], ["Largura", "no ponto mais largo da peça (em mm)."], ["Tamanho da pedra", "de ponta a ponta da pedra (em mm)."]],
   },
   COLAR: {
-    desenho: (p) => <Corrente {...p} comPingente />, altura: 236,
+    desenho: (p) => <Colar {...p} />, altura: 226,
     campos: [
       ...CORRENTE_CAMPOS.filter((c) => c[0] !== "Espessura"),
       ["Pingente: altura", "do alto da argolinha até a base do pingente (em mm)."],
@@ -222,23 +368,15 @@ const GUIAS: Record<string, Guiado> = {
       ["Pingente: espessura", "de perfil, o quanto o pingente é grosso (em mm)."],
     ],
   },
-  CORRENTE: { desenho: (p) => <Corrente {...p} />, altura: 210, campos: CORRENTE_CAMPOS.filter((c) => c[0] !== "Extensor") },
-  PULSEIRA: { desenho: (p) => <Corrente {...p} />, altura: 210, campos: CORRENTE_CAMPOS },
-  PINGENTE: { desenho: (p) => <Pingente {...p} />, altura: 205, campos: PINGENTE_CAMPOS },
-  BERLOQUE: { desenho: (p) => <Pingente {...p} />, altura: 205, campos: PINGENTE_CAMPOS },
-  PIERCING: {
-    desenho: (p) => <Piercing {...p} />, altura: 205,
-    campos: [
-      ["Diâmetro interno", "argola: meça por dentro, de lado a lado (em mm)."],
-      ["Espessura da haste", "a grossura do fio ou da barra (em mm)."],
-      ["Comprimento da haste", "labret e barbell: da base até o fim da haste, sem a bolinha (em mm)."],
-    ],
-  },
+  CORRENTE: { desenho: (p) => <Corrente {...p} />, altura: 252, campos: CORRENTE_CAMPOS.filter((c) => c[0] !== "Extensor") },
+  PULSEIRA: { desenho: (p) => <Corrente {...p} ext />, altura: 252, campos: CORRENTE_CAMPOS },
+  PINGENTE: { desenho: (p) => <Pingente {...p} />, altura: 208, campos: PINGENTE_CAMPOS },
+  BERLOQUE: { desenho: (p) => <Pingente {...p} />, altura: 208, campos: PINGENTE_CAMPOS },
   CONJUNTO: {
-    desenho: (p) => <Conjunto {...p} />, altura: 198,
+    desenho: (p) => <Conjunto {...p} />, altura: 202,
     campos: [["Pingente: altura e largura", "meça só o pingente: altura do alto à base, largura no ponto mais largo (em mm)."], ["Brinco: altura e largura", "meça um brinco só, do mesmo jeito (em mm)."]],
   },
-  OUTRO: { desenho: (p) => <Outro {...p} />, altura: 198, campos: [["Altura", "da base ao ponto mais alto (em mm)."], ["Largura", "de um lado ao outro, no ponto mais largo (em mm)."], ["Espessura", "o quanto a peça é grossa, de perfil (em mm)."]] },
+  OUTRO: { desenho: (p) => <Outro {...p} />, altura: 210, campos: [["Altura", "da base ao ponto mais alto (em mm)."], ["Largura", "de um lado ao outro, no ponto mais largo (em mm)."], ["Espessura", "o quanto a peça é grossa, de perfil (em mm)."]] },
 }
 GUIAS.TORNOZELEIRA = GUIAS.PULSEIRA
 
@@ -253,10 +391,10 @@ export function GuiaDesenho({ categoria }: { categoria: string }) {
     <div className="flex flex-col gap-4">
       <svg
         viewBox={`0 0 320 ${g.altura}`} role="img" aria-label={`Desenho de como medir: ${nome}`}
-        className="mx-auto h-auto w-full max-w-sm text-foreground" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
+        className="mx-auto h-auto w-full max-w-sm text-foreground" fill="none" stroke="currentColor" strokeWidth={1} strokeLinecap="round" strokeLinejoin="round"
       >
         <defs>
-          <marker id={marcador} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={7} markerHeight={7} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+          <marker id={marcador} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={6} markerHeight={6} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
             <path d="M0 1 L10 5 L0 9 z" className="fill-primary stroke-none" />
           </marker>
         </defs>
@@ -265,8 +403,11 @@ export function GuiaDesenho({ categoria }: { categoria: string }) {
       <div className="flex flex-col gap-2">
         <h4 className="text-sm font-semibold">Como medir</h4>
         <ul className="flex flex-col gap-1.5 text-sm">
-          {g.campos.map(([campo, como]) => (
-            <li key={campo}><span className="font-medium">{campo}:</span> <span className="text-muted-foreground">{como}</span></li>
+          {g.campos.map(([campo, como], i) => (
+            <li key={campo} className="flex items-start gap-2">
+              <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-primary text-[10px] font-semibold text-primary">{"ABCDEFG"[i]}</span>
+              <span><span className="font-medium">{campo}:</span> <span className="text-muted-foreground">{como}</span></span>
+            </li>
           ))}
         </ul>
         <p className="text-xs text-muted-foreground">Medidas pequenas em mm, com paquímetro ou régua; correntes em cm, com fita.</p>
