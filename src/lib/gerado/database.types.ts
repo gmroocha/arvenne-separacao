@@ -595,6 +595,7 @@ export type Database = {
           ordem: number
           preco_venda_proprio: number | null
           produto_id: string
+          referencias: string[]
           tamanho: string | null
         }
         ComputedFields: never
@@ -612,6 +613,7 @@ export type Database = {
           ordem?: number
           preco_venda_proprio?: number | null
           produto_id: string
+          referencias?: string[]
           tamanho?: string | null
         }
         Update: {
@@ -628,6 +630,7 @@ export type Database = {
           ordem?: number
           preco_venda_proprio?: number | null
           produto_id?: string
+          referencias?: string[]
           tamanho?: string | null
         }
         Relationships: [
@@ -2514,6 +2517,7 @@ export type Database = {
           preco_proprio: boolean | null
           preco_venda: number | null
           produto_id: string | null
+          referencias: string[] | null
           tamanho: string | null
         }
         ComputedFields: never
@@ -3645,6 +3649,7 @@ export type Database = {
         }[]
       }
       codigo_base: { Args: { codigo: string }; Returns: string }
+      codigo_modelo: { Args: { codigo: string }; Returns: string }
       contagem_repetidas: { Args: Record<PropertyKey, never>; Returns: number }
       contagens_pedidos: { Args: Record<PropertyKey, never>; Returns: Json }
       corrigir_frete_pedido: {

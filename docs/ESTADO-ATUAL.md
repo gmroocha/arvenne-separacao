@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 08/12/2026)
 
-## Cadastro: modelo do código, escolher as variantes do Bling, pedras, código único e localização em cartões (08/12/2026) — migration `20261213100000_codigo_modelo.sql` NÃO aplicada
+## Cadastro: modelo do código, escolher as variantes do Bling, pedras, código único e localização em cartões (08/12/2026) — no ar (migration aplicada em 08/12/2026)
 
 - **Modelo do código:** `codigoModelo` (`src/lib/codigoBase.ts`) = `codigo_modelo()` no banco (tabela `tests/dados/codigoModelo.json`): trecho depois
   do "-" que começa com número fica (32T2-07J -> 32T2-07; BRP0091-CR -> BRP0091). `cadastro_codigo_info` continua buscando pela base,
@@ -13,7 +13,7 @@
   a sigla; outro código vira código próprio); com mais variações, o campo é a sigla.
 - **Localização:** duas fileiras de cartões (A–O e 1–12) com rolagem lateral; a gaveta só abre depois do gaveteiro ("C–" avisa).
 
-## Cadastro: fotos por variação e Código como 1º passo (08/12/2026) — migration `20261213090000_cadastro_fotos_variacao.sql` NÃO aplicada
+## Cadastro: fotos por variação e Código como 1º passo (08/12/2026) — no ar (migration aplicada em 08/12/2026)
 
 - `cadastro_variacoes.referencias text[]` (até 3 caminhos `cadastro/<id do produto>/...`, validados como os do produto e sem repetir);
   `v_cadastro_variacoes.referencias` é a última coluna; `cadastro_salvar` aceita `referencias` por variação (sem o campo, a variação que já
