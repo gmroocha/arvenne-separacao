@@ -559,7 +559,7 @@ test('v2: as views ganham as colunas novas no fim e o produto salvo antes contin
   // As duas views terminam com as colunas novas (create or replace não reordena as antigas).
   const cols = async (v) => (await db.query("select column_name from information_schema.columns where table_schema='public' and table_name=$1 order by ordinal_position", [v])).rows.map((r) => r.column_name)
   expect((await cols('v_cadastro_produtos')).slice(-4)).toEqual(['nome_grade', 'grade_cor', 'detalhes', 'localizacao'])
-  expect((await cols('v_cadastro_variacoes')).slice(-4)).toEqual(['multiplicador', 'multiplicador_proprio', 'atributos', 'detalhes'])
+  expect((await cols('v_cadastro_variacoes')).slice(-5)).toEqual(['multiplicador', 'multiplicador_proprio', 'atributos', 'detalhes', 'codigo_proprio'])
 })
 
 test('detalhes técnicos: aceita os válidos (limpa vazios, vírgula e espaços) e recusa chave estranha, número ruim e texto grande', async () => {
@@ -1184,8 +1184,8 @@ test('detalhes por variação: gravados e conferidos como os do produto; aparece
   expect((await ler()).map((x) => x.detalhes)).toEqual([{ altura_mm: 11 }, {}, { peso_g: 3 }, {}])
   // `detalhes` é a última coluna da view e a coluna só aceita objeto.
   const cols = (await db.query("select column_name from information_schema.columns where table_name='v_cadastro_variacoes' order by ordinal_position")).rows.map((c) => c.column_name)
-  expect(cols.at(-1)).toBe('detalhes')
-  expect(cols.at(-2)).toBe('atributos')
+  expect(cols.at(-2)).toBe('detalhes')
+  expect(cols.at(-3)).toBe('atributos')
   await recusa(() => comoDono("update cadastro_variacoes set detalhes='[]'::jsonb where produto_id=$1", [id]), /check/)
 })
 
@@ -1200,4 +1200,36 @@ test('detalhes por variação na peça por pedra: cada variação grava a pedra 
   const v = (await db.query('select codigo, detalhes from v_cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
   expect(v.map((x) => x.detalhes.pedras)).toEqual([['Ametista'], ['Zircônia'], ['Turmalina rosa']])
   expect(v.map((x) => x.detalhes.largura_aro_mm)).toEqual([2, 2, 2])
+})
+
+test('código próprio por variação: vale no lugar do montado, fica marcado, é único, tem formato e não é o do pai; sem o campo, a regra de antes', async () => {
+  await ana()
+  const id = randomUUID()
+  const at = (grupo, valor) => ({ grupo, valor })
+  const cores = (...codigos) => ['Cristal', 'Citrino', 'Rubi'].map((cor, i) => ({ atributos: [at('Cor', cor)], ...(codigos[i] ? { codigo: codigos[i] } : {}) }))
+  const ler = async () => (await db.query('select codigo, codigo_proprio, cor, codigo_cor from v_cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
+  // Cada cor com o código que o fornecedor deu (minúsculas e espaços são ajustados; o pai fica como está).
+  await salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('BRP0091C', ' brp0091a ', 'brp0091r') }))
+  expect(await ler()).toEqual([
+    { codigo: 'BRP0091C', codigo_proprio: true, cor: 'Cristal', codigo_cor: 'CR' },
+    { codigo: 'BRP0091A', codigo_proprio: true, cor: 'Citrino', codigo_cor: 'CT' },
+    { codigo: 'BRP0091R', codigo_proprio: true, cor: 'Rubi', codigo_cor: 'RU' }])
+  // Só uma com código próprio: as outras mantêm o montado (pai-SIGLA) e ficam sem a marca. Editar o mesmo produto troca o código.
+  await salvar(produto({ id, codigo: 'BRP0091', variacoes: cores(null, 'BRP0091A', null) }))
+  expect((await ler()).map((x) => [x.codigo, x.codigo_proprio])).toEqual([['BRP0091-CR', false], ['BRP0091A', true], ['BRP0091-RU', false]])
+  // Sem o campo em nenhuma: tudo como antes.
+  await salvar(produto({ id, codigo: 'BRP0091', variacoes: cores() }))
+  expect((await ler()).map((x) => [x.codigo, x.codigo_proprio])).toEqual([['BRP0091-CR', false], ['BRP0091-CT', false], ['BRP0091-RU', false]])
+  // Recusas (nada muda): formato, curto, longo, igual ao pai, repetido entre variações, igual ao montado de outra, e de outro produto.
+  await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('BRP 0091A') })), /só aceita letras, números e hífen, de 2 a 40/)
+  await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('A') })), /de 2 a 40 caracteres/)
+  await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('B'.repeat(41)) })), /de 2 a 40 caracteres/)
+  await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('brp0091') })), /não pode ser igual ao do produto \(BRP0091\)/)
+  await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('BRP0091A', 'BRP0091A') })), /BRP0091A foi usado em mais de uma variação/)
+  await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('BRP0091-CT') })), /BRP0091-CT aparece mais de uma vez/)
+  expect((await ler()).map((x) => x.codigo)).toEqual(['BRP0091-CR', 'BRP0091-CT', 'BRP0091-RU'])
+  await salvar(produto({ codigo: 'OUTRO1', variacoes: [{ atributos: [at('Cor', 'Safira')], codigo: 'OUTRO1B' }] }))
+  await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('OUTRO1B') })), /OUTRO1B já está cadastrado no produto/)
+  await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('OUTRO1') })), /OUTRO1 já é de outro produto/)
+  expect((await ler()).map((x) => x.codigo)).toEqual(['BRP0091-CR', 'BRP0091-CT', 'BRP0091-RU'])
 })

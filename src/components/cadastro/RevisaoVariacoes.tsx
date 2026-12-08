@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { lerDecimal, mascaraMultiplicador, rotuloVariacao, type LinhaVariacao } from "@/lib/cadastro"
+import { lerDecimal, mascaraMultiplicador, rotuloVariacao, soCodigoProprio, type LinhaVariacao } from "@/lib/cadastro"
 import { numeroParaTexto } from "@/lib/formato"
 
 export type Tirada = { id: string; rotulo: string }
@@ -14,10 +14,14 @@ const exibir = (t: string) => { const n = lerDecimal(t); return n == null ? t.tr
 
 // Passo 7: "Confira as variações". Uma linha por variação: rótulo e código (do banco) à esquerda, "× multiplicador" à direita
 // (apagado quando é o do produto; normal com um ponto quando a variação tem o dela). Tocar abre a gaveta para mudar o
-// multiplicador daquela variação ou tirá-la. O multiplicador vai cru para o banco; venda e custo são dele.
-export default function RevisaoVariacoes({ linhas, codigoDe, multiplicador, proprios, aoMudarProprio, aoTirar, tiradas, aoVoltar }: {
+// multiplicador daquela variação, escrever o código completo dela (o fornecedor não tem variante: cada cor é um código, ex. BRP0091A) ou
+// tirá-la. O multiplicador vai cru para o banco; venda e custo são dele.
+export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, aoMudarCodigo, errosCodigo, multiplicador, proprios, aoMudarProprio, aoTirar, tiradas, aoVoltar }: {
   linhas: LinhaVariacao[]
-  codigoDe: (chave: string) => string | null
+  codigoDe: (chave: string) => string | null // o código montado (pai-SIGLA), do banco
+  codigosProprios: Record<string, string> // código completo escrito pela pessoa, por id da variação
+  aoMudarCodigo: (id: string, texto: string | null) => void
+  errosCodigo: Record<string, string>
   multiplicador: string // o do produto, como a pessoa digitou
   proprios: Record<string, string>
   aoMudarProprio: (id: string, texto: string | null) => void
@@ -30,6 +34,10 @@ export default function RevisaoVariacoes({ linhas, codigoDe, multiplicador, prop
   const linha = linhas.find((l) => l.id === aberta)
   const proprio = linha ? proprios[linha.id] : undefined
   const invalido = proprio !== undefined && proprio.trim() !== "" && (lerDecimal(proprio) ?? 0) <= 0
+  const codigoProprio = linha ? codigosProprios[linha.id] : undefined
+  const montado = (linha && codigoDe(linha.chave)) || ""
+  const erroCodigo = linha ? errosCodigo[linha.id] : undefined
+  const codigoFinal = (l: LinhaVariacao) => codigosProprios[l.id]?.trim().toUpperCase() || codigoDe(l.chave)
 
   return (
     <div className="flex flex-col gap-3">
@@ -39,13 +47,17 @@ export default function RevisaoVariacoes({ linhas, codigoDe, multiplicador, prop
             const p = proprios[l.id]
             const tem = p !== undefined && p.trim() !== ""
             const rotulo = rotuloVariacao(l)
-            const codigo = codigoDe(l.chave)
+            const codigo = codigoFinal(l)
+            const doFornecedor = !!codigosProprios[l.id]?.trim()
             return (
               <li key={l.id}>
                 <button type="button" className="flex h-14 w-full items-center gap-3 px-3 text-left outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => setAberta(l.id)}>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-medium">{rotulo}</span>
-                    <span className="truncate font-mono text-xs text-muted-foreground">{codigo ?? "—"}</span>
+                    <span className={`flex items-center gap-1.5 truncate font-mono text-xs ${errosCodigo[l.id] ? "text-destructive" : "text-muted-foreground"}`}>
+                      {doFornecedor && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-label="Código próprio" />}
+                      <span className="truncate">{codigo ?? "—"}</span>
+                    </span>
                   </span>
                   <span className={`flex items-center gap-1.5 text-sm tabular-nums ${tem ? "" : "text-muted-foreground"}`}>
                     {tem && <span className="size-1.5 rounded-full bg-primary" />}
@@ -81,9 +93,23 @@ export default function RevisaoVariacoes({ linhas, codigoDe, multiplicador, prop
         </Collapsible>
       )}
 
-      <RespDialog aberto={!!linha} aoMudar={(a) => !a && setAberta(null)} teclado titulo={(linha && codigoDe(linha.chave)) || (linha ? rotuloVariacao(linha) : "Variação")} descricao={linha ? rotuloVariacao(linha) : undefined}>
+      <RespDialog aberto={!!linha} aoMudar={(a) => !a && setAberta(null)} teclado titulo={(linha && codigoFinal(linha)) || (linha ? rotuloVariacao(linha) : "Variação")} descricao={linha ? rotuloVariacao(linha) : undefined}>
         {linha && (
           <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="cod-var">Código completo desta variação</Label>
+              <div className="flex items-center gap-1">
+                <Input
+                  id="cod-var" className="h-11 min-w-0 flex-1 font-mono text-base uppercase lg:h-9 lg:text-sm" autoComplete="off" autoCapitalize="characters" maxLength={40}
+                  aria-invalid={!!erroCodigo} placeholder={montado || "Código"} value={codigoProprio ?? montado}
+                  onChange={(e) => { const t = soCodigoProprio(e.target.value); aoMudarCodigo(linha.id, t === montado ? null : t) }}
+                />
+                {codigoProprio !== undefined && montado && (
+                  <Button type="button" variant="outline" size="toque" onClick={() => aoMudarCodigo(linha.id, null)}>Voltar ao sugerido</Button>
+                )}
+              </div>
+              {erroCodigo ? <p className="text-xs text-destructive">{erroCodigo}</p> : <p className="text-xs text-muted-foreground">{codigoProprio?.trim() ? `Código próprio. O sugerido era ${montado || "—"}.` : "Mude se o fornecedor tem um código só para esta variação (ex. BRP0091A)."}</p>}
+            </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="mult-var">Multiplicador desta variação</Label>
               <Input
@@ -93,7 +119,7 @@ export default function RevisaoVariacoes({ linhas, codigoDe, multiplicador, prop
               <p className="text-xs text-muted-foreground">Vazio = o do produto (× {exibir(multiplicador) || "—"}).</p>
             </div>
             <div className="flex flex-col gap-2">
-              <Button type="button" size="xl" disabled={invalido} onClick={() => setAberta(null)}>Pronto</Button>
+              <Button type="button" size="xl" disabled={invalido || !!erroCodigo} onClick={() => { if (codigoProprio !== undefined && !codigoProprio.trim()) aoMudarCodigo(linha.id, null); setAberta(null) }}>Pronto</Button>
               <Button type="button" variant="outline" size="xl" disabled={proprio === undefined || proprio === ""} onClick={() => { aoMudarProprio(linha.id, null); setAberta(null) }}>
                 Usar o do produto
               </Button>

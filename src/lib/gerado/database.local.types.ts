@@ -424,6 +424,7 @@ type Adicoes = {
         multiplicador_proprio: number | null
         atributos: Json
         detalhes: Json
+        codigo_proprio: boolean
       }
       Insert: {
         id?: string
@@ -439,6 +440,7 @@ type Adicoes = {
         multiplicador_proprio?: number | null
         atributos?: Json
         detalhes?: Json
+        codigo_proprio?: boolean
       }
       Update: {
         id?: string
@@ -454,6 +456,7 @@ type Adicoes = {
         multiplicador_proprio?: number | null
         atributos?: Json
         detalhes?: Json
+        codigo_proprio?: boolean
       }
       Relationships: []
     }
@@ -1089,6 +1092,7 @@ type Adicoes = {
         multiplicador_proprio: number | null
         atributos: Json | null
         detalhes: Json | null
+        codigo_proprio: boolean | null
       }
       Relationships: []
     }

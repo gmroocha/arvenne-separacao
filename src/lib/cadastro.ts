@@ -192,6 +192,25 @@ export function linhasDaGrade(g: Grade, categoria = ""): LinhaVariacao[] {
   return saida
 }
 
+// Código completo escrito pela pessoa para uma variação (ex. BRP0091A): vale no lugar do montado (pai-SIGLA). Mesma regra do banco.
+export const CODIGO_PROPRIO_OK = /^[A-Z0-9-]{2,40}$/
+export const soCodigoProprio = (t: string) => t.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40)
+// Códigos próprios que o banco recusaria, por variação (id -> mensagem): formato, igual ao do produto, repetido entre as variações
+// (compara com o código final de cada uma: o próprio ou o montado). Vazio = sem código próprio.
+export function errosDosCodigosProprios(linhas: LinhaVariacao[], proprios: Record<string, string>, pai: string, codigoDe: (chave: string) => string | null): Record<string, string> {
+  const dono = pai.trim().toUpperCase()
+  const final = (l: LinhaVariacao) => proprios[l.id]?.trim().toUpperCase() || codigoDe(l.chave)?.toUpperCase() || ""
+  const erros: Record<string, string> = {}
+  for (const l of linhas) {
+    const c = proprios[l.id]?.trim().toUpperCase()
+    if (!c) continue
+    if (!CODIGO_PROPRIO_OK.test(c)) erros[l.id] = "Use de 2 a 40 letras, números ou hífen."
+    else if (c === dono) erros[l.id] = "Não pode ser igual ao código do produto."
+    else if (linhas.some((o) => o.id !== l.id && final(o) === c)) erros[l.id] = "Este código já é de outra variação."
+  }
+  return erros
+}
+
 const CODIGO_OK = /^[A-Z0-9]{1,6}$/
 // O que falta para a grade valer: grupo sem valores, personalizada sem nome ou com valor sem código, nome repetido.
 export function faltaNaGrade(g: Grade): string | null {
@@ -294,6 +313,7 @@ export type VariacaoCadastro = {
   multiplicador: number
   multiplicador_proprio: number | null
   detalhes: Record<string, unknown> | null // medidas desta variação e, na peça por pedra, a pedra (`pedras`)
+  codigo_proprio: boolean // o código completo foi escrito pela pessoa (o fornecedor não tem variante: cada cor é um código)
 }
 
 // Quem pode editar e excluir (a regra de verdade é do banco; a tela só esconde o que não vale).
@@ -502,7 +522,7 @@ export type DadosSalvar = {
   localizacao: string
   observacao: string
   detalhes: Record<string, string | number | boolean | string[]>
-  variacoes: { atributos: AtributoEnvio[]; multiplicador_proprio: number | null; detalhes: Record<string, string | number | boolean | string[]> }[]
+  variacoes: { atributos: AtributoEnvio[]; codigo?: string; multiplicador_proprio: number | null; detalhes: Record<string, string | number | boolean | string[]> }[]
   referencias: string[]
 }
 

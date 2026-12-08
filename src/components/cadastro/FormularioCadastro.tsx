@@ -8,6 +8,7 @@ import { Chips } from "@/components/cadastro/Chips"
 import DetalhesTecnicos from "@/components/cadastro/DetalhesTecnicos"
 import FotosReferencia, { type FotoRef } from "@/components/cadastro/FotosReferencia"
 import LeitorCodigo from "@/components/cadastro/LeitorCodigo"
+import IrmaosBling from "@/components/cadastro/IrmaosBling"
 import Localizacao from "@/components/cadastro/Localizacao"
 import RevisaoVariacoes from "@/components/cadastro/RevisaoVariacoes"
 import VariacoesEditor from "@/components/cadastro/VariacoesEditor"
@@ -23,9 +24,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { useMeuMembro, useSouGestor } from "@/lib/api"
 import { blingBuscarProduto } from "@/lib/bling"
 import { conferirNaOlist, guardarDaCopia, useConferenciaOlist } from "@/lib/olist"
-import { consultarCodigoInfo, copiaFresca, VALIDADE_COPIA_BLING } from "@/lib/codigoInfo"
+import { consultarCodigoInfo, copiaFresca, useCodigoInfo, VALIDADE_COPIA_BLING } from "@/lib/codigoInfo"
+import { codigoBase } from "@/lib/codigoBase"
+import { gradeDeIrmaos } from "@/lib/irmaosBling"
 import {
-  atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
+  atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
   useSalvarCadastro, variaPorPedra, variaPorTamanhoPedra, type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
@@ -79,6 +82,10 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [mult, setMult] = useState(inicial ? numeroParaTexto(inicial.produto.multiplicador) : "")
   const [proprios, setProprios] = useState<Record<string, string>>(() =>
     Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.multiplicador_proprio != null).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)), numeroParaTexto(v.multiplicador_proprio)])))
+  // Código completo escrito pela pessoa (o fornecedor não tem variante: cada cor é um código, ex. BRP0091A), por idVariacao.
+  const [codigosProprios, setCodigosProprios] = useState<Record<string, string>>(() =>
+    Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.codigo_proprio).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)), v.codigo])))
+  const [cardFechado, setCardFechado] = useState("") // código para o qual o card dos irmãos do Bling já foi atendido
   const [localizacao, setLocalizacao] = useState(inicial?.produto.localizacao ?? "")
   const [detalhes, setDetalhes] = useState<DetalhesTexto>(() => (inicial ? detalhesAoAbrir(inicial.produto, inicial.variacoes).geral : {}))
   // Medidas por valor de Tamanho, Tamanho da pedra, Espessura ou Comprimento ("P", "45cm · 3mm"); as chaves que saem da grade ficam guardadas.
@@ -131,6 +138,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const mudarProprio = (idv: string, texto: string | null) =>
     setProprios((p) => (texto === null ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== idv)) : { ...p, [idv]: texto }))
 
+  const mudarCodigoProprio = (idv: string, texto: string | null) =>
+    setCodigosProprios((p) => (texto === null ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== idv)) : { ...p, [idv]: texto }))
+
   // Sair do campo, Enter, botão Enviar e leitor chamam isto. `forcar` refaz a conferência mesmo do código já conferido.
   async function conferirCodigo(texto = codigo, forcar = false) {
     const c = texto.trim().toUpperCase()
@@ -170,11 +180,16 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   // Cada variação precisa de um código final: o banco devolve null quando falta o de alguma cor, pedra ou personalizada.
   const semCodigo = previaPronta ? linhas.find((l) => !previa.codigoDe(l.chave)) : undefined
 
-  // Olist: o código do produto e o de cada variação não podem existir lá (nem inativos). Produto que já foi para a Olist não confere.
   const codigoAtual = codigo.trim().toUpperCase()
-  const codigosOlist = codigoAtual && codigoAtual === codigoConferido
-    ? [codigoAtual, ...(previaPronta ? linhas.map((l) => previa.codigoDe(l.chave)).filter((c): c is string => !!c) : [])]
-    : []
+  // Código próprio vale no lugar do montado; os que o banco recusaria (formato, igual ao do produto, repetido) ficam marcados.
+  const errosCodigo = errosDosCodigosProprios(linhas, codigosProprios, codigoAtual, previa.codigoDe)
+  const codigoFinal = (l: (typeof linhas)[number]) => codigosProprios[l.id]?.trim().toUpperCase() || previa.codigoDe(l.chave)
+  const primeiroErroCodigo = linhas.find((l) => errosCodigo[l.id])
+
+  // Olist: o código do produto e o de cada variação (o próprio, se a pessoa escreveu um) não podem existir lá (nem inativos). Produto que já foi para a Olist não confere.
+  // Os códigos das variações esperam 600 ms parados (quem escreve um código próprio não dispara uma conferência por letra).
+  const finaisParados = useDebounce(JSON.stringify(previaPronta ? linhas.map(codigoFinal).filter((c): c is string => !!c) : []), 600)
+  const codigosOlist = codigoAtual && codigoAtual === codigoConferido ? [codigoAtual, ...(JSON.parse(finaisParados) as string[])] : []
   const conferirOlist = !somenteVer && inicial?.produto.situacao !== "na_olist"
   // Família: na Olist o pai costuma ser XXX-PAI e as variações XXX-COR; "XXX" sozinho não aparece na pesquisa de lá.
   const familiasOlist = codigosOlist.length ? [codigoAtual] : []
@@ -214,6 +229,19 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
       )}
     </>
   )
+  // Irmãos do Bling: outros códigos da mesma base (BRP0091 = BRP0091A, BRP0091R...). O fornecedor não tem variante: cada cor é um código.
+  const baseDoCodigo = codigoBase(codigoAtual)
+  const infoIrmaos = useCodigoInfo(blingCodigo, !editando && !somenteVer)
+  const irmaos = blingCodigo === codigoAtual ? (infoIrmaos.data?.irmaos_bling ?? []) : []
+  const gradeDosIrmaos = irmaos.length ? gradeDeIrmaos(irmaos, codigoAtual, (cores.data ?? []).filter((c) => !c.pedra).map((c) => c.nome)) : null
+  const mostrarIrmaos = !editando && !somenteVer && !!codigoAtual && blingCodigo === codigoAtual && cardFechado !== codigoAtual && (irmaos.length > 0 || baseDoCodigo !== codigoAtual)
+  const usarBase = () => { setCodigo(baseDoCodigo); void conferirCodigo(baseDoCodigo, true) }
+  const criarCores = () => {
+    if (!gradeDosIrmaos) return
+    setGrade(gradeDosIrmaos.grade)
+    setCodigosProprios(gradeDosIrmaos.codigos)
+    setCardFechado(codigoAtual)
+  }
   const chavesMedida = useMemo(() => chavesDeMedida(linhas), [linhas])
   const det = detalhesDaPeca({ categoria, linhas, variaPorPedra: porPedra, variaPorTamanhoPedra: porTamanhoPedra, geral: detalhes, porMedida })
   const propriosRuins = linhas.some((l) => proprios[l.id]?.trim() && (lerDecimal(proprios[l.id]) ?? 0) <= 0)
@@ -224,6 +252,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     : faltaNaGrade(grade)
     ?? (linhas.length === 0 ? "Deixe ao menos uma variação." : null)
     ?? (semCodigo ? `Falta o código de uma variação (${rotuloVariacao(semCodigo)}).` : null)
+    ?? (primeiroErroCodigo ? `Código da variação ${rotuloVariacao(primeiroErroCodigo)}: ${errosCodigo[primeiroErroCodigo.id]}` : null)
     ?? faltaOlist
     ?? (propriosRuins ? "Confira o multiplicador das variações: número maior que zero." : null)
     ?? (localizacao && !localizacaoCompleta(localizacao) ? "Escolha a gaveta da localização (ou toque em Limpar)." : null)
@@ -232,7 +261,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     ?? (previa.isError ? "Não consegui montar os códigos das variações. Confira a internet." : null)
     ?? (!previaPronta ? "Montando os códigos das variações…" : null)
 
-  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), codigo, nome, categoria, observacao, grade, mult, proprios, detalhes, porMedida, localizacao])
+  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), codigo, nome, categoria, observacao, grade, mult, proprios, codigosProprios, detalhes, porMedida, localizacao])
   const [inicialSnap] = useState(instantaneo)
   const sujo = instantaneo !== inicialSnap
 
@@ -244,7 +273,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     if (conferirOlist) {
       setConferindoAoSalvar(true)
       try {
-        const r = await conferirNaOlist(codigosOlist, familiasOlist, true)
+        const r = await conferirNaOlist([cod, ...linhas.map(codigoFinal).filter((c): c is string => !!c)], familiasOlist, true)
         if (r.encontrados.length) return setErro(`Já existe na Olist: ${r.encontrados.map((p) => p.codigo).join(", ")}. Nada foi salvo.`)
         if (r.falhas.length) return setErro("Não consegui conferir na Olist. Nada foi salvo; tente de novo.")
       } catch {
@@ -267,6 +296,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         localizacao,
         variacoes: linhas.map((l, i) => ({
           atributos: atributosParaEnvio(l),
+          ...(codigosProprios[l.id]?.trim() ? { codigo: codigosProprios[l.id].trim().toUpperCase() } : {}),
           multiplicador_proprio: proprios[l.id]?.trim() ? lerDecimal(proprios[l.id]) : null,
           detalhes: det.variantes[i],
         })),
@@ -313,6 +343,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
               <Button type="button" size="icon-toque" className="lg:size-9" aria-label="Enviar código" onClick={() => void conferirCodigo(codigo, true)}><ArrowRight /></Button>
             </div>
             {avisosDoCodigo}
+            {mostrarIrmaos && (
+              <IrmaosBling base={baseDoCodigo} irmaos={irmaos} aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={gradeDosIrmaos ? criarCores : undefined} />
+            )}
             <LeitorCodigo aberto={leitorAberto} aoFechar={() => setLeitorAberto(false)} aoUsar={(c) => { setLeitorAberto(false); void conferirCodigo(c, true) }} />
             {repetido && (
               <p className="flex items-start gap-1.5 text-sm text-warning" role="status">
@@ -327,7 +360,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         </Secao>
 
         <Secao n={4} titulo="Variações">
-          <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido} />
+          <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido}
+            codigoPai={codigo} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} />
         </Secao>
 
         <Secao n={5} titulo="Nome">
@@ -350,7 +384,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
         {temConfira && (
           <Secao n={7} titulo="Confira as variações" contagem={linhas.length}>
-            <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha} />
+            <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha} />
           </Secao>
         )}
 

@@ -596,3 +596,123 @@ test("leitor de código de barras: lê, mostra o código grande, Usar preenche e
   await expect.poll(parada).toBe(true)
   expect(sim.bloqueadas).toEqual([])
 })
+
+// Fornecedor sem variante no Bling: cada cor é um código (BRP0091 pai, BRP0091A, BRP0091C, BRP0091R). O código digitado de uma cor mostra o card
+// dos irmãos; "Usar BRP0091" troca o pai e "Criar as cores" monta uma variação por irmão com o código dele como código próprio.
+test("irmãos no Bling: card, usar a base, criar as cores com o código de cada irmão, editar um código na Confira e salvar", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  await sim.banco.query("update bling_sincronizacao set ultima_em = now(), total = 4")
+  await sim.banco.query(`insert into bling_produtos (codigo, codigo_original, nome, preco, situacao, id_bling) values
+    ('BRP0091', 'BRP0091', 'BRINCO GOTA', 10, 'A', '1'), ('BRP0091A', 'BRP0091A', 'BRINCO GOTA - SAFIRA', 10, 'A', '2'),
+    ('BRP0091C', 'BRP0091C', 'BRINCO GOTA - CITRINO', 10, 'A', '3'), ('BRP0091R', 'BRP0091R', 'BRINCO GOTA - RUBI', 10, 'A', '4')`)
+  const card = page.getByRole("group", { name: "Este código parece ser de uma cor" })
+  await tipo(page, "Brinco")
+
+  // 1) Código de uma cor: o card lista os códigos da peça no Bling e oferece as duas saídas. Código sem irmão e sem base diferente não mostra nada.
+  await codigo(page).fill("an920")
+  await codigo(page).press("Enter")
+  await expect(page.getByRole("status").filter({ hasText: /Conferindo/ })).toHaveCount(0)
+  await expect(card).toHaveCount(0)
+  await codigo(page).fill("brp0091a")
+  await codigo(page).press("Enter")
+  await expect(card).toBeVisible()
+  await expect(card).toContainText("No Bling há 3 códigos desta peça:")
+  await expect(card.locator("li")).toHaveText([/BRP0091\s*BRINCO GOTA$/, /BRP0091C\s*BRINCO GOTA - CITRINO/, /BRP0091R\s*BRINCO GOTA - RUBI/])
+  await expect(card.getByRole("button", { name: "Criar as cores como variações" })).toBeVisible()
+  await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await cap(page, "irmaos-card", info)
+
+  // 2) Usar BRP0091: o código do produto vira a base e confere de novo; o card passa a oferecer só as cores (os irmãos agora são A, C e R).
+  await card.getByRole("button", { name: /Usar BRP0091 como código do produto/ }).click()
+  await expect(codigo(page)).toHaveValue("BRP0091")
+  const card2 = page.getByRole("group", { name: "O Bling tem outras cores desta peça" })
+  await expect(card2).toBeVisible()
+  await expect(card2).toContainText("No Bling há 3 códigos desta peça:")
+  await expect(card2.getByRole("button", { name: /Usar/ })).toHaveCount(0)
+
+  // 3) Criar as cores: a variação Cor nasce com Safira, Citrino e Rubi (o nome do Bling dá a cor) e cada uma com o código do irmão.
+  await card2.getByRole("button", { name: "Criar as cores como variações" }).click()
+  await expect(card2).toHaveCount(0)
+  const grupoCor = page.getByRole("group", { name: "Variação Cor" })
+  await expect(grupoCor).toContainText("Cor (3)")
+  for (const c of ["Safira", "Citrino", "Rubi"]) await expect(grupoCor.getByText(c, { exact: true })).toBeVisible()
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Brinco Gota")
+  await expect(page.getByLabel("Multiplicador", { exact: true })).toHaveValue("10")
+  const linha = (cor) => page.getByRole("button", { name: new RegExp(`^${cor}`) })
+  await expect(linha("Safira")).toContainText("BRP0091A")
+  await expect(linha("Citrino")).toContainText("BRP0091C")
+  await expect(linha("Rubi")).toContainText("BRP0091R")
+
+  // 4) Editar o código de uma variação na Confira (com "Voltar ao sugerido"); um repetido ou o do produto não deixa fechar.
+  await linha("Citrino").click()
+  const g = page.getByRole("dialog")
+  await expect(g.getByLabel("Código completo desta variação")).toHaveValue("BRP0091C")
+  await g.getByLabel("Código completo desta variação").fill("brp0091a")
+  await expect(g.getByText("Este código já é de outra variação.")).toBeVisible()
+  await expect(g.getByRole("button", { name: "Pronto" })).toBeDisabled()
+  await g.getByLabel("Código completo desta variação").fill("brp0091")
+  await expect(g.getByText("Não pode ser igual ao código do produto.")).toBeVisible()
+  await g.getByLabel("Código completo desta variação").fill("brp0091-c")
+  await expect(g.getByRole("button", { name: "Voltar ao sugerido" })).toBeVisible()
+  await expect(g.getByText("Código próprio. O sugerido era BRP0091-CT.")).toBeVisible()
+  await cap(page, "confira-codigo", info)
+  await g.getByRole("button", { name: "Pronto" }).click()
+  await expect(linha("Citrino")).toContainText("BRP0091-C")
+  await linha("Rubi").click()
+  await page.getByRole("dialog").getByLabel("Código completo desta variação").fill("")
+  await page.getByRole("dialog").getByRole("button", { name: "Pronto" }).click() // vazio = volta ao montado
+  await expect(linha("Rubi")).toContainText("BRP0091-RU")
+
+  // 5) Salvar: o banco guarda os códigos próprios com a marca; Rubi voltou ao montado (pai-SIGLA) e fica sem a marca.
+  await page.getByRole("button", { name: "Salvar produto" }).click()
+  await expect(toast(page, "BRP0091 salvo")).toBeVisible({ timeout: 15_000 })
+  const lidas = (await sim.banco.query("select codigo, codigo_proprio, cor from cadastro_variacoes where excluido_em is null order by ordem")).rows
+  expect(lidas).toEqual([
+    { codigo: "BRP0091A", codigo_proprio: true, cor: "Safira" },
+    { codigo: "BRP0091-C", codigo_proprio: true, cor: "Citrino" },
+    { codigo: "BRP0091-RU", codigo_proprio: false, cor: "Rubi" },
+  ])
+  expect(sim.bloqueadas).toEqual([])
+
+  // 6) Reabrir: o código próprio volta marcado.
+  await page.getByRole("button", { name: "Abrir BRP0091" }).click()
+  await expect(page.getByRole("heading", { name: "BRP0091" })).toBeVisible()
+  await expect(card).toHaveCount(0)
+  await expect(linha("Safira")).toContainText("BRP0091A")
+  await expect(linha("Safira").getByLabel("Código próprio")).toBeVisible()
+  await expect(linha("Rubi").getByLabel("Código próprio")).toHaveCount(0)
+})
+
+test("código completo na gaveta de cores: prévia pai-SIGLA editável quando a cor é a única variação; com mais de uma variação aponta para a Confira", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  await codigo(page).fill("brp0092")
+  await codigo(page).press("Enter")
+  await page.getByLabel("Nome", { exact: true }).fill("Brinco Gota")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("10")
+  await tipo(page, "Brinco")
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
+  const gc = gaveta(page, "Cores")
+  for (const c of ["Cristal", "Safira"]) await gc.getByRole("button", { name: c, exact: true }).click()
+  await expect(gc.getByLabel("Código completo de Cristal")).toHaveValue("BRP0092-CR")
+  await expect(gc.getByLabel("Código completo de Safira")).toHaveValue("BRP0092-SF")
+  await gc.getByLabel("Código completo de Safira").fill("brp0092s")
+  await expect(gc.getByText("Código próprio desta cor.")).toBeVisible()
+  await expect(gc.getByRole("button", { name: "Voltar ao código sugerido de Safira" })).toBeVisible()
+  await gc.getByText("Código próprio desta cor.").scrollIntoViewIfNeeded()
+  await cap(page, "gaveta-codigo-completo", info)
+  await gc.getByRole("button", { name: "Pronto (2)" }).click()
+  await expect(page.getByRole("button", { name: /^Safira/ })).toContainText("BRP0092S")
+  await expect(page.getByRole("button", { name: /^Cristal/ })).toContainText("BRP0092-CR")
+
+  // Com um segundo grupo, a gaveta não mostra o código completo (a combinação só com o valor deixa de existir) e avisa onde editar.
+  await page.getByRole("button", { name: "Adicionar outra variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho Medida/ }).click()
+  await gaveta(page, "Tamanho").getByRole("button", { name: "4mm", exact: true }).click()
+  await gaveta(page, "Tamanho").getByRole("button", { name: "Pronto (1)" }).click()
+  await page.getByRole("group", { name: "Variação Cor" }).getByRole("button", { name: "Editar Cor" }).click()
+  await expect(gaveta(page, "Cores").getByLabel("Código completo de Safira")).toHaveCount(0)
+  await expect(gaveta(page, "Cores").getByText("O código completo de cada combinação se muda em “Confira as variações”.")).toBeVisible()
+})

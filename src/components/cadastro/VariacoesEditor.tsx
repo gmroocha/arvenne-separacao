@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Label } from "@/components/ui/label"
 import {
-  EXPLICACAO_TIPO, MAX_GRUPOS, ehTipoCor, faltaNaGrade, itensOrdenados, nomeDoGrupo, opcoesDe, tiposQueCabem, useGruposPersonalizados, useSiglaSugerida,
+  EXPLICACAO_TIPO, MAX_GRUPOS, ehTipoCor, faltaNaGrade, idVariacao, itensOrdenados, nomeDoGrupo, opcoesDe, soCodigoProprio, tiposQueCabem, useGruposPersonalizados, useSiglaSugerida,
   type CorLista, type Grade, type Grupo, type GrupoPersonalizado, type Item as ItemGrupo, type Tipo,
 } from "@/lib/cadastro"
 import { cn } from "@/lib/utils"
@@ -30,12 +30,16 @@ const soCodigo = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(
 // Passo 4 da tela: as variações da peça. Sem nenhuma, a peça é única. "Adicionar variação" abre uma gaveta em 2 passos
 // (que variação? depois os valores); cada grupo escolhido vira um cartão. Cada tipo fixo entra uma vez, Personalizada quantas quiser
 // (até 4 grupos). O código sugerido de cada cor ou pedra vem do banco (`sugerido`).
-export default function VariacoesEditor({ categoria, grade, aoMudar, cores, sugerido }: {
+export default function VariacoesEditor({ categoria, grade, aoMudar, cores, sugerido, codigoPai, codigosProprios, aoMudarCodigo, errosCodigo }: {
   categoria: string
   grade: Grade
   aoMudar: (g: Grade) => void
   cores: CorLista[]
   sugerido: (grupo: string, valor: string) => string | null
+  codigoPai: string // o código do produto, para a prévia do código completo de cada cor
+  codigosProprios: Record<string, string> // código completo escrito pela pessoa, por `idVariacao`
+  aoMudarCodigo: (id: string, texto: string | null) => void
+  errosCodigo: Record<string, string>
 }) {
   const [gaveta, setGaveta] = useState<Gaveta | null>(null)
   const cabem = tiposQueCabem(categoria, grade)
@@ -170,7 +174,8 @@ export default function VariacoesEditor({ categoria, grade, aoMudar, cores, suge
               </Button>
             )}
             {ehTipoCor(grupoAberto.tipo) ? (
-              <PassoCor grupo={grupoAberto} aoMudar={(g) => mudarGrupo(gaveta.indice!, g)} cores={cores} sugerido={sugerido} />
+              <PassoCor grupo={grupoAberto} aoMudar={(g) => mudarGrupo(gaveta.indice!, g)} cores={cores} sugerido={sugerido}
+                completo={{ unica: grade.grupos.length === 1, pai: codigoPai, proprios: codigosProprios, aoMudar: aoMudarCodigo, erros: errosCodigo }} />
             ) : (
               <PassoMedida categoria={categoria} grupo={grupoAberto} aoMudar={(g) => mudarGrupo(gaveta.indice!, g)} salvas={salvas} />
             )}
@@ -197,40 +202,77 @@ function PassoRodape({ grade, grupo, aoPronto }: { grade: Grade; grupo: Grupo; a
 
 const CAMPO_CODIGO = "h-11 min-w-0 text-base font-mono uppercase lg:h-9 lg:text-sm"
 
+// Código completo da variação (ex. BRP0091-CR) editável: vale quando o fornecedor tem um código só para aquela cor (BRP0091A). Só aparece
+// quando a cor ou pedra é a ÚNICA variação da peça: aí o valor sozinho é a variação inteira (`idVariacao` só com ele). Com mais de uma
+// variação a edição na gaveta não alcança nenhuma combinação: cada uma se muda em "Confira as variações".
+type Completo = { unica: boolean; pai: string; proprios: Record<string, string>; aoMudar: (id: string, texto: string | null) => void; erros: Record<string, string> }
+
 // Código de cada cor, pedra ou valor marcado: rótulo e campo (já vem o sugerido; mude só se a etiqueta tiver outro).
-function ListaCodigos({ itens, tipo, cores, sugerido, mudar }: { itens: ItemGrupo[]; tipo: Tipo; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null; mudar: (itens: ItemGrupo[]) => void }) {
+function ListaCodigos({ itens, tipo, cores, sugerido, mudar, completo }: { itens: ItemGrupo[]; tipo: Tipo; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null; mudar: (itens: ItemGrupo[]) => void; completo: Completo }) {
   if (itens.length === 0) return null
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <p className="text-xs text-muted-foreground">Código de cada {tipo === "Pedra" ? "pedra" : "cor"}: já vem sugerido. Mude só se a etiqueta tiver outro.</p>
       {itens.map((c) => {
         const sug = sugerido(tipo, c.valor)
+        const idv = idVariacao([{ grupo: tipo, valor: c.valor }])
+        const montado = completo.pai.trim() && (c.codigo || sug) ? `${completo.pai.trim().toUpperCase()}-${c.codigo || sug}` : ""
+        const proprio = completo.proprios[idv]
+        const erro = completo.erros[idv]
         return (
-          <div key={c.valor} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2">
-            <Label htmlFor={`cor-cod-${c.valor}`} className="min-w-0 gap-1.5 text-sm">
-              {c.hex ? <BolinhaCor hex={c.hex} /> : <BolinhaDe nome={c.valor} cores={cores} />}
-              <span className="truncate">{c.valor} <span className="text-muted-foreground">— código</span></span>
-            </Label>
-            <div className="flex items-center gap-1">
-              <Input
-                id={`cor-cod-${c.valor}`}
-                className={CAMPO_CODIGO}
-                aria-label={`Código de ${c.valor}`}
-                autoComplete="off"
-                maxLength={6}
-                placeholder={sug ? undefined : "Código"}
-                value={c.codigo || sug || ""}
-                onChange={(e) => mudar(itens.map((i) => (i.valor === c.valor ? { ...i, codigo: e.target.value.toUpperCase() } : i)))}
-              />
-              {c.codigo && c.codigo !== sug && sug && (
-                <Button type="button" variant="ghost" size="icon-toque" aria-label={`Voltar ao código sugerido de ${c.valor}`} onClick={() => mudar(itens.map((i) => (i.valor === c.valor ? { ...i, codigo: "" } : i)))}>
-                  <X />
-                </Button>
-              )}
+          <div key={c.valor} className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2">
+              <Label htmlFor={`cor-cod-${c.valor}`} className="min-w-0 gap-1.5 text-sm">
+                {c.hex ? <BolinhaCor hex={c.hex} /> : <BolinhaDe nome={c.valor} cores={cores} />}
+                <span className="truncate">{c.valor} <span className="text-muted-foreground">— código</span></span>
+              </Label>
+              <div className="flex items-center gap-1">
+                <Input
+                  id={`cor-cod-${c.valor}`}
+                  className={CAMPO_CODIGO}
+                  aria-label={`Código de ${c.valor}`}
+                  autoComplete="off"
+                  maxLength={6}
+                  placeholder={sug ? undefined : "Código"}
+                  value={c.codigo || sug || ""}
+                  onChange={(e) => mudar(itens.map((i) => (i.valor === c.valor ? { ...i, codigo: e.target.value.toUpperCase() } : i)))}
+                />
+                {c.codigo && c.codigo !== sug && sug && (
+                  <Button type="button" variant="ghost" size="icon-toque" aria-label={`Voltar ao código sugerido de ${c.valor}`} onClick={() => mudar(itens.map((i) => (i.valor === c.valor ? { ...i, codigo: "" } : i)))}>
+                    <X />
+                  </Button>
+                )}
+              </div>
             </div>
+            {completo.unica && (
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`cor-completo-${c.valor}`} className="text-xs font-normal text-muted-foreground">Código completo da variação</Label>
+                <div className="flex items-center gap-1">
+                  <Input
+                    id={`cor-completo-${c.valor}`}
+                    className={CAMPO_CODIGO}
+                    aria-label={`Código completo de ${c.valor}`}
+                    aria-invalid={!!erro}
+                    autoComplete="off"
+                    maxLength={40}
+                    placeholder={montado ? undefined : "Código completo"}
+                    value={proprio ?? montado}
+                    onChange={(e) => { const t = soCodigoProprio(e.target.value); completo.aoMudar(idv, t === montado ? null : t) }}
+                    onBlur={() => { if (proprio !== undefined && !proprio.trim()) completo.aoMudar(idv, null) }}
+                  />
+                  {proprio !== undefined && montado && (
+                    <Button type="button" variant="ghost" size="icon-toque" aria-label={`Voltar ao código sugerido de ${c.valor}`} onClick={() => completo.aoMudar(idv, null)}>
+                      <X />
+                    </Button>
+                  )}
+                </div>
+                {erro ? <p className="text-xs text-destructive">{erro}</p> : proprio ? <p className="text-xs text-muted-foreground">Código próprio desta {tipo === "Pedra" ? "pedra" : "cor"}.</p> : null}
+              </div>
+            )}
           </div>
         )
       })}
+      {!completo.unica && <p className="text-xs text-muted-foreground">O código completo de cada combinação se muda em “Confira as variações”.</p>}
     </div>
   )
 }
@@ -296,7 +338,7 @@ const SECOES_PEDRA: { titulo: string; grupos: string[] }[] = [
   { titulo: "Sintéticas", grupos: ["Sintéticas"] },
 ]
 
-function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: (g: Grupo) => void; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null }) {
+function PassoCor({ grupo, aoMudar, cores, sugerido, completo }: { grupo: Grupo; aoMudar: (g: Grupo) => void; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null; completo: Completo }) {
   const tipo = grupo.tipo as "Cor" | "Pedra"
   const lista = cores.filter((c) => c.pedra === (tipo === "Pedra"))
   const itens = grupo.itens
@@ -318,7 +360,7 @@ function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: 
       <div className="flex flex-col gap-4">
         <Chips rotulo="Cores" opcoes={todos.map(opcao)} valor={nomes} aoMudar={(v) => marcar(todos, v as string[])} />
         {nova}
-        <ListaCodigos itens={ordenados} tipo={tipo} cores={lista} sugerido={sugerido} mudar={mudar} />
+        <ListaCodigos itens={ordenados} tipo={tipo} cores={lista} sugerido={sugerido} mudar={mudar} completo={completo} />
       </div>
     )
   }
@@ -332,7 +374,7 @@ function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: 
       <SeletorPedras grupos={secoes} marcadas={nomes} aoMudar={(escopo, v) => marcar(escopo, v)} opcao={opcao} />
       {fora.length > 0 && <Chips rotulo="Adicionadas agora" opcoes={fora.map(opcao)} valor={fora} aoMudar={(v) => marcar(fora, v as string[])} />}
       {nova}
-      <ListaCodigos itens={ordenados} tipo={tipo} cores={lista} sugerido={sugerido} mudar={mudar} />
+      <ListaCodigos itens={ordenados} tipo={tipo} cores={lista} sugerido={sugerido} mudar={mudar} completo={completo} />
     </div>
   )
 }
