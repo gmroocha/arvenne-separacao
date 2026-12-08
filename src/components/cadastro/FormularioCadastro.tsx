@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
-import { Check, ChevronLeft, Trash2, TriangleAlert } from "lucide-react"
+import { ArrowRight, Check, ChevronLeft, ScanBarcode, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
+import { AvisoCodigo, Cod } from "@/components/cadastro/AvisoCodigo"
 import { Chips } from "@/components/cadastro/Chips"
 import DetalhesTecnicos from "@/components/cadastro/DetalhesTecnicos"
 import FotosReferencia, { type FotoRef } from "@/components/cadastro/FotosReferencia"
+import LeitorCodigo from "@/components/cadastro/LeitorCodigo"
 import Localizacao from "@/components/cadastro/Localizacao"
 import RevisaoVariacoes from "@/components/cadastro/RevisaoVariacoes"
 import VariacoesEditor from "@/components/cadastro/VariacoesEditor"
@@ -75,6 +77,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [repetido, setRepetido] = useState<string | null>(null)
   const [bling, setBling] = useState<Bling>("parado")
   const [nomeDoBling, setNomeDoBling] = useState(false)
+  const [blingCodigo, setBlingCodigo] = useState("") // código a que o estado do Bling se refere
+  const [leitorAberto, setLeitorAberto] = useState(false)
+  const buscandoBling = useRef("")
   const verificado = useRef(inicial?.produto.codigo ?? "")
   const [codigoConferido, setCodigoConferido] = useState(inicial?.produto.codigo ?? "") // o que vai para a Olist: ao sair do campo ou 600 ms depois de parar de digitar
   // A conferência na Olist começa 600 ms depois de parar de digitar o código (sair do campo dispara na hora).
@@ -116,18 +121,21 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const mudarProprio = (idv: string, texto: string | null) =>
     setProprios((p) => (texto === null ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== idv)) : { ...p, [idv]: texto }))
 
-  async function aoSairDoCodigo() {
-    const c = codigo.trim().toUpperCase()
+  // Sair do campo, Enter, botão Enviar e leitor chamam isto. `forcar` refaz a conferência mesmo do código já conferido.
+  async function conferirCodigo(texto = codigo, forcar = false) {
+    const c = texto.trim().toUpperCase()
     setCodigo(c)
-    if (!c || c === verificado.current) return
+    if (!c || (c === verificado.current && (!forcar || buscandoBling.current === c))) return // o clique em Enviar tira o foco do campo: já está buscando
     verificado.current = c
+    buscandoBling.current = c
+    setBlingCodigo(c)
     setCodigoConferido(c)
     setRepetido(null)
     codigoJaCadastrado(c, id).then((p) => c === verificado.current && setRepetido(p?.nome ?? null)).catch(() => {})
     // O Bling só ajuda a preencher nome e multiplicador: se falhar, a pessoa escreve e o cadastro segue.
     setBling("buscando")
     try {
-      const r = await blingBuscarProduto(c)
+      const r = await blingBuscarProduto(c).finally(() => { if (buscandoBling.current === c) buscandoBling.current = "" })
       if (c !== verificado.current) return
       if (r.encontrado) {
         if (r.nome && !nomeEditado.current) { setNome(nomePadrao(r.nome)); setNomeDoBling(true) }
@@ -153,7 +161,6 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const olist = useConferenciaOlist(codigosOlist, familiasOlist, conferirOlist)
   const daFamilia = (olist.data?.encontrados ?? []).filter((p) => p.codigo.toUpperCase() === codigoAtual || p.familia === codigoAtual)
   const paiNaOlist = daFamilia.find((p) => p.codigo.toUpperCase() === codigoAtual) ?? daFamilia.find((p) => p.tipo === "P") ?? daFamilia[0]
-  const outrosDaFamilia = daFamilia.filter((p) => p !== paiNaOlist)
   const varsNaOlist = (olist.data?.encontrados ?? []).filter((p) => !daFamilia.includes(p))
   const olistFalhou = olist.isError || (olist.data?.falhas.length ?? 0) > 0
   const faltaOlist = !conferirOlist ? null
@@ -163,6 +170,30 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     : olistFalhou ? "Não consegui conferir na Olist. Toque em Conferir de novo, no Código."
     : codigosOlist.length && !olist.data ? "Conferindo na Olist…"
     : null
+  const blingAtual = blingCodigo === codigoAtual && codigoAtual ? bling : "parado"
+  const olistAtual = conferirOlist && codigoAtual && codigoAtual === codigoConferido
+  const olistOk = !!olistAtual && !paiNaOlist && !varsNaOlist.length && !olistFalhou && !!olist.data
+  const carregando = blingAtual === "buscando" || (!!olistAtual && !olist.data && !olistFalhou)
+  const avisosDoCodigo = (
+    <>
+      {blingAtual === "nao" && <AvisoCodigo><Cod c={codigoAtual} /> não existe no Bling</AvisoCodigo>}
+      {blingAtual === "falhou" && <AvisoCodigo acao={{ rotulo: "Tentar de novo", aoClicar: () => void conferirCodigo(codigo, true) }}>Não consegui falar com o Bling</AvisoCodigo>}
+      {olistAtual && paiNaOlist && <AvisoCodigo><Cod c={codigoAtual} /> já está na Olist</AvisoCodigo>}
+      {olistAtual && !paiNaOlist && varsNaOlist.length > 0 && (
+        <AvisoCodigo>Já está na Olist: <span className="font-mono font-semibold">{varsNaOlist.slice(0, 6).map((p) => p.codigo).join(", ")}{varsNaOlist.length > 6 ? ` e mais ${varsNaOlist.length - 6}` : ""}</span></AvisoCodigo>
+      )}
+      {olistAtual && !paiNaOlist && !varsNaOlist.length && olistFalhou && <AvisoCodigo acao={{ rotulo: "Conferir de novo", aoClicar: () => void olist.refetch() }}>Não consegui conferir na Olist</AvisoCodigo>}
+      {carregando ? (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status"><Spinner className="size-3.5" /> Conferindo…</p>
+      ) : (blingAtual === "achou" || olistOk) && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+          {blingAtual === "achou" && <><Check className="size-3.5 text-success" /> Bling</>}
+          {blingAtual === "achou" && olistOk && <span aria-hidden>·</span>}
+          {olistOk && <><Check className="size-3.5 text-success" /> Olist</>}
+        </p>
+      )}
+    </>
+  )
   const det = detalhesParaEnvio(categoria, porPedra, detalhes, porTamanhoPedra)
   const propriosRuins = linhas.some((l) => proprios[l.id]?.trim() && (lerDecimal(proprios[l.id]) ?? 0) <= 0)
   const falta = !codigo.trim() ? "Informe o código."
@@ -254,42 +285,13 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
         <Secao n={2} titulo="Código">
           <div className="flex flex-col gap-1.5">
-            <Input id="cad-codigo" aria-label="Código" className={`${CAMPO} font-mono uppercase`} autoFocus={!editando} autoCapitalize="characters" autoComplete="off" value={codigo} onChange={(e) => setCodigo(e.target.value)} onBlur={aoSairDoCodigo} />
-            {bling !== "parado" && (
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-                {bling === "buscando" && <><Spinner className="size-3.5" /> Buscando no Bling…</>}
-                {bling === "achou" && <><Check className="size-3.5 text-success" /> Achado no Bling</>}
-                {bling === "nao" && "Não está no Bling: escreva nome e multiplicador."}
-                {bling === "falhou" && "Não consegui falar com o Bling agora: escreva nome e multiplicador."}
-              </p>
-            )}
-            {conferirOlist && codigoAtual && codigoAtual === codigoConferido && (
-              paiNaOlist ? (
-                <Alert variant="destructive">
-                  <TriangleAlert />
-                  <AlertDescription>
-                    <span>
-                      <span className="font-mono font-semibold">{codigoAtual}</span> já existe na Olist{paiNaOlist.nome ? `: ${paiNaOlist.nome}` : ""}{paiNaOlist.situacao === "I" ? " (inativo)" : ""}. Este produto não pode ser cadastrado de novo.
-                      {(paiNaOlist.codigo.toUpperCase() !== codigoAtual || outrosDaFamilia.length > 0) && (
-                        <span className="mt-1 block font-mono text-xs">
-                          Lá: {[paiNaOlist, ...outrosDaFamilia].slice(0, 6).map((p) => p.codigo).join(", ")}
-                          {daFamilia.length > 6 ? ` e mais ${daFamilia.length - 6}` : ""}
-                        </span>
-                      )}
-                    </span>
-                  </AlertDescription>
-                </Alert>
-              ) : olistFalhou ? (
-                <div className="flex items-center gap-2 text-sm text-destructive" role="status">
-                  <TriangleAlert className="size-4 shrink-0" /> <span className="min-w-0 flex-1">Não consegui conferir na Olist.</span>
-                  <Button type="button" variant="outline" size="toque" onClick={() => olist.refetch()}>Conferir de novo</Button>
-                </div>
-              ) : (
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-                  {olist.data ? <><Check className="size-3.5 text-success" /> Não existe na Olist</> : <><Spinner className="size-3.5" /> Conferindo na Olist…</>}
-                </p>
-              )
-            )}
+            <div className="flex gap-2">
+              <Input id="cad-codigo" aria-label="Código" className={`${CAMPO} min-w-0 flex-1 font-mono uppercase`} autoFocus={!editando} autoCapitalize="characters" autoComplete="off" enterKeyHint="send" value={codigo} onChange={(e) => setCodigo(e.target.value)} onBlur={() => void conferirCodigo()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void conferirCodigo(codigo, true) } }} />
+              <Button type="button" variant="outline" size="icon-toque" className="lg:size-9" aria-label="Ler código de barras" onClick={() => setLeitorAberto(true)}><ScanBarcode /></Button>
+              <Button type="button" size="icon-toque" className="lg:size-9" aria-label="Enviar código" onClick={() => void conferirCodigo(codigo, true)}><ArrowRight /></Button>
+            </div>
+            {avisosDoCodigo}
+            <LeitorCodigo aberto={leitorAberto} aoFechar={() => setLeitorAberto(false)} aoUsar={(c) => { setLeitorAberto(false); void conferirCodigo(c, true) }} />
             {repetido && (
               <p className="flex items-start gap-1.5 text-sm text-warning" role="status">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" /> Este código já está cadastrado no app: {repetido}.
