@@ -17,11 +17,12 @@ export const esquecerConferenciasOlist = () => memoria.clear()
 const normalizar = (c: string) => c.trim().toUpperCase()
 
 // `familias`: códigos de produto cuja família inteira (XXX, XXX-...) não pode existir na Olist.
-export async function conferirNaOlist(codigos: string[], familias: string[] = []): Promise<ConferenciaOlist> {
+// `aoVivo` (usado ao salvar): ignora a memória de 10 min e manda a função conferir tudo direto na Olist.
+export async function conferirNaOlist(codigos: string[], familias: string[] = [], aoVivo = false): Promise<ConferenciaOlist> {
   const lista = [...new Set(codigos.map(normalizar).filter(Boolean))]
   const fams = [...new Set(familias.map(normalizar).filter(Boolean))]
   const agora = Date.now()
-  const velho = (k: string) => { const m = memoria.get(k); return !m || agora - m.em > VALIDADE }
+  const velho = (k: string) => { const m = memoria.get(k); return aoVivo || !m || agora - m.em > VALIDADE }
   const faltam = lista.filter(velho)
   const famFaltam = fams.filter((f) => velho("F:" + f))
   // Lotes de até 100 códigos; as famílias vão no primeiro (a função exige ao menos um código: sem nenhum, vão as próprias famílias).
@@ -30,7 +31,7 @@ export async function conferirNaOlist(codigos: string[], familias: string[] = []
   if (!lotes.length && famFaltam.length) lotes.push([])
   for (const [n, pedido] of lotes.entries()) {
     const pedidoFam = n === 0 ? famFaltam : []
-    const r = await chamarFuncao<{ ok: true } & ConferenciaOlist>("olist", { acao: "conferir_codigos", codigos: pedido.length ? pedido : pedidoFam, familias: pedidoFam })
+    const r = await chamarFuncao<{ ok: true } & ConferenciaOlist>("olist", { acao: "conferir_codigos", codigos: pedido.length ? pedido : pedidoFam, familias: pedidoFam, ...(aoVivo ? { ao_vivo: true } : {}) })
     const falhou = new Set(r.falhas.map(normalizar))
     const exatos = (c: string) => r.encontrados.filter((p) => !p.familia && normalizar(p.codigo) === c)
     for (const c of pedido) {

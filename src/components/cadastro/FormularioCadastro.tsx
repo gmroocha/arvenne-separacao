@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { Check, ChevronLeft, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
@@ -76,7 +76,10 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [bling, setBling] = useState<Bling>("parado")
   const [nomeDoBling, setNomeDoBling] = useState(false)
   const verificado = useRef(inicial?.produto.codigo ?? "")
-  const [codigoConferido, setCodigoConferido] = useState(inicial?.produto.codigo ?? "") // o que vai para a Olist: só ao sair do campo
+  const [codigoConferido, setCodigoConferido] = useState(inicial?.produto.codigo ?? "") // o que vai para a Olist: ao sair do campo ou 600 ms depois de parar de digitar
+  // A conferência na Olist começa 600 ms depois de parar de digitar o código (sair do campo dispara na hora).
+  const codigoParado = useDebounce(codigo.trim().toUpperCase(), 600)
+  useEffect(() => { setCodigoConferido(codigoParado) }, [codigoParado])
   const [erro, setErro] = useState<string | null>(null)
   const [conferindoAoSalvar, setConferindoAoSalvar] = useState(false)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
@@ -189,7 +192,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     if (conferirOlist) {
       setConferindoAoSalvar(true)
       try {
-        const r = await conferirNaOlist(codigosOlist, familiasOlist)
+        const r = await conferirNaOlist(codigosOlist, familiasOlist, true)
         if (r.encontrados.length) return setErro(`Já existe na Olist: ${r.encontrados.map((p) => p.codigo).join(", ")}. Nada foi salvo.`)
         if (r.falhas.length) return setErro("Não consegui conferir na Olist. Nada foi salvo; tente de novo.")
       } catch {

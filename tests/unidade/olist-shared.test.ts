@@ -1,4 +1,5 @@
 import { expect, test } from "vitest"
+import { conferirComTabela, sincronizarCatalogo, type BancoOlist, type LinhaOlist, type RespostaTabela } from "../../supabase/functions/_shared/olist-tabela.ts"
 import { buscarCodigo, conferirCodigos, daFamilia, esquecerCatalogo, MAX_PAGINAS, URL_PESQUISA, type FetchFn } from "../../supabase/functions/_shared/olist.ts"
 
 // Olist de mentira (formato da API v2 conferido em 08/12/2026): nada de rede nem de token real.
@@ -112,4 +113,99 @@ test("família: catálogo que não carrega vai para `falhas` (nunca 'não existe
   // Falhou: não fica guardado vazio; na próxima, carrega de novo.
   const ok = olist(FAM)
   expect((await conferirCodigos(ok.f, "t", ["BRP0094"], nada, ["BRP0094"])).encontrados).toHaveLength(2)
+})
+
+// ---- Tabela local (olist_produtos): sincronizar e conferir rápido ----
+function bancoDeMentira() {
+  const linhas = new Map<string, Omit<LinhaOlist, "sumiu_em"> & { sumiu_em: string | null }>()
+  const sinc: { ultima_em?: string; total?: number; erro: string | null }[] = []
+  const banco: BancoOlist = {
+    gravarLote: async (ls) => { for (const l of ls) linhas.set(l.codigo, { ...l }) },
+    marcarSumidos: async (antes) => { for (const l of linhas.values()) if (!l.sumiu_em && l.atualizado_em < antes) l.sumiu_em = "agora" },
+    gravarSincronizacao: async (s) => { sinc.push(s) },
+  }
+  return { banco, linhas, sinc }
+}
+
+test("sincronizar: grava o catálogo em lote (código normalizado), marca sumiu_em de quem saiu e nunca apaga; volta a nulo se reaparece", async () => {
+  const { banco, linhas, sinc } = bancoDeMentira()
+  esquecerCatalogo()
+  await sincronizarCatalogo(olist(FAM).f, "t", banco, nada, () => new Date("2026-12-11T10:00:00Z"))
+  expect(linhas.get("BRP0094-AMA")).toMatchObject({ codigo_original: "BRP0094-AMA", sumiu_em: null })
+  expect(sinc.at(-1)).toMatchObject({ total: FAM.length, erro: null })
+  const antes = linhas.size
+  // Segunda rodada sem BRP0094-AMA: ganha sumiu_em; a linha continua lá.
+  esquecerCatalogo()
+  await sincronizarCatalogo(olist(FAM.filter((p) => p.codigo !== "BRP0094-AMA")).f, "t", banco, nada, () => new Date("2026-12-11T10:10:00Z"))
+  expect(linhas.size).toBe(antes)
+  expect(linhas.get("BRP0094-AMA")?.sumiu_em).toBeTruthy()
+  expect(linhas.get("BRP0094-CRI")?.sumiu_em).toBeNull()
+  // Reapareceu: sumiu_em volta a nulo.
+  esquecerCatalogo()
+  await sincronizarCatalogo(olist(FAM).f, "t", banco, nada, () => new Date("2026-12-11T10:20:00Z"))
+  expect(linhas.get("BRP0094-AMA")?.sumiu_em).toBeNull()
+})
+
+test("sincronizar: catálogo que falha NÃO mexe na tabela (nem marca sumiu_em), só anota o erro", async () => {
+  const { banco, linhas, sinc } = bancoDeMentira()
+  esquecerCatalogo()
+  await sincronizarCatalogo(olist(FAM).f, "t", banco, nada, () => new Date("2026-12-11T10:00:00Z"))
+  const foto = JSON.stringify([...linhas.entries()])
+  esquecerCatalogo()
+  const ruim = olist(FAM, { falhar: (c, n) => (c === "" && n >= 2 ? resp(500, {}) : null) })
+  await expect(sincronizarCatalogo(ruim.f, "t", banco, nada, () => new Date("2026-12-11T10:10:00Z"))).rejects.toThrow()
+  expect(JSON.stringify([...linhas.entries()])).toBe(foto)
+  expect(sinc.at(-1)?.erro).toBeTruthy()
+  expect(sinc.at(-1)?.ultima_em).toBeUndefined() // a última sincronização boa continua valendo
+})
+
+const P = (codigo: string, familia?: string) => ({ codigo, nome: "", situacao: "A", tipo: "N", id: "1", ...(familia ? { familia } : {}) })
+const AGORA = new Date("2026-12-11T10:30:00Z").getTime()
+const tabelaCom = (r: RespostaTabela, chamadas: string[][] = []) => async (c: string[], f: string[]) => { chamadas.push([...c, "|", ...f]); return r }
+
+test("conferir com a tabela fresca: família e variações vêm dela; só o pai (código da família) vai ao vivo, sem duplicar", async () => {
+  esquecerCatalogo()
+  const { f, chamadas } = olist([{ codigo: "BRP0094-PAI", tipoVariacao: "P" }, { codigo: "BRP0094", nome: "Pai ao vivo" }])
+  const t = tabelaCom({ sincronizado_em: "2026-12-11T10:25:00Z", encontrados: [P("BRP0094-AMA", "BRP0094"), P("BRP0094-SF")] })
+  const r = await conferirComTabela(f, "t", ["BRP0094", "BRP0094-SF"], ["BRP0094"], t, { esperar: nada, agora: AGORA })
+  expect(r.falhas).toEqual([])
+  expect(r.encontrados.map((p) => p.codigo).sort()).toEqual(["BRP0094", "BRP0094-AMA", "BRP0094-SF"])
+  // Ao vivo: só o pai, 1 pesquisa exata (nada de catálogo inteiro nem das variações).
+  expect(chamadas.every((c) => c.pesquisa === "BRP0094")).toBe(true)
+  expect(chamadas).toHaveLength(1)
+})
+
+test("conferir: o pai ao vivo que falha vai para `falhas` mesmo com a tabela fresca (nunca 'não existe')", async () => {
+  esquecerCatalogo()
+  const { f } = olist([], { falhar: () => resp(500, {}) })
+  const t = tabelaCom({ sincronizado_em: "2026-12-11T10:25:00Z", encontrados: [] })
+  const r = await conferirComTabela(f, "t", ["AN1"], ["AN1"], t, { esperar: nada, agora: AGORA })
+  expect(r.falhas).toEqual(["AN1"])
+})
+
+test("conferir com a tabela velha (>30 min), vazia de sincronização ou com erro: cai no ao vivo de antes (catálogo inteiro)", async () => {
+  for (const t of [
+    tabelaCom({ sincronizado_em: "2026-12-11T09:50:00Z", encontrados: [P("BRP0094-AMA", "BRP0094")] }),
+    tabelaCom({ sincronizado_em: null, encontrados: [] }),
+    async () => { throw new Error("banco fora") },
+  ]) {
+    esquecerCatalogo()
+    const { f, chamadas } = olist(FAM)
+    const r = await conferirComTabela(f, "t", ["BRP0094"], ["BRP0094"], t, { esperar: nada, agora: AGORA })
+    expect(r.encontrados.map((p) => p.codigo)).toEqual(["BRP0094-AMA", "BRP0094-CRI"])
+    expect(chamadas.some((c) => c.pesquisa === "")).toBe(true) // leu o catálogo
+  }
+})
+
+test("conferir com ao_vivo: ignora a tabela fresca e o catálogo guardado na memória", async () => {
+  esquecerCatalogo()
+  const { f, chamadas } = olist(FAM)
+  await conferirCodigos(f, "t", ["BRP0094"], nada, ["BRP0094"]) // guarda o catálogo
+  const lidas = chamadas.filter((c) => c.pesquisa === "").length
+  const consultas: string[][] = []
+  const t = tabelaCom({ sincronizado_em: "2026-12-11T10:29:00Z", encontrados: [] }, consultas)
+  const r = await conferirComTabela(f, "t", ["BRP0094"], ["BRP0094"], t, { aoVivo: true, esperar: nada, agora: AGORA })
+  expect(consultas).toEqual([]) // nem olhou a tabela
+  expect(r.encontrados.map((p) => p.codigo)).toEqual(["BRP0094-AMA", "BRP0094-CRI"])
+  expect(chamadas.filter((c) => c.pesquisa === "").length).toBe(lidas * 2) // leu o catálogo de novo
 })

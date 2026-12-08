@@ -70,7 +70,7 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
   const bling = criarEstadoBling() // função Edge `bling` de mentira (scripts/simulacao/bling.mjs)
   bling.papel = papel
   // Função Edge `olist` de mentira (só conferir códigos): `produtos` = { CODIGO: { nome, situacao, tipo } }; `falhar` = a Olist fora do ar.
-  const olist = { produtos: {}, falhar: false, chamadas: [] }
+  const olist = { produtos: {}, falhar: false, chamadas: [], pedidos: [] } // `pedidos`: o corpo de cada chamada (ex.: ao_vivo no salvar)
   const storage = criarEstadoStorage() // bucket `referencias` de mentira (scripts/simulacao/storage.mjs)
   const senhas = new Map(Object.entries(logins ?? { [user.email]: "senha-ficticia" }))
   const exp = Math.floor(Date.now() / 1000) + 3600
@@ -135,6 +135,7 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
       const dados = req.postDataJSON?.() ?? {}
       const codigos = [...new Set((dados.codigos ?? []).map((c) => String(c).trim().toUpperCase()).filter(Boolean))]
       olist.chamadas.push(codigos)
+      olist.pedidos.push(dados)
       if (dados.acao !== "conferir_codigos" || !codigos.length) return { status: 400, json: { erro: "Informe os códigos." }, headers: cors }
       if (olist.falhar) return { status: 200, json: { ok: true, encontrados: [], falhas: codigos }, headers: cors }
       const mapa = Object.fromEntries(Object.entries(olist.produtos).map(([c, p]) => [c.toUpperCase(), { codigo: c, nome: "", situacao: "A", tipo: "N", id: "1", ...p }]))
