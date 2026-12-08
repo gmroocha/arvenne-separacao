@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from 'vitest'
 import { db, one } from './suporte.mjs'
 import { recusa, entrarComo } from './fixtures.mjs'
+import { chaveVariacao } from '../../src/lib/cadastro.ts'
 
 // Cadastro de produtos (/cadastro): preço e código calculados no banco, salvar/excluir pelas funções, RLS e Storage.
 const gestor = () => entrarComo('gestor@arvenne.test', 'gestor')
@@ -549,16 +550,16 @@ test('v2: as views ganham as colunas novas no fim e o produto salvo antes contin
   expect(v).toHaveLength(6)
   expect(v.every((x) => x.mp === null && x.m === '10.00' && x.venda === '47.50')).toBe(true)
   // Editar sem mandar grade_cor/detalhes mantém o que está salvo; mandar troca.
-  await salvar(produto({ id, grade_cor: 'Pedra', detalhes: { pedra: 'Zircônia', peso_g: 2.5 } }))
+  await salvar(produto({ id, grade_cor: 'Pedra', detalhes: { pedras: ['Zircônia'], peso_g: 2.5 } }))
   await salvar(produto({ id, nome: 'Só o nome mudou' }))
-  expect(await one('select grade_cor, detalhes from v_cadastro_produtos where id=$1', [id])).toEqual({ grade_cor: 'Pedra', detalhes: { pedra: 'Zircônia', peso_g: 2.5 } })
+  expect(await one('select grade_cor, detalhes from v_cadastro_produtos where id=$1', [id])).toEqual({ grade_cor: 'Pedra', detalhes: { pedras: ['Zircônia'], peso_g: 2.5 } })
   await salvar(produto({ id, grade_cor: 'Cor', detalhes: {} }))
   expect(await one('select grade_cor, detalhes from v_cadastro_produtos where id=$1', [id])).toEqual({ grade_cor: 'Cor', detalhes: {} })
   await recusa(() => salvar(produto({ id, grade_cor: 'Material' })), /por cor ou por pedra/)
   // As duas views terminam com as colunas novas (create or replace não reordena as antigas).
   const cols = async (v) => (await db.query("select column_name from information_schema.columns where table_schema='public' and table_name=$1 order by ordinal_position", [v])).rows.map((r) => r.column_name)
-  expect((await cols('v_cadastro_produtos')).slice(-3)).toEqual(['nome_grade', 'grade_cor', 'detalhes'])
-  expect((await cols('v_cadastro_variacoes')).slice(-2)).toEqual(['multiplicador', 'multiplicador_proprio'])
+  expect((await cols('v_cadastro_produtos')).slice(-4)).toEqual(['nome_grade', 'grade_cor', 'detalhes', 'localizacao'])
+  expect((await cols('v_cadastro_variacoes')).slice(-3)).toEqual(['multiplicador', 'multiplicador_proprio', 'atributos'])
 })
 
 test('detalhes técnicos: aceita os válidos (limpa vazios, vírgula e espaços) e recusa chave estranha, número ruim e texto grande', async () => {
@@ -571,7 +572,7 @@ test('detalhes técnicos: aceita os válidos (limpa vazios, vírgula e espaços)
     extensor_cm: 5, espessura_mm: 1.5, passante_mm: 3, largura_mm: 7,
   })
   expect(await lido(id)).toEqual({
-    pedra: 'Zircônia', fecho: 'Tarraxa', peso_g: 3.25, tamanho_pedra_mm: 4.5, largura_aro_mm: 2, ajustavel: true,
+    pedras: ['Zircônia'], fecho: 'Tarraxa', peso_g: 3.25, tamanho_pedra_mm: 4.5, largura_aro_mm: 2, ajustavel: true,
     pingente_altura_mm: 12, pingente_largura_mm: 8, brinco_altura_mm: 20, brinco_largura_mm: 10, extensor_cm: 5, espessura_mm: 1.5, passante_mm: 3, largura_mm: 7,
   })
   expect(await lido(await com(null))).toEqual({})
@@ -591,14 +592,26 @@ test('detalhes técnicos: aceita os válidos (limpa vazios, vírgula e espaços)
   expect((await one('select count(*)::int as n from cadastro_produtos')).n).toBe(3)
 })
 
-test('cadastro_cores: 31 de partida (16 pedras e 15 cores), siglas e nomes únicos; a equipe lê, só o gestor escreve, ninguém apaga', async () => {
+test('cadastro_cores: lista nova (17 cores e 27 pedras ativas), as antigas ficam inativas (nada apagado), siglas e nomes únicos entre as ativas; a equipe lê, só o gestor escreve, ninguém apaga', async () => {
   await ana()
-  const t = await one('select count(*)::int as n, count(*) filter (where pedra)::int as pedras, count(distinct sigla)::int as siglas from cadastro_cores')
-  expect(t).toEqual({ n: 31, pedras: 16, siglas: 31 })
-  expect((await db.query("select nome, sigla, pedra from cadastro_cores where nome in ('Rosa bebê','Quartzo rosa','Vermelho') order by nome")).rows).toEqual([
-    { nome: 'Quartzo rosa', sigla: 'QR', pedra: true }, { nome: 'Rosa bebê', sigla: 'RB', pedra: false }, { nome: 'Vermelho', sigla: 'VM', pedra: false }])
+  const t = await one('select count(*) filter (where ativo and not pedra)::int as cores, count(*) filter (where ativo and pedra)::int as pedras, count(distinct sigla) filter (where ativo)::int as siglas, count(*) filter (where not ativo)::int as inativas, count(*)::int as total from cadastro_cores')
+  expect(t).toEqual({ cores: 17, pedras: 27, siglas: 44, inativas: 15, total: 59 })
+  const lista = async (...nomes) => (await db.query('select nome, sigla, pedra, grupo, ativo from cadastro_cores where nome = any($1) order by nome', [nomes])).rows
+  expect(await lista('Safira', 'Quartzo rosa', 'Azul', 'Pérola', 'Pérola natural', 'Zircônia', 'Turquesa', 'Citrino')).toEqual([
+    { nome: 'Azul', sigla: 'AZ', pedra: false, grupo: null, ativo: false },                  // saiu da lista: fica inativa, não some
+    { nome: 'Citrino', sigla: 'CT', pedra: false, grupo: null, ativo: true },               // era pedra, virou cor
+    { nome: 'Pérola', sigla: 'PE', pedra: true, grupo: null, ativo: false },
+    { nome: 'Pérola natural', sigla: 'PE', pedra: true, grupo: 'Pérola', ativo: true },     // a sigla PE passou para a nova
+    { nome: 'Quartzo rosa', sigla: 'QR', pedra: true, grupo: 'Pedra natural', ativo: true },
+    { nome: 'Safira', sigla: 'SF', pedra: false, grupo: null, ativo: true },                // era pedra, virou cor
+    { nome: 'Turquesa', sigla: 'TQ', pedra: true, grupo: 'Sintética ou reconstituída', ativo: true },
+    { nome: 'Zircônia', sigla: 'ZC', pedra: true, grupo: 'Zircônia', ativo: true }])
+  // As ordens seguem as listas do plano (cores 1..17; pedras 1..27 por grupo).
+  expect((await db.query("select nome from cadastro_cores where ativo and not pedra order by ordem")).rows.map((r) => r.nome).slice(0, 4)).toEqual(['Cristal', 'Furta-cor', 'Safira', 'Água-marinha'])
+  expect((await db.query("select grupo, count(*)::int as n from cadastro_cores where ativo and pedra group by grupo order by grupo")).rows).toEqual([
+    { grupo: 'Moissanite', n: 1 }, { grupo: 'Pedra natural', n: 16 }, { grupo: 'Pérola', n: 4 }, { grupo: 'Sintética ou reconstituída', n: 4 }, { grupo: 'Vidro', n: 1 }, { grupo: 'Zircônia', n: 1 }])
   await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Ouro', 'OU')"), /row-level security/)
-  expect((await db.query("update cadastro_cores set ativo=false where sigla='AZ' returning id")).rows).toHaveLength(0)
+  expect((await db.query("update cadastro_cores set ativo=false where sigla='SF' returning id")).rows).toHaveLength(0)
   await recusa(() => one('delete from cadastro_cores'), /permission denied/)
   await gestor()
   await one("insert into cadastro_cores(nome, sigla) values ('Ouro', 'OU')")
@@ -607,63 +620,67 @@ test('cadastro_cores: 31 de partida (16 pedras e 15 cores), siglas e nomes únic
   await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('ouro', 'OO')"), /duplicate key/)        // nome igual
   await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Ourô', 'OU')"), /duplicate key/)        // sigla igual
   await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Cobre', 'cb')"), /check/)               // sigla em minúscula
-  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Cobre', 'COB')"), /check/)              // 3 letras
-  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Rosa Bebe', 'XX')"), /duplicate key/)   // sem diferenciar acento nem maiúscula
+  await one("insert into cadastro_cores(nome, sigla) values ('Cobre', 'COB')")                                     // 3 letras valem
+  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Cobre2', 'COBR')"), /check/)           // 4 letras não
+  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Rose', 'XX')"), /duplicate key/)        // sem diferenciar acento nem maiúscula
+  await recusa(() => one("insert into cadastro_cores(nome, sigla, pedra, grupo) values ('Cor com grupo', 'CG', false, 'Vidro')"), /check/) // grupo só em pedra
+  await one("insert into cadastro_cores(nome, sigla) values ('Verde', 'VD')")                                       // as inativas liberam nome e sigla
   await db.exec('reset role')
   await db.exec('set local role anon')
   await recusa(() => one('select * from cadastro_cores'), /permission denied/)
   await recusa(() => one("select cadastro_previa('{}'::jsonb)"), /permission denied/)
   await recusa(() => one("select cadastro_sem_acento('a')"), /permission denied/)
   await recusa(() => one("select cadastro_detalhes_limpar('{}'::jsonb)"), /permission denied/)
+  await recusa(() => one("select cadastro_sigla_sugerida('Roxo')"), /permission denied/)
   await db.exec('reset role')
 })
 
-test('cadastro_previa: sugere pai + "-" + sigla (AN3543-VM, AN3543-VM-14); cor fora da lista fica sem sugestão; a chave é a de chaveVariacao', async () => {
+test('cadastro_previa: sugere pai + "-" + sigla (AN3543-SF, AN3543-SF-14); cor fora da lista fica sem sugestão; a chave é a de chaveVariacao', async () => {
   await ana()
   const p = await previa({ codigo: 'an3543', categoria: 'ANEL', variacoes: [
-    { cor: 'Vermelho', codigo_cor: 'AN3543-VM', tamanho: 'N°14' },
-    { cor: ' vermelho ', codigo_cor: 'AN3543-VM', tamanho: 'N°16' },
-    { cor: 'ROSA BEBE', codigo_cor: '', tamanho: 'N°14' },
+    { cor: 'Safira', codigo_cor: 'AN3543-SF', tamanho: 'N°14' },
+    { cor: ' safira ', codigo_cor: 'AN3543-SF', tamanho: 'N°16' },
+    { cor: 'ROSA OPALA', codigo_cor: '', tamanho: 'N°14' },
     { cor: 'Dourado', codigo_cor: '', tamanho: 'N°14' },
     { cor: 'Dourado', codigo_cor: 'AN3543-OU', tamanho: '' },
     { tamanho: 'Nº 18' },
   ] })
   expect(p.cores).toEqual([
-    { cor: 'Vermelho', codigo_sugerido: 'AN3543-VM' },
-    { cor: 'ROSA BEBE', codigo_sugerido: 'AN3543-RB' },
+    { cor: 'Safira', codigo_sugerido: 'AN3543-SF' },
+    { cor: 'ROSA OPALA', codigo_sugerido: 'AN3543-RO' },
     { cor: 'Dourado', codigo_sugerido: null },
   ])
   expect(p.variacoes).toEqual([
-    { chave: 'vermelho|an3543-vm|n°14', codigo: 'AN3543-VM-14' },
-    { chave: 'vermelho|an3543-vm|n°16', codigo: 'AN3543-VM-16' },
-    { chave: 'rosa bebe||n°14', codigo: 'AN3543-RB-14' },        // código da cor vazio: usa o sugerido
+    { chave: 'safira|an3543-sf|n°14', codigo: 'AN3543-SF-14' },
+    { chave: 'safira|an3543-sf|n°16', codigo: 'AN3543-SF-16' },
+    { chave: 'rosa opala||n°14', codigo: 'AN3543-RO-14' },        // código da cor vazio: usa o sugerido
     { chave: 'dourado||n°14', codigo: null },                    // cor fora da lista e sem código: sem código
     { chave: 'dourado|an3543-ou|', codigo: 'AN3543-OU' },        // a moça escreveu o código da cor: vale o dela
     { chave: '||nº 18', codigo: 'AN3543-18' },
   ])
   // A prévia usa a mesma regra do salvar: salvando o que ela mostrou, os códigos gravados são os mesmos.
   const id = await salvar({ id: randomUUID(), codigo: 'an3543', nome: 'Anel', categoria: 'ANEL', multiplicador: 10, variacoes: [
-    { cor: 'Vermelho', codigo_cor: p.cores[0].codigo_sugerido, tamanho: 'N°14' }, { cor: 'Rosa bebê', codigo_cor: 'AN3543-RB', tamanho: 'N°14' }] })
-  expect((await vendas(id)).map((x) => x.codigo)).toEqual(['AN3543-VM-14', 'AN3543-RB-14'])
+    { cor: 'Safira', codigo_cor: p.cores[0].codigo_sugerido, tamanho: 'N°14' }, { cor: 'Rosa opala', codigo_cor: 'AN3543-RO', tamanho: 'N°14' }] })
+  expect((await vendas(id)).map((x) => x.codigo)).toEqual(['AN3543-SF-14', 'AN3543-RO-14'])
   // Sem tamanho: o código é só o da cor; conjunto usa -S/-40/-45.
-  expect((await previa({ codigo: 'ts1', categoria: 'CONJUNTO', variacoes: [{ cor: 'Prata', tamanho: 'Sem Corrente' }, { cor: 'Prata', tamanho: 'V12 40CM' }, { cor: 'Prata' }] })).variacoes.map((x) => x.codigo))
-    .toEqual(['TS1-PR-S', 'TS1-PR-40', 'TS1-PR'])
+  expect((await previa({ codigo: 'ts1', categoria: 'CONJUNTO', variacoes: [{ cor: 'Cristal', tamanho: 'Sem Corrente' }, { cor: 'Cristal', tamanho: 'V12 40CM' }, { cor: 'Cristal' }] })).variacoes.map((x) => x.codigo))
+    .toEqual(['TS1-CR-S', 'TS1-CR-40', 'TS1-CR'])
 })
 
 test('cadastro_previa: casos de borda (sem código do pai, entrada torta, cor desativada) e não grava nada', async () => {
   await ana()
-  expect(await previa({ codigo: '', categoria: 'ANEL', variacoes: [{ cor: 'Azul', tamanho: 'N°14' }, { tamanho: 'N°14' }, { cor: 'Azul', codigo_cor: 'X1', tamanho: 'N°16' }] }))
-    .toEqual({ cores: [{ cor: 'Azul', codigo_sugerido: null }], variacoes: [
-      { chave: 'azul||n°14', codigo: null }, { chave: '||n°14', codigo: null }, { chave: 'azul|x1|n°16', codigo: 'X1-16' }] })
+  expect(await previa({ codigo: '', categoria: 'ANEL', variacoes: [{ cor: 'Safira', tamanho: 'N°14' }, { tamanho: 'N°14' }, { cor: 'Safira', codigo_cor: 'X1', tamanho: 'N°16' }] }))
+    .toEqual({ cores: [{ cor: 'Safira', codigo_sugerido: null }], variacoes: [
+      { chave: 'safira||n°14', codigo: null }, { chave: '||n°14', codigo: null }, { chave: 'safira|x1|n°16', codigo: 'X1-16' }] })
   expect(await previa({})).toEqual({ cores: [], variacoes: [] })
   expect(await previa({ codigo: 'A', variacoes: 'não é lista' })).toEqual({ cores: [], variacoes: [] })
-  expect(await previa({ codigo: 'A', variacoes: [1, null, 'x', { cor: 'Azul' }] })).toEqual({ cores: [{ cor: 'Azul', codigo_sugerido: 'A-AZ' }], variacoes: [{ chave: 'azul||', codigo: 'A-AZ' }] })
+  expect(await previa({ codigo: 'A', variacoes: [1, null, 'x', { cor: 'Safira' }] })).toEqual({ cores: [{ cor: 'Safira', codigo_sugerido: 'A-SF' }], variacoes: [{ chave: 'safira||', codigo: 'A-SF' }] })
   expect((await one("select cadastro_previa('[]'::jsonb) as p")).p).toEqual({ cores: [], variacoes: [] })
   expect((await one("select cadastro_previa('null'::jsonb) as p")).p).toEqual({ cores: [], variacoes: [] })
   // Cor desativada pelo gestor deixa de ser sugerida.
-  await comoDono("update cadastro_cores set ativo=false where sigla='AZ'")
+  await comoDono("update cadastro_cores set ativo=false where sigla='SF'")
   await ana()
-  expect((await previa({ codigo: 'A', variacoes: [{ cor: 'Azul' }] })).cores).toEqual([{ cor: 'Azul', codigo_sugerido: null }])
+  expect((await previa({ codigo: 'A', variacoes: [{ cor: 'Safira' }] })).cores).toEqual([{ cor: 'Safira', codigo_sugerido: null }])
   expect((await one('select count(*)::int as n from cadastro_produtos')).n).toBe(0)
   const f = await one("select provolatile, prosecdef from pg_proc where proname='cadastro_previa'")
   expect(f).toEqual({ provolatile: 's', prosecdef: false }) // stable e security invoker
@@ -672,10 +689,10 @@ test('cadastro_previa: casos de borda (sem código do pai, entrada torta, cor de
 test('cadastro_previa: só para quem é da equipe (login sem cadastro no Time é recusado)', async () => {
   await db.exec('reset role')
   await db.exec(`select set_config('request.jwt.claims','${JSON.stringify({ email: 'estranha@fora.test', role: 'authenticated' })}',true); set local role authenticated`)
-  await recusa(() => previa({ codigo: 'A', variacoes: [{ cor: 'Azul' }] }), /Só a equipe/)
+  await recusa(() => previa({ codigo: 'A', variacoes: [{ cor: 'Safira' }] }), /Só a equipe/)
   await db.exec('reset role')
   await bia()
-  expect((await previa({ codigo: 'A', variacoes: [{ cor: 'Azul' }] })).cores).toEqual([{ cor: 'Azul', codigo_sugerido: 'A-AZ' }])
+  expect((await previa({ codigo: 'A', variacoes: [{ cor: 'Safira' }] })).cores).toEqual([{ cor: 'Safira', codigo_sugerido: 'A-SF' }])
 })
 
 test('v2: cadastro_salvar aceita cor, pedra e personalizada juntas e a funcionária que não é dona continua recusada', async () => {
@@ -713,6 +730,18 @@ test('volume v2: cadastro_previa (30 variações) e as views com 2.000 produtos 
   const r = (await medir('select cadastro_previa($1::jsonb) as p', [JSON.stringify(dados)])).r.rows[0].p
   expect(r.variacoes).toHaveLength(30)
   expect(r.cores).toHaveLength(6)
+  // Formato novo (v3): 30 variações com 3 atributos (cor, personalizada, medida), a chamada de cada digitação.
+  const novoFormato = { codigo: 'an3543', categoria: 'ANEL', variacoes: ['Safira', 'Rubi', 'Rosé', 'Cristal', 'Prata', 'Verde musgo'].flatMap((cor) =>
+    ['N°14', 'N°16', 'N°18', 'N°20', 'N°22'].map((tamanho) => ({ atributos: [{ grupo: 'Cor', valor: cor }, { grupo: 'Formato da pedra', valor: 'Redondo', codigo: 'RD' }, { grupo: 'Tamanho', valor: tamanho }] }))) }
+  await medir('select cadastro_previa($1::jsonb)', [JSON.stringify(novoFormato)]) // aquece
+  const pv3 = []
+  for (let i = 0; i < 5; i++) pv3.push((await medir('select cadastro_previa($1::jsonb) as p', [JSON.stringify(novoFormato)])).ms)
+  const r3 = (await medir('select cadastro_previa($1::jsonb) as p', [JSON.stringify(novoFormato)])).r.rows[0].p
+  expect(r3.variacoes).toHaveLength(30)
+  expect(r3.variacoes[0]).toEqual({ chave: 'cor=safira|formato da pedra=redondo|tamanho=n°14', codigo: 'AN3543-SF-RD-14' })
+  expect(r3.cores).toHaveLength(6)
+  console.log(`[volume v3] cadastro_previa(30 var x 3 atributos) ms: ${pv3.map((x) => x.toFixed(1)).join(' ')}`)
+  for (const ms of pv3) expect(ms).toBeLessThan(1000)
   const lista = await medir('select * from v_cadastro_produtos order by criado_em desc limit 50')
   const tudo = await medir('select * from v_cadastro_produtos')
   const ficha = await medir('select * from v_cadastro_produtos where id=$1', [alvo])
@@ -723,4 +752,338 @@ test('volume v2: cadastro_previa (30 variações) e as views com 2.000 produtos 
   console.log(`[volume v2] cadastro_previa(30 var) ms: ${pv.map((x) => x.toFixed(1)).join(' ')} | v_cadastro_produtos lista50 ${lista.ms.toFixed(1)} tudo2000 ${tudo.ms.toFixed(1)} ficha ${ficha.ms.toFixed(1)} | v_cadastro_variacoes por produto ${filhas.ms.toFixed(1)} todas10000 ${todas.ms.toFixed(1)}`)
   for (const ms of [...pv, lista.ms, ficha.ms, filhas.ms]) expect(ms).toBeLessThan(1000)
   for (const ms of [tudo.ms, todas.ms]) expect(ms).toBeLessThan(5000)
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// v3 (10/12/2026): variações em até 4 grupos, personalizadas salvas, cor e pedra novas, localização, piercing, detalhes novos.
+const at = (grupo, valor, codigo) => ({ grupo, valor, ...(codigo ? { codigo } : {}) })
+const comAtributos = (variacoes, extra = {}) => produto({ codigo: 'AN335', variacoes, ...extra })
+const codigosDe = async (id) => (await vendas(id)).map((x) => x.codigo)
+const limpar = async (d) => (await one('select cadastro_detalhes_limpar($1::jsonb) as d', [JSON.stringify(d)])).d
+const personalizadas = async () => (await db.query(`select g.nome as grupo, v.valor, v.codigo from cadastro_valores_personalizados v
+  join cadastro_grupos_personalizados g on g.id = v.grupo_id order by g.nome, v.ordem`)).rows
+
+test('v3: 3 grupos (cor, personalizada e medida) viram o cruzamento; o código é pai + Pedra, Cor, personalizadas e medidas (AN335-SF-RD-14)', async () => {
+  await ana()
+  const variacoes = ['Safira', 'Rubi'].flatMap((cor) => [['Redondo', 'RD'], ['Gota', 'GT']].flatMap(([forma, c]) =>
+    ['N°14', 'N°16'].map((t) => ({ atributos: [at('Cor', cor), at('Formato da pedra', forma, c), at('Tamanho', t)] }))))
+  const id = await salvar(comAtributos(variacoes))
+  expect(await codigosDe(id)).toEqual([
+    'AN335-SF-RD-14', 'AN335-SF-RD-16', 'AN335-SF-GT-14', 'AN335-SF-GT-16', 'AN335-RU-RD-14', 'AN335-RU-RD-16', 'AN335-RU-GT-14', 'AN335-RU-GT-16'])
+  const v = await one('select cor, codigo_cor, tamanho, atributos from cadastro_variacoes where produto_id=$1 order by ordem limit 1', [id])
+  expect(v.cor).toBe('Safira')
+  expect(v.codigo_cor).toBe('SF')
+  expect(v.tamanho).toBe('Redondo / N°14') // os demais valores, na ordem do código
+  expect(v.atributos).toEqual([ // na ordem enviada, com o código que cada valor usou
+    { grupo: 'Cor', valor: 'Safira', codigo: 'SF' }, { grupo: 'Formato da pedra', valor: 'Redondo', codigo: 'RD' }, { grupo: 'Tamanho', valor: 'N°14', codigo: '14' }])
+  expect(await one('select atributos, preco_venda::text as venda from v_cadastro_variacoes where produto_id=$1 order by ordem limit 1', [id])).toEqual({ atributos: v.atributos, venda: '47.50' })
+  expect((await one('select grade_cor from cadastro_produtos where id=$1', [id])).grade_cor).toBe('Cor')
+  // O código não depende da ordem em que os grupos foram enviados: sempre Pedra, Cor, personalizadas e medidas.
+  const embaralhado = await salvar(comAtributos([{ atributos: [at('Tamanho', 'N°14'), at('Formato da pedra', 'Redondo'), at('Pedra', 'Ágata'), at('Cor', 'Rubi')] }], { codigo: 'AN336' }))
+  expect(await codigosDe(embaralhado)).toEqual(['AN336-AG-RU-RD-14'])
+  // Peça sem atributos: o código do pai. Cor e medida, só os dois.
+  expect(await codigosDe(await salvar(comAtributos([{ atributos: [] }], { codigo: 'AN337' })))).toEqual(['AN337'])
+  expect(await codigosDe(await salvar(comAtributos([{ atributos: [at('Tamanho', 'PEQUENO'), at('Cor', 'Cristal')] }], { codigo: 'AN338' })))).toEqual(['AN338-CR-P'])
+})
+
+test('v3: grupos repetidos, mais de 4 grupos e valor ou código ruim são recusados em português, sem gravar nada', async () => {
+  await ana()
+  const um = (atributos) => salvar(comAtributos([{ atributos }]))
+  await recusa(() => um([at('Cor', 'Safira'), at('cor', 'Rubi')]), /"cor" aparece mais de uma vez/)
+  await recusa(() => um([at('Formato', 'A', 'A1'), at('FORMATO', 'B', 'B1')]), /"FORMATO" aparece mais de uma vez/)
+  await recusa(() => um([at('Cor', 'Safira'), at('Pedra', 'Ágata'), at('Tamanho', 'N°14'), at('Formato', 'A', 'A1'), at('Outro', 'B', 'B1')]), /no máximo 4/)
+  await recusa(() => um([at('Cor', 'Safira'), at('Formato', '', 'A1')]), /Escolha ao menos um valor em "Formato"/)
+  await recusa(() => um([at('', 'A', 'A1')]), /Dê um nome à variação personalizada/)
+  await recusa(() => um([at('Formato', 'A')]), /Dê um código a "A" em Formato/)
+  await recusa(() => um([at('Formato', 'A', 'a-1')]), /só aceita letras e números/)
+  await recusa(() => um([at('Formato', 'A', 'ABCDEFG')]), /só aceita letras e números/)
+  await recusa(() => um('não é lista'), /formato inválido/)
+  await recusa(() => um([1]), /Variação inválida/)
+  await recusa(() => salvar(comAtributos([{ atributos: [at('Cor', 'Safira'), at('Tamanho', 'N°14')] }, { atributos: [at('Cor', 'safira'), at('Tamanho', 'Nº14')] }])), /AN335-SF-14.*mais de uma vez/)
+  expect((await one('select count(*)::int as n from cadastro_produtos')).n).toBe(0)
+  expect((await one('select count(*)::int as n from cadastro_grupos_personalizados')).n).toBe(0) // nada ficou gravado pelas recusadas
+})
+
+test('v3: personalizada salva na primeira vez e reusada por outro produto (sem digitar o código; nome e valor sem diferenciar maiúscula nem acento)', async () => {
+  await ana()
+  await salvar(comAtributos([{ atributos: [at('Formato da pedra', 'Redondo', 'rd')] }, { atributos: [at('Formato da pedra', 'Gota', 'GT')] }]))
+  expect(await personalizadas()).toEqual([{ grupo: 'Formato da pedra', valor: 'Redondo', codigo: 'RD' }, { grupo: 'Formato da pedra', valor: 'Gota', codigo: 'GT' }])
+  // A prévia já mostra o código salvo.
+  const p = await previa({ codigo: 'x1', variacoes: [{ atributos: [at('formato DA pedra', 'REDONDO')] }, { atributos: [at('Formato da pedra', 'Oval')] }] })
+  expect(p.personalizadas).toEqual([{ grupo: 'formato DA pedra', valor: 'REDONDO', codigo_salvo: 'RD' }, { grupo: 'Formato da pedra', valor: 'Oval', codigo_salvo: null }])
+  expect(p.variacoes.map((x) => x.codigo)).toEqual(['X1-RD', null])
+  // Outro produto (de outra pessoa) reusa Redondo sem código, junta Oval novo, e o grupo continua um só.
+  await bia()
+  const id = await salvar(comAtributos([{ atributos: [at('formato da pedra', 'redondo'), at('Tamanho', 'N°14')] }, { atributos: [at('Formato da pedra', 'Oval', 'ov'), at('Tamanho', 'N°14')] }], { codigo: 'BR20', categoria: 'BRINCO' }))
+  expect(await codigosDe(id)).toEqual(['BR20-RD-14', 'BR20-OV-14'])
+  expect((await one('select atributos from cadastro_variacoes where produto_id=$1 order by ordem limit 1', [id])).atributos[0]).toEqual({ grupo: 'Formato da pedra', valor: 'Redondo', codigo: 'RD' }) // nome e valor como estão salvos
+  expect(await personalizadas()).toHaveLength(3)
+  expect((await one('select count(*)::int as n from cadastro_grupos_personalizados')).n).toBe(1)
+  // A equipe lê; ninguém escreve direto nem apaga; quem não é da equipe não vê.
+  await recusa(() => one("insert into cadastro_grupos_personalizados(nome) values ('Meu')"), /permission denied/)
+  await recusa(() => one("update cadastro_valores_personalizados set codigo='ZZ'"), /permission denied/)
+  await recusa(() => one('delete from cadastro_valores_personalizados'), /permission denied/)
+  await recusa(() => one('delete from cadastro_grupos_personalizados'), /permission denied/)
+  await db.exec('reset role')
+  await db.exec(`select set_config('request.jwt.claims','${JSON.stringify({ email: 'estranha@fora.test', role: 'authenticated' })}',true); set local role authenticated`)
+  expect((await one('select count(*)::int as n from cadastro_valores_personalizados')).n).toBe(0)
+  await db.exec('reset role')
+  await db.exec('set local role anon')
+  await recusa(() => one('select * from cadastro_grupos_personalizados'), /permission denied/)
+  await recusa(() => one('select * from cadastro_valores_personalizados'), /permission denied/)
+  await db.exec('reset role')
+})
+
+test('v3: código de personalizada em conflito é recusado dizendo de quem é, e a recusa não deixa nada gravado', async () => {
+  await ana()
+  await salvar(comAtributos([{ atributos: [at('Formato da pedra', 'Redondo', 'RD')] }]))
+  const um = (valor, codigo, codigoPai = 'AN400') => salvar(comAtributos([{ atributos: [at('Formato da pedra', valor, codigo)] }], { codigo: codigoPai }))
+  await recusa(() => um('Redondo', 'XX'), /Redondo já usa o código RD em Formato da pedra\./) // o valor já existe com outro código
+  await recusa(() => um('redondo', 'rx'), /Redondo já usa o código RD em Formato da pedra\./)
+  await recusa(() => um('Rodado', 'RD'), /O código RD já é de Redondo em Formato da pedra\./) // o código já é de outro valor do grupo
+  await recusa(() => salvar(comAtributos([{ atributos: [at('Formato da pedra', 'Oval', 'OV')] }, { atributos: [at('Formato da pedra', 'Ovo', 'OV')] }], { codigo: 'AN401' })), /O código OV já é de Oval em Formato da pedra\./) // dentro do mesmo envio
+  expect(await personalizadas()).toEqual([{ grupo: 'Formato da pedra', valor: 'Redondo', codigo: 'RD' }])
+  // Em outro grupo o mesmo código vale; o mesmo valor com o mesmo código também.
+  await salvar(comAtributos([{ atributos: [at('Lapidação', 'Rosa', 'RD')] }], { codigo: 'AN402' }))
+  await um('Redondo', 'RD', 'AN403')
+  expect(await personalizadas()).toEqual([{ grupo: 'Formato da pedra', valor: 'Redondo', codigo: 'RD' }, { grupo: 'Lapidação', valor: 'Rosa', codigo: 'RD' }])
+  // Nome do grupo igual ao de um grupo fixo vira o grupo fixo (aqui, Cor): a "personalizada" Cor não existe.
+  expect(await codigosDe(await salvar(comAtributos([{ atributos: [at('COR', 'Safira')] }], { codigo: 'AN404' })))).toEqual(['AN404-SF'])
+})
+
+test('v3: cor nova escrita na tela entra na lista ao salvar (qualquer pessoa da equipe); sigla repetida, nome da outra lista e sigla ruim são recusados', async () => {
+  await ana()
+  const antes = (await one('select count(*)::int as n from cadastro_cores where ativo and not pedra')).n
+  const um = (atributos, codigo = 'AN500') => salvar(comAtributos([{ atributos }], { codigo }))
+  const id = await um([at('Cor', 'verde musgo', 'vm')])
+  expect(await codigosDe(id)).toEqual(['AN500-VM'])
+  expect(await one("select nome, sigla, pedra, grupo, ativo, ordem from cadastro_cores where nome='Verde musgo'")).toEqual({ nome: 'Verde musgo', sigla: 'VM', pedra: false, grupo: null, ativo: true, ordem: 18 })
+  expect((await one('select count(*)::int as n from cadastro_cores where ativo and not pedra')).n).toBe(antes + 1)
+  // Já na lista: outro produto usa sem digitar o código (e a prévia sugere a sigla com na_lista).
+  expect(await codigosDe(await um([at('Cor', 'VERDE MUSGO')], 'AN501'))).toEqual(['AN501-VM'])
+  expect((await previa({ codigo: 'x', variacoes: [{ atributos: [at('Cor', 'Verde musgo')] }] })).cores).toEqual([{ grupo: 'Cor', valor: 'Verde musgo', codigo_sugerido: 'VM', na_lista: true }])
+  // Sigla de outra cor ativa; sigla fora do formato; nome sem sigla; nome que já é da outra lista.
+  await recusa(() => um([at('Cor', 'Roxo', 'SF')], 'AN502'), /A sigla SF já é da cor Safira\./)
+  await recusa(() => um([at('Cor', 'Roxo', 'vm')], 'AN502'), /A sigla VM já é da cor Verde musgo\./)
+  await recusa(() => um([at('Pedra', 'Roxa', 'at')], 'AN502'), /A sigla AT já é da cor Ametista\./)
+  await recusa(() => um([at('Cor', 'Roxo', 'R')], 'AN502'), /2 ou 3 letras/)
+  await recusa(() => um([at('Cor', 'Roxo', 'R2')], 'AN502'), /2 ou 3 letras/)
+  await recusa(() => um([at('Cor', 'Roxo', 'ROXO')], 'AN502'), /só aceita letras e números, de 1 a 6|2 ou 3 letras/)
+  await recusa(() => um([at('Cor', 'Roxo')], 'AN502'), /Dê um código à cor "Roxo"/)
+  await recusa(() => um([at('Pedra', 'Roxa')], 'AN502'), /Dê um código à pedra "Roxa"/)
+  await recusa(() => um([at('Cor', 'Ametista', 'AMT')], 'AN502'), /"Ametista" já existe na lista de pedras/)
+  await recusa(() => um([at('Pedra', 'Safira', 'SAF')], 'AN502'), /"Safira" já existe na lista de cores/)
+  expect(await one("select count(*)::int as n from cadastro_cores where nome in ('Roxo','Roxa')")).toEqual({ n: 0 })
+  await um([at('Cor', 'Roxo', 'ROX')], 'AN502') // 3 letras valem
+  // O código digitado de uma cor que já está na lista vale só para este produto: a lista não muda.
+  expect(await codigosDe(await um([at('Cor', 'Safira', 'SFX')], 'AN503'))).toEqual(['AN503-SFX'])
+  expect((await one("select sigla from cadastro_cores where nome='Safira'")).sigla).toBe('SF')
+  // Pedra nova vai para 'Pedra natural' se não vier o grupo; com grupo, vai nele; grupo desconhecido é recusado.
+  await um([at('Pedra', 'Quartzo fumê', 'QF')], 'AN504')
+  await um([{ ...at('Pedra', 'Vidro fosco', 'VF'), grupo_pedra: 'Vidro' }], 'AN505')
+  await recusa(() => um([{ ...at('Pedra', 'Quartzo azul', 'QA'), grupo_pedra: 'Xis' }], 'AN506'), /Grupo de pedra desconhecido: Xis\./)
+  expect((await db.query("select nome, pedra, grupo from cadastro_cores where sigla in ('QF','VF') order by sigla")).rows).toEqual([
+    { nome: 'Quartzo fumê', pedra: true, grupo: 'Pedra natural' }, { nome: 'Vidro fosco', pedra: true, grupo: 'Vidro' }])
+  // Sigla que era de uma cor antiga (Azul/AZ saiu da lista) hoje é de outra ativa: vale a ativa.
+  await recusa(() => um([at('Cor', 'Nova', 'AZ')], 'AN507'), /A sigla AZ já é da cor Amazonita\./)
+})
+
+test('v3: cadastro_sigla_sugerida propõe as primeiras letras livres (2 letras, depois 3), sem acento e sem repetir as já usadas', async () => {
+  await ana()
+  const sug = async (nome, usadas = []) => (await one('select cadastro_sigla_sugerida($1, $2::text[]) as s', [nome, `{${usadas.join(',')}}`])).s
+  expect(await sug('Verde')).toBe('VE')
+  expect(await sug('Roxo')).toBe('RX') // RO é da Rosa opala
+  expect(await sug('Água clara')).toBe('AU') // AG é da Ágata, sem acento
+  expect(await sug('Verde', ['VE'])).toBe('VR') // já reservada para outro nome novo da peça
+  expect(await sug('Verde', ['VE', 'VR'])).toBe('VD')
+  expect(await sug('Ab')).toBeNull() // AB é da Abalone e só há uma combinação de 2 letras
+  expect(await sug('Abc')).toBe('AC') // AB tomada: AC
+  expect(await sug('X')).toBeNull()
+  expect(await sug('  ')).toBeNull()
+  expect(await sug('12')).toBeNull()
+  // Quando as de 2 letras acabam, vem a de 3 letras.
+  expect(await sug('Aab', ['AA', 'AB'])).toBe('AAB')
+  expect(await one("select cadastro_sigla_sugerida('Roxo') as s")).toEqual({ s: 'RX' }) // a forma de uma só entrada, como a tela chama
+  const f = await one("select provolatile, prosecdef from pg_proc where proname='cadastro_sigla_sugerida'")
+  expect(f).toEqual({ provolatile: 's', prosecdef: false })
+})
+
+test('v3: localização A1 a O12 (opcional, uma por produto): válida grava em maiúscula, vazia limpa, fora do padrão é recusada, sem o campo mantém', async () => {
+  await ana()
+  const id = await salvar(produto({ localizacao: ' c7 ' }))
+  const loc = async () => (await one('select localizacao from v_cadastro_produtos where id=$1', [id])).localizacao
+  expect(await loc()).toBe('C7')
+  await salvar(produto({ id, nome: 'Só o nome' })) // sem o campo: mantém
+  expect(await loc()).toBe('C7')
+  for (const ok of ['A1', 'O12', 'b10', 'H9']) { await salvar(produto({ id, localizacao: ok })); expect(await loc()).toBe(ok.toUpperCase()) }
+  await salvar(produto({ id, localizacao: '' })) // vazio limpa
+  expect(await loc()).toBeNull()
+  await salvar(produto({ id, localizacao: 'D4' }))
+  await salvar(produto({ id, localizacao: null }))
+  expect(await loc()).toBeNull()
+  for (const ruim of ['P1', 'A0', 'A13', 'AA', 'C 7', '7C', 'C07', 'O120', '1']) {
+    await recusa(() => salvar(produto({ id, localizacao: ruim })), /Localização vai de A1 a O12\./)
+  }
+  expect(await loc()).toBeNull() // as recusadas não gravaram
+  // Produto novo sem localização fica sem.
+  expect((await one('select localizacao from v_cadastro_produtos where id=$1', [await salvar(produto({ codigo: 'SEM-LOC', id: undefined, referencias: undefined, variacoes: [{}] }))])).localizacao).toBeNull()
+  // A tabela também protege (o dono escrevendo direto).
+  await db.exec('reset role')
+  await recusa(() => one("update cadastro_produtos set localizacao='P1' where id=$1", [id]), /check/)
+})
+
+test('v3: piercing é uma categoria (espessura e tamanho em mm, decimal com ponto no código) e tem detalhes próprios', async () => {
+  await ana()
+  const id = await salvar(produto({ codigo: 'PI10', categoria: 'PIERCING', nome: 'Piercing Labret', variacoes: [
+    { atributos: [at('Espessura', '0,8mm'), at('Tamanho', '6mm')] }, { atributos: [at('Espessura', '1,2mm'), at('Tamanho', '10mm')] }, { atributos: [at('Cor', 'Cristal'), at('Espessura', '1mm')] }],
+  detalhes: { tipo_piercing: 'labret', espessura_haste_mm: '1,2', comprimento_haste_mm: 8, diametro_interno_mm: 10, peso_g: 0.5 } }))
+  expect(await codigosDe(id)).toEqual(['PI10-0.8MM-6MM', 'PI10-1.2MM-10MM', 'PI10-CR-1MM'])
+  expect(await one('select categoria, detalhes from v_cadastro_produtos where id=$1', [id])).toEqual({
+    categoria: 'PIERCING', detalhes: { tipo_piercing: 'Labret', espessura_haste_mm: 1.2, comprimento_haste_mm: 8, diametro_interno_mm: 10, peso_g: 0.5 } })
+  for (const t of ['Argola', 'Nostril', 'Barbell', 'Septo']) expect(await limpar({ tipo_piercing: t })).toEqual({ tipo_piercing: t })
+  await recusa(() => limpar({ tipo_piercing: 'Orelha' }), /Tipo de piercing desconhecido: Orelha/)
+  await recusa(() => limpar({ tipo_piercing: 3 }), /"tipo_piercing" precisa ser um texto/)
+  await recusa(() => limpar({ espessura_haste_mm: 0 }), /"espessura_haste_mm"/)
+  await recusa(() => limpar({ diametro_interno_mm: 1.234 }), /"diametro_interno_mm".*2 casas/)
+  // O resto das categorias não mudou.
+  await recusa(() => salvar(produto({ codigo: 'PI11', categoria: 'ARGOLA' })), /categoria/)
+  expect(await filho('PAI', null, '1,5mm')).toBe('PAI-1.5MM')
+  expect(await filho('PAI', null, '12 AO 14')).toBe('PAI-12-14')
+})
+
+test('v3: detalhes com várias pedras da lista (nome sem diferenciar acento, sem repetir), tipo de corrente, e o texto antigo "pedra" só é lido', async () => {
+  await ana()
+  expect(await limpar({ pedras: ['zirconia', 'Ágata', 'Ágata', ' Ônix ', ''], peso_g: '2,5' })).toEqual({ pedras: ['Zircônia', 'Ágata', 'Ônix'], peso_g: 2.5 })
+  expect(await limpar({ pedras: [] })).toEqual({})
+  expect(await limpar({ pedras: null })).toEqual({})
+  expect(await limpar({ pedra: 'Zircônia' })).toEqual({ pedras: ['Zircônia'] }) // texto antigo vira lista
+  expect(await limpar({ pedra: 'Zircônia', pedras: ['zirconia', 'Vidro'] })).toEqual({ pedras: ['Zircônia', 'Vidro'] })
+  expect(await limpar({ pedra: '  ' })).toEqual({})
+  await recusa(() => limpar({ pedras: ['Zircônia', 'Rubi'] }), /Pedra desconhecida: Rubi\./) // Rubi virou cor
+  await recusa(() => limpar({ pedras: ['Pedra natural'] }), /Pedra desconhecida: Pedra natural\./) // o nome do grupo antigo saiu da lista
+  await recusa(() => limpar({ pedra: 'Sem pedra' }), /Pedra desconhecida: Sem pedra\./)
+  await recusa(() => limpar({ pedras: 'Zircônia' }), /precisa ser uma lista de pedras/)
+  await recusa(() => limpar({ pedras: [3] }), /lista de nomes/)
+  await recusa(() => limpar({ pedras: ['x'.repeat(61)] }), /aceita no máximo 60/)
+  await recusa(() => limpar({ pedra: 7 }), /"pedra" precisa ser um texto/)
+  expect(await limpar({ tipo_corrente: ' Veneziana ' })).toEqual({ tipo_corrente: 'Veneziana' })
+  await recusa(() => limpar({ tipo_corrente: 'x'.repeat(61) }), /"tipo_corrente" aceita no máximo 60/)
+  await recusa(() => limpar({ tipo_corrente: 1 }), /"tipo_corrente" precisa ser um texto/)
+  // Uma pedra desativada pelo gestor deixa de valer.
+  await comoDono("update cadastro_cores set ativo=false where nome='Jade'")
+  await ana()
+  await recusa(() => limpar({ pedras: ['Jade'] }), /Pedra desconhecida: Jade\./)
+  // Pelo salvar: as pedras vão para o produto.
+  const id = await salvar(produto({ codigo: 'COL1', categoria: 'COLAR', variacoes: [{}], detalhes: { pedras: ['Zircônia', 'Ágata'], tipo_corrente: 'Cartier' } }))
+  expect((await one('select detalhes from v_cadastro_produtos where id=$1', [id])).detalhes).toEqual({ pedras: ['Zircônia', 'Ágata'], tipo_corrente: 'Cartier' })
+  const f = await one("select provolatile from pg_proc where proname='cadastro_detalhes_limpar'")
+  expect(f.provolatile).toBe('s') // lê a lista de pedras: deixou de ser immutable
+})
+
+test('v3: o formato antigo (cor, codigo_cor e tamanho, sem atributos) ainda salva, com os códigos de sempre, e o banco guarda os atributos equivalentes', async () => {
+  await ana()
+  const id = await salvar(produto({ nome_grade: 'Formato', variacoes: [
+    { cor: 'Prata', codigo_cor: 'brp178r', tamanho: 'N°14' }, { cor: 'Prata', codigo_cor: 'brp178r' }, { tamanho: 'Gota' }, {}] }))
+  expect(await codigosDe(id)).toEqual(['BRP178R-14', 'BRP178R', 'BRP178-GOTA', 'BRP178'])
+  const v = (await db.query('select cor, codigo_cor, tamanho, atributos from cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
+  expect(v[0]).toEqual({ cor: 'Prata', codigo_cor: 'BRP178R', tamanho: 'N°14', atributos: [{ grupo: 'Cor', valor: 'Prata', codigo: 'BRP178R' }, { grupo: 'Formato', valor: 'N°14', codigo: '14' }] })
+  expect(v[3].atributos).toEqual([])
+  // Os dois formatos convivem na mesma peça (cada variação vale pelo seu formato).
+  const misto = await salvar(produto({ codigo: 'MIS1', variacoes: [{ cor: 'Prata', codigo_cor: 'MIS1P', tamanho: 'N°14' }, { atributos: [at('Cor', 'Safira'), at('Tamanho', 'N°14')] }] }))
+  expect(await codigosDe(misto)).toEqual(['MIS1P-14', 'MIS1-SF-14'])
+  // Com `atributos` presente, as colunas antigas mandadas junto são ignoradas.
+  expect(await codigosDe(await salvar(produto({ codigo: 'IGN1', variacoes: [{ cor: 'Prata', codigo_cor: 'XXX', atributos: [at('Tamanho', 'N°16')] }] })))).toEqual(['IGN1-16'])
+})
+
+test('v3: grade_cor sai dos atributos quando não vem no envio (só Pedra = Pedra; com Cor = Cor); o que vier explícito vale', async () => {
+  await ana()
+  const gc = async (id) => (await one('select grade_cor from cadastro_produtos where id=$1', [id])).grade_cor
+  expect(await gc(await salvar(comAtributos([{ atributos: [at('Pedra', 'Ágata')] }], { codigo: 'G1' })))).toBe('Pedra')
+  expect(await gc(await salvar(comAtributos([{ atributos: [at('Pedra', 'Ágata'), at('Cor', 'Safira')] }], { codigo: 'G2' })))).toBe('Cor')
+  expect(await gc(await salvar(comAtributos([{ atributos: [at('Tamanho', 'N°14')] }], { codigo: 'G3' })))).toBe('Cor')
+  expect(await gc(await salvar(comAtributos([{ atributos: [at('Pedra', 'Ágata')] }], { codigo: 'G4', grade_cor: 'Cor' })))).toBe('Cor')
+  expect(await one("select cor, codigo_cor, tamanho from cadastro_variacoes where codigo = 'G1-AG'")).toEqual({ cor: 'Ágata', codigo_cor: 'AG', tamanho: null }) // a pedra ocupa as colunas antigas da cor
+  expect(await one("select cor, codigo_cor, tamanho from cadastro_variacoes where codigo = 'G2-AG-SF'")).toEqual({ cor: 'Safira', codigo_cor: 'SF', tamanho: 'Ágata' })
+})
+
+test('v3: conjunto continua com o kit (Sem Corrente e V12 40CM como personalizada "Corrente") e a corrente do kit recebe o preço somado', async () => {
+  await ana()
+  const id = await salvar(produto({ codigo: 'TS9', categoria: 'CONJUNTO', variacoes: [
+    { atributos: [at('Cor', 'Cristal'), at('CORRENTE', 'Sem Corrente', 'S')] }, { atributos: [at('Cor', 'Cristal'), at('CORRENTE', 'V12 40CM', '40')] }] }))
+  expect(await codigosDe(id)).toEqual(['TS9-CR-S', 'TS9-CR-40'])
+  const kit = (await db.query('select codigo, kit, corrente_codigo, preco_venda::text as venda from v_cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
+  expect(kit.map((x) => x.kit)).toEqual([false, true])
+  expect(kit[1].corrente_codigo).toBe('COR-V12-40cm')
+  expect(Number(kit[1].venda)).toBeCloseTo(Number(kit[0].venda) + 36.9, 2)
+  await recusa(() => salvar(produto({ codigo: 'TS8', categoria: 'CONJUNTO', variacoes: [{ atributos: [at('Cor', 'Cristal'), at('CORRENTE', 'V12 40CM', '40')] }] })), /marque também “Sem corrente”/)
+})
+
+test('v3: cadastro_previa no formato novo devolve a chave "grupo=valor" (a mesma de chaveVariacao), sigla sugerida por cor ou pedra e o código final de cada variação', async () => {
+  await ana()
+  const entrada = [
+    [at('Cor', 'Safira'), at('Formato da pedra', 'Redondo', 'RD'), at('Tamanho', 'N°14')],
+    [at('Cor', ' safira '), at('Formato da pedra', 'Gota'), at('Tamanho', 'N°16')], // Gota sem código e ainda não salva
+    [at('Cor', 'Verde musgo'), at('Tamanho', 'N°14')], // cor fora da lista e sem código
+    [at('Pedra', 'Ágata'), at('Cor', 'Rubi')], // Pedra vem antes de Cor no código
+    [],
+    [at('Cor', 'Safira', 'sfx')], // código digitado vale
+    [at('Cor', 'Safira', 'S-F')], // código fora do formato: sem código
+    [at('Espessura', '0,8mm'), at('Criança', 'Menina')],
+    [at('Tamanho', 'N°14'), at('Cor', 'Verde mar')],
+  ]
+  const p = await previa({ codigo: ' an335 ', categoria: 'ANEL', variacoes: [...entrada.map((atributos) => ({ atributos })), 1, null, 'x'] })
+  expect(p.variacoes.map((v) => v.chave)).toEqual(entrada.map(chaveVariacao)) // o banco e o app calculam a mesma chave
+  expect(p.variacoes).toEqual([
+    { chave: 'cor=safira|formato da pedra=redondo|tamanho=n°14', codigo: 'AN335-SF-RD-14' },
+    { chave: 'cor=safira|formato da pedra=gota|tamanho=n°16', codigo: null },
+    { chave: 'cor=verde musgo|tamanho=n°14', codigo: null },
+    { chave: 'pedra=ágata|cor=rubi', codigo: 'AN335-AG-RU' },
+    { chave: '', codigo: 'AN335' },
+    { chave: 'cor=safira', codigo: 'AN335-SFX' },
+    { chave: 'cor=safira', codigo: null },
+    { chave: 'espessura=0,8mm|criança=menina', codigo: 'AN335-0.8MM-MENINA' },
+    { chave: 'tamanho=n°14|cor=verde mar', codigo: null },
+  ])
+  expect(p.cores).toEqual([
+    { grupo: 'Cor', valor: 'Safira', codigo_sugerido: 'SF', na_lista: true },
+    { grupo: 'Cor', valor: 'Verde musgo', codigo_sugerido: 'VE', na_lista: false }, // sigla livre para uma cor nova
+    { grupo: 'Pedra', valor: 'Ágata', codigo_sugerido: 'AG', na_lista: true },
+    { grupo: 'Cor', valor: 'Rubi', codigo_sugerido: 'RU', na_lista: true },
+    { grupo: 'Cor', valor: 'Verde mar', codigo_sugerido: 'VR', na_lista: false }, // VE já foi para a outra nova desta chamada
+  ])
+  expect(p.personalizadas).toEqual([
+    { grupo: 'Formato da pedra', valor: 'Redondo', codigo_salvo: null }, { grupo: 'Formato da pedra', valor: 'Gota', codigo_salvo: null }])
+  // Sem código do pai, nenhuma variação tem código; peça sem atributos tem chave vazia e o código do pai.
+  expect((await previa({ codigo: '', variacoes: [{ atributos: [at('Cor', 'Safira')] }, { atributos: [] }] })).variacoes.map((v) => v.codigo)).toEqual([null, null])
+  expect(await previa({ codigo: 'A', variacoes: [{ atributos: [] }] })).toEqual({ cores: [], personalizadas: [], variacoes: [{ chave: '', codigo: 'A' }] })
+  // A prévia é a do salvar: salvando com os códigos que ela sugeriu (a cor nova com a sigla dela), os códigos gravados são os mesmos.
+  const dados = [[at('Cor', 'Verde musgo', 'VE'), at('Formato da pedra', 'Redondo', 'RD'), at('Tamanho', 'N°14')], [at('Pedra', 'Ágata'), at('Cor', 'Rubi')], [at('Tamanho', 'N°16'), at('Cor', 'Verde mar', 'VR')]]
+  const pv = await previa({ codigo: 'an335', variacoes: dados.map((atributos) => ({ atributos })) })
+  const id = await salvar(comAtributos(dados.map((atributos) => ({ atributos }))))
+  expect(await codigosDe(id)).toEqual(pv.variacoes.map((v) => v.codigo))
+  expect(await codigosDe(id)).toEqual(['AN335-VE-RD-14', 'AN335-AG-RU', 'AN335-VR-16'])
+  // Depois de salvar, a prévia já mostra a sigla e o código salvos.
+  const depois = await previa({ codigo: 'x', variacoes: [{ atributos: [at('Cor', 'Verde musgo'), at('Formato da pedra', 'Redondo')] }] })
+  expect(depois.cores[0]).toEqual({ grupo: 'Cor', valor: 'Verde musgo', codigo_sugerido: 'VE', na_lista: true })
+  expect(depois.personalizadas[0].codigo_salvo).toBe('RD')
+  expect(depois.variacoes[0].codigo).toBe('X-VE-RD')
+  expect((await one('select count(*)::int as n from cadastro_produtos')).n).toBe(1) // a prévia não gravou nada
+})
+
+test('v3: as funções de apoio só abrem para a equipe; a função que monta a variação não é chamada de fora', async () => {
+  await ana()
+  await recusa(() => one("select cadastro_variacao_montar('A', '[]'::jsonb)"), /permission denied/)
+  expect(await one("select cadastro_tipo_grupo('crianca') as t, cadastro_codigo_medida('Nº 14') as m, cadastro_chave_texto(' ÔNIX ') as c, cadastro_ordem_grupo('Cor') as o"))
+    .toEqual({ t: 'Criança', m: '14', c: 'ônix', o: 2 })
+  expect((await one("select cadastro_previa_legado('{}'::jsonb) as p")).p).toEqual({ cores: [], variacoes: [] })
+  await db.exec('reset role')
+  await db.exec('set local role anon')
+  for (const f of ["cadastro_previa_legado('{}'::jsonb)", "cadastro_sigla_sugerida('Roxo')", "cadastro_tipo_grupo('cor')", "cadastro_codigo_medida('N°14')", "cadastro_chave_texto('a')"]) {
+    await recusa(() => one(`select ${f}`), /permission denied/)
+  }
+  await db.exec('reset role')
+  await db.exec(`select set_config('request.jwt.claims','${JSON.stringify({ email: 'estranha@fora.test', role: 'authenticated' })}',true); set local role authenticated`)
+  await recusa(() => previa({ codigo: 'A', variacoes: [{ atributos: [at('Cor', 'Safira')] }] }), /Só a equipe/)
+  await recusa(() => salvar(comAtributos([{ atributos: [at('Cor', 'Safira')] }])), /Só a equipe/)
+  await db.exec('reset role')
 })

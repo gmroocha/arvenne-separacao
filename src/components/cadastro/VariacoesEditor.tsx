@@ -9,53 +9,47 @@ import { Input } from "@/components/ui/input"
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Label } from "@/components/ui/label"
 import {
-  alternarValor, ehTipoCor, EXPLICACAO_TIPO, nomeDaMedida, opcoesDe, tiposQueCabem, valoresOrdenados,
-  type CorLista, type Grade, type Tipo, type TipoCor, type TipoMedida,
+  EXPLICACAO_TIPO, ehTipoCor, itensOrdenados, nomeDoGrupo, opcoesDe, tiposQueCabem,
+  type CorLista, type Grade, type Grupo, type Item as ItemGrupo, type Tipo,
 } from "@/lib/cadastro"
 
 const ICONES: Record<Tipo, ComponentType> = { Tamanho: Ruler, Comprimento: MoveHorizontal, Espessura: Minus, Cor: Palette, Pedra: Gem, Criança: Baby, Personalizada: PenLine }
 
-const vazia = (g: Grade): Grade => ({
-  ...g,
-  cor: g.cor && g.cor.itens.length === 0 ? null : g.cor,
-  medida: g.medida && (g.medida.valores.length === 0 || (g.medida.tipo === "Personalizada" && !g.medida.nome.trim())) ? null : g.medida,
-})
+// Grupo sem valor (ou personalizada sem nome) não fica na grade.
+const vazia = (g: Grade): Grade => ({ ...g, grupos: g.grupos.filter((x) => x.itens.length > 0 && nomeDoGrupo(x)) })
 
-type Gaveta = { passo: 1 | 2; tipo?: Tipo; novo: boolean }
+type Gaveta = { passo: 1 | 2; indice?: number; novo: boolean }
 
 // Passo 4 da tela: as variações da peça. Sem nenhuma, a peça é única. "Adicionar variação" abre uma gaveta em 2 passos
-// (que variação? depois os valores); cada grupo escolhido vira um cartão. No máximo uma variação de COR (Cor ou Pedra) e uma de
-// MEDIDA (Tamanho, Comprimento, Espessura, Criança ou Personalizada). O código sugerido de cada cor vem do banco (`sugerido`).
+// (que variação? depois os valores); cada grupo escolhido vira um cartão. Cada tipo fixo entra uma vez, Personalizada quantas quiser
+// (até 4 grupos). O código sugerido de cada cor ou pedra vem do banco (`sugerido`).
 export default function VariacoesEditor({ categoria, grade, aoMudar, cores, sugerido }: {
   categoria: string
   grade: Grade
   aoMudar: (g: Grade) => void
   cores: CorLista[]
-  sugerido: (cor: string) => string | null
+  sugerido: (grupo: string, valor: string) => string | null
+  codigoSalvo?: (grupo: string, valor: string) => string | null
 }) {
   const [gaveta, setGaveta] = useState<Gaveta | null>(null)
   const cabem = tiposQueCabem(categoria, grade)
-  const temGrupo = !!(grade.cor || grade.medida)
+  const temGrupo = grade.grupos.length > 0
+  const grupoAberto = gaveta?.indice != null ? grade.grupos[gaveta.indice] : undefined
 
   function fechar() {
     aoMudar(vazia(grade))
     setGaveta(null)
   }
   function escolherTipo(tipo: Tipo) {
-    if (ehTipoCor(tipo)) aoMudar({ ...grade, cor: { tipo, itens: [] } })
-    else aoMudar({ ...grade, medida: { tipo, nome: "", valores: [] } })
-    setGaveta({ passo: 2, tipo, novo: true })
+    aoMudar({ ...grade, grupos: [...grade.grupos, { tipo, nome: "", itens: [] }] })
+    setGaveta({ passo: 2, indice: grade.grupos.length, novo: true })
   }
   function voltar() {
-    aoMudar(vazia(grade))
+    aoMudar(vazia({ ...grade, grupos: grade.grupos.filter((_, n) => n !== gaveta?.indice) }))
     setGaveta({ passo: 1, novo: true })
   }
-  const tirarGrupo = (qual: "cor" | "medida") => aoMudar({ ...grade, [qual]: null, removidas: [] })
-
-  const grupos: { qual: "cor" | "medida"; tipo: Tipo; titulo: string; valores: string[] }[] = [
-    ...(grade.cor ? [{ qual: "cor" as const, tipo: grade.cor.tipo as Tipo, titulo: grade.cor.tipo, valores: grade.cor.itens.map((c) => c.cor || c.codigo_cor) }] : []),
-    ...(grade.medida ? [{ qual: "medida" as const, tipo: grade.medida.tipo as Tipo, titulo: nomeDaMedida(grade.medida), valores: valoresOrdenados(grade.medida.valores, grade.medida.tipo === "Personalizada" ? [] : opcoesDe(categoria, grade.medida.tipo).todos) }] : []),
-  ]
+  const tirarGrupo = (indice: number) => aoMudar({ grupos: grade.grupos.filter((_, n) => n !== indice), removidas: [] })
+  const mudarGrupo = (indice: number, g: Grupo) => aoMudar({ ...grade, grupos: grade.grupos.map((x, n) => (n === indice ? g : x)) })
 
   return (
     <div className="flex flex-col gap-3">
@@ -68,24 +62,25 @@ export default function VariacoesEditor({ categoria, grade, aoMudar, cores, suge
           {cabem.length === 0 && <p className="text-xs text-muted-foreground">Escolha o tipo de peça primeiro.</p>}
         </div>
       )}
-      {grupos.map((g) => {
+      {grade.grupos.map((g, indice) => {
         const Icone = ICONES[g.tipo]
+        const titulo = nomeDoGrupo(g)
         return (
-          <Card key={g.qual} size="sm" role="group" aria-label={`Variação ${g.titulo}`}>
+          <Card key={`${indice}-${g.tipo}`} size="sm" role="group" aria-label={`Variação ${titulo}`}>
             <CardHeader className="flex flex-row items-center gap-2">
               <Icone />
               <CardTitle className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm">
-                {g.titulo} <span className="font-normal text-muted-foreground tabular-nums">({g.valores.length})</span>
+                {titulo} <span className="font-normal text-muted-foreground tabular-nums">({g.itens.length})</span>
               </CardTitle>
-              <Button type="button" variant="ghost" size="icon-toque" aria-label={`Editar ${g.titulo}`} onClick={() => setGaveta({ passo: 2, tipo: g.tipo, novo: false })}>
+              <Button type="button" variant="ghost" size="icon-toque" aria-label={`Editar ${titulo}`} onClick={() => setGaveta({ passo: 2, indice, novo: false })}>
                 <Pencil />
               </Button>
-              <Button type="button" variant="ghost" size="icon-toque" aria-label={`Tirar ${g.titulo}`} onClick={() => tirarGrupo(g.qual)}>
+              <Button type="button" variant="ghost" size="icon-toque" aria-label={`Tirar ${titulo}`} onClick={() => tirarGrupo(indice)}>
                 <Trash2 />
               </Button>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-1.5">
-              {g.valores.map((v) => <Badge key={v} variant="secondary">{v}</Badge>)}
+              {itensOrdenados(categoria, g).map((i) => <Badge key={i.valor} variant="secondary">{i.valor}</Badge>)}
             </CardContent>
           </Card>
         )
@@ -100,7 +95,7 @@ export default function VariacoesEditor({ categoria, grade, aoMudar, cores, suge
         aberto={!!gaveta}
         aoMudar={(a) => !a && fechar()}
         teclado
-        titulo={gaveta?.passo === 2 && gaveta.tipo ? (gaveta.tipo === "Personalizada" ? "Variação personalizada" : gaveta.tipo === "Cor" ? "Cores" : gaveta.tipo === "Pedra" ? "Pedras" : gaveta.tipo) : "Que variação?"}
+        titulo={gaveta?.passo === 2 && grupoAberto ? (grupoAberto.tipo === "Personalizada" ? "Variação personalizada" : grupoAberto.tipo === "Cor" ? "Cores" : grupoAberto.tipo === "Pedra" ? "Pedras" : grupoAberto.tipo) : "Que variação?"}
         descricao={gaveta?.passo === 2 ? "Marque tudo o que a peça tem." : "Escolha o que muda de uma peça para outra."}
       >
         {gaveta?.passo === 1 && (
@@ -122,19 +117,19 @@ export default function VariacoesEditor({ categoria, grade, aoMudar, cores, suge
             })}
           </div>
         )}
-        {gaveta?.passo === 2 && gaveta.tipo && (
+        {gaveta?.passo === 2 && gaveta.indice != null && grupoAberto && (
           <div className="flex flex-col gap-4">
             {gaveta.novo && (
               <Button type="button" variant="ghost" size="toque" className="-mt-1 self-start" onClick={voltar}>
                 <ChevronLeft /> Voltar
               </Button>
             )}
-            {ehTipoCor(gaveta.tipo) ? (
-              <PassoCor tipo={gaveta.tipo} grade={grade} aoMudar={aoMudar} cores={cores} sugerido={sugerido} />
+            {ehTipoCor(grupoAberto.tipo) ? (
+              <PassoCor grupo={grupoAberto} aoMudar={(g) => mudarGrupo(gaveta.indice!, g)} cores={cores} sugerido={sugerido} />
             ) : (
-              <PassoMedida tipo={gaveta.tipo} categoria={categoria} grade={grade} aoMudar={aoMudar} />
+              <PassoMedida categoria={categoria} grupo={grupoAberto} aoMudar={(g) => mudarGrupo(gaveta.indice!, g)} />
             )}
-            <PassoRodape grade={grade} tipo={gaveta.tipo} aoPronto={fechar} />
+            <PassoRodape grupo={grupoAberto} aoPronto={fechar} />
           </div>
         )}
       </RespDialog>
@@ -142,26 +137,27 @@ export default function VariacoesEditor({ categoria, grade, aoMudar, cores, suge
   )
 }
 
-function PassoRodape({ grade, tipo, aoPronto }: { grade: Grade; tipo: Tipo; aoPronto: () => void }) {
-  const n = ehTipoCor(tipo) ? (grade.cor?.itens.length ?? 0) : (grade.medida?.valores.length ?? 0)
-  const semNome = tipo === "Personalizada" && !grade.medida?.nome.trim()
+function PassoRodape({ grupo, aoPronto }: { grupo: Grupo; aoPronto: () => void }) {
+  const n = grupo.itens.length
+  const incompleto = grupo.tipo === "Personalizada" && (!grupo.nome.trim() || grupo.itens.some((i) => !i.codigo.trim()))
   return (
-    <Button type="button" size="xl" disabled={n === 0 || semNome} onClick={aoPronto}>
+    <Button type="button" size="xl" disabled={n === 0 || incompleto} onClick={aoPronto}>
       Pronto ({n})
     </Button>
   )
 }
 
-function PassoCor({ tipo, grade, aoMudar, cores, sugerido }: { tipo: TipoCor; grade: Grade; aoMudar: (g: Grade) => void; cores: CorLista[]; sugerido: (cor: string) => string | null }) {
+function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: (g: Grupo) => void; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null }) {
+  const tipo = grupo.tipo
   const lista = cores.filter((c) => c.pedra === (tipo === "Pedra"))
-  const itens = grade.cor?.itens ?? []
-  const nomes = itens.map((i) => i.cor)
+  const itens = grupo.itens
+  const nomes = itens.map((i) => i.valor)
   const noBanco = new Set(lista.map((c) => c.nome))
   const fora = nomes.filter((n) => !noBanco.has(n)) // cor de um produto antigo, que não está na lista
-  const mudar = (novos: typeof itens) => aoMudar({ ...grade, cor: { tipo, itens: novos } })
-  const marcar = (v: string[]) => mudar([...itens.filter((i) => v.includes(i.cor)), ...v.filter((n) => !nomes.includes(n)).map((cor) => ({ cor, codigo_cor: "" }))])
+  const mudar = (novos: ItemGrupo[]) => aoMudar({ ...grupo, itens: novos })
+  const marcar = (v: string[]) => mudar([...itens.filter((i) => v.includes(i.valor)), ...v.filter((n) => !nomes.includes(n)).map((valor) => ({ valor, codigo: "" }))])
   const ordem = [...lista.map((c) => c.nome), ...fora]
-  const ordenados = [...itens].sort((a, b) => ordem.indexOf(a.cor) - ordem.indexOf(b.cor))
+  const ordenados = [...itens].sort((a, b) => ordem.indexOf(a.valor) - ordem.indexOf(b.valor))
   return (
     <div className="flex flex-col gap-4">
       <Chips rotulo={tipo === "Pedra" ? "Pedras" : "Cores"} opcoes={ordem.map((n) => ({ valor: n }))} valor={nomes} aoMudar={(v) => marcar(v as string[])} />
@@ -169,22 +165,23 @@ function PassoCor({ tipo, grade, aoMudar, cores, sugerido }: { tipo: TipoCor; gr
         <div className="flex flex-col gap-2">
           <p className="text-xs text-muted-foreground">Código de cada {tipo === "Pedra" ? "pedra" : "cor"}: já vem sugerido. Mude só se a etiqueta tiver outro.</p>
           {ordenados.map((c) => {
-            const sug = sugerido(c.cor)
+            const sug = sugerido(tipo, c.valor)
             return (
-              <div key={c.cor} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2">
-                <Label htmlFor={`cor-cod-${c.cor}`} className="truncate text-sm">{c.cor} <span className="text-muted-foreground">— código</span></Label>
+              <div key={c.valor} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2">
+                <Label htmlFor={`cor-cod-${c.valor}`} className="truncate text-sm">{c.valor} <span className="text-muted-foreground">— código</span></Label>
                 <div className="flex items-center gap-1">
                   <Input
-                    id={`cor-cod-${c.cor}`}
+                    id={`cor-cod-${c.valor}`}
                     className="h-11 min-w-0 font-mono text-xs uppercase lg:h-9"
-                    aria-label={`Código de ${c.cor}`}
+                    aria-label={`Código de ${c.valor}`}
                     autoComplete="off"
-                    placeholder={sug ? undefined : "Código da cor"}
-                    value={c.codigo_cor || sug || ""}
-                    onChange={(e) => mudar(itens.map((i) => (i.cor === c.cor ? { ...i, codigo_cor: e.target.value.toUpperCase() } : i)))}
+                    maxLength={6}
+                    placeholder={sug ? undefined : "Código"}
+                    value={c.codigo || sug || ""}
+                    onChange={(e) => mudar(itens.map((i) => (i.valor === c.valor ? { ...i, codigo: e.target.value.toUpperCase() } : i)))}
                   />
-                  {c.codigo_cor && c.codigo_cor !== sug && sug && (
-                    <Button type="button" variant="ghost" size="icon-toque" aria-label={`Voltar ao código sugerido de ${c.cor}`} onClick={() => mudar(itens.map((i) => (i.cor === c.cor ? { ...i, codigo_cor: "" } : i)))}>
+                  {c.codigo && c.codigo !== sug && sug && (
+                    <Button type="button" variant="ghost" size="icon-toque" aria-label={`Voltar ao código sugerido de ${c.valor}`} onClick={() => mudar(itens.map((i) => (i.valor === c.valor ? { ...i, codigo: "" } : i)))}>
                       <X />
                     </Button>
                   )}
@@ -198,45 +195,73 @@ function PassoCor({ tipo, grade, aoMudar, cores, sugerido }: { tipo: TipoCor; gr
   )
 }
 
-function PassoMedida({ tipo, categoria, grade, aoMudar }: { tipo: TipoMedida; categoria: string; grade: Grade; aoMudar: (g: Grade) => void }) {
-  const m = grade.medida
-  const o = tipo === "Personalizada" ? { todos: [], destaque: [] } : opcoesDe(categoria, tipo)
-  const valores = m?.valores ?? []
+function PassoMedida({ categoria, grupo, aoMudar }: { categoria: string; grupo: Grupo; aoMudar: (g: Grupo) => void }) {
+  const tipo = grupo.tipo
+  const personalizada = tipo === "Personalizada"
+  const o = personalizada || ehTipoCor(tipo) ? { todos: [] as string[], destaque: [] as string[] } : opcoesDe(categoria, tipo)
+  const valores = grupo.itens.map((i) => i.valor)
   const [outro, setOutro] = useState("")
   const [maisAberto, setMaisAberto] = useState(false)
   const mais = o.todos.filter((t) => !o.destaque.includes(t))
   const verMais = maisAberto || mais.some((t) => valores.includes(t))
   const visiveis = verMais ? o.todos : o.destaque
-  const livres = valores.filter((v) => !o.todos.includes(v))
-  const mudar = (v: string[], nome = m?.nome ?? "") => aoMudar({ ...grade, medida: { tipo, nome, valores: v } })
+  const livres = grupo.itens.filter((i) => !o.todos.includes(i.valor))
+  const mudar = (itens: ItemGrupo[], nome = grupo.nome) => aoMudar({ ...grupo, nome, itens })
   const adicionar = () => {
     const t = outro.trim()
     if (!t) return
-    if (!valores.includes(t)) mudar([...valores, t])
+    if (!valores.includes(t)) mudar([...grupo.itens, { valor: t, codigo: "" }])
     setOutro("")
   }
+  const ordemFixa = (v: string) => (o.todos.indexOf(v) === -1 ? 999 : o.todos.indexOf(v))
   return (
     <div className="flex flex-col gap-4">
-      {tipo === "Personalizada" && (
+      {personalizada && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="var-nome">Nome da variação</Label>
-          <Input id="var-nome" className="h-11 lg:h-9" maxLength={30} placeholder="Ex.: Formato" autoComplete="off" value={m?.nome ?? ""} onChange={(e) => mudar(valores, e.target.value)} />
+          <Input id="var-nome" className="h-11 lg:h-9" maxLength={30} placeholder="Ex.: Formato" autoComplete="off" value={grupo.nome} onChange={(e) => mudar(grupo.itens, e.target.value)} />
         </div>
       )}
       {visiveis.length > 0 && (
-        <Chips rotulo={tipo} opcoes={visiveis.map((v) => ({ valor: v }))} valor={valores.filter((v) => o.todos.includes(v))} aoMudar={(v) => mudar([...(v as string[]), ...livres].sort((a, b) => (o.todos.indexOf(a) === -1 ? 999 : o.todos.indexOf(a)) - (o.todos.indexOf(b) === -1 ? 999 : o.todos.indexOf(b))))} />
+        <Chips
+          rotulo={tipo}
+          opcoes={visiveis.map((v) => ({ valor: v }))}
+          valor={valores.filter((v) => o.todos.includes(v))}
+          aoMudar={(v) => mudar([...(v as string[]).map((valor) => ({ valor, codigo: "" })), ...livres].sort((a, b) => ordemFixa(a.valor) - ordemFixa(b.valor)))}
+        />
       )}
       {mais.length > 0 && !verMais && (
         <Button type="button" variant="outline" size="toque" className="self-start" onClick={() => setMaisAberto(true)}>
           Mais tamanhos
         </Button>
       )}
-      {livres.length > 0 && (
+      {livres.length > 0 && !personalizada && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Valores escritos à mão">
-          {livres.map((v) => (
-            <Button key={v} type="button" size="toque" aria-label={`Tirar ${v}`} onClick={() => mudar(alternarValor(valores, v))}>
-              {v} <X />
+          {livres.map((i) => (
+            <Button key={i.valor} type="button" size="toque" aria-label={`Tirar ${i.valor}`} onClick={() => mudar(grupo.itens.filter((x) => x.valor !== i.valor))}>
+              {i.valor} <X />
             </Button>
+          ))}
+        </div>
+      )}
+      {livres.length > 0 && personalizada && (
+        <div className="flex flex-col gap-2" role="group" aria-label="Valores e códigos">
+          {livres.map((i) => (
+            <div key={i.valor} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
+              <span className="truncate text-sm">{i.valor}</span>
+              <Input
+                className="h-11 min-w-0 font-mono uppercase lg:h-9"
+                aria-label={`Código de ${i.valor}`}
+                autoComplete="off"
+                maxLength={6}
+                placeholder="Código"
+                value={i.codigo}
+                onChange={(e) => mudar(grupo.itens.map((x) => (x.valor === i.valor ? { ...x, codigo: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") } : x)))}
+              />
+              <Button type="button" variant="ghost" size="icon-toque" aria-label={`Tirar ${i.valor}`} onClick={() => mudar(grupo.itens.filter((x) => x.valor !== i.valor))}>
+                <X />
+              </Button>
+            </div>
           ))}
         </div>
       )}

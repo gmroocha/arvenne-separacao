@@ -15,15 +15,31 @@ export function lerDecimal(t: string): number | null {
   return Number(x.replace(",", "."))
 }
 
+// Multiplicador digitado: só dígitos e uma vírgula (o ponto vira vírgula), no máximo 2 dígitos antes e 1 depois (99,9). Ao digitar o
+// 3º dígito sem vírgula, a vírgula entra sozinha ("302" vira "30,2"). Só o que a pessoa digita passa por aqui: o valor que vem do
+// Bling ou do banco não é cortado.
+export function mascaraMultiplicador(texto: string): string {
+  const limpo = texto.replace(/\./g, ",").replace(/[^\d,]/g, "")
+  const i = limpo.indexOf(",")
+  let inteiro = i === -1 ? limpo : limpo.slice(0, i)
+  let fracao: string | null = i === -1 ? null : limpo.slice(i + 1).replace(/,/g, "")
+  if (fracao === null && inteiro.length > 2) { fracao = inteiro.slice(2); inteiro = inteiro.slice(0, 2) }
+  inteiro = inteiro.slice(0, 2)
+  if (fracao === null) return inteiro
+  return `${inteiro || "0"},${fracao.slice(0, 1)}`
+}
+
 export const CATEGORIAS = [
   ["ANEL", "Anel"], ["BRINCO", "Brinco"], ["COLAR", "Colar"], ["CORRENTE", "Corrente"], ["PULSEIRA", "Pulseira"],
-  ["PINGENTE", "Pingente"], ["TORNOZELEIRA", "Tornozeleira"], ["CONJUNTO", "Conjunto"], ["OUTRO", "Outro"],
+  ["PINGENTE", "Pingente"], ["TORNOZELEIRA", "Tornozeleira"], ["PIERCING", "Piercing"], ["CONJUNTO", "Conjunto"], ["OUTRO", "Outro"],
 ] as const
 
-// Uma peça varia em até dois grupos: o de COR (Cor ou Pedra) e o de MEDIDA (Tamanho, Comprimento, Espessura, Criança ou
-// uma Personalizada com nome livre). Cada grupo entra no máximo uma vez; as variações são o cruzamento dos dois.
+// Uma peça varia em até 4 grupos (`MAX_GRUPOS`): Cor e Pedra, as medidas (Tamanho, Comprimento, Espessura, Criança) e quantas
+// Personalizadas quiser, com nome livre. Cada grupo fixo entra uma vez; os nomes (inclusive os das personalizadas) não se repetem.
+// As variações são o cruzamento de todos os grupos. Cada valor tem um código; o banco monta o código final da variação.
+export const MAX_GRUPOS = 4
 export type TipoCor = "Cor" | "Pedra"
-export type TipoMedida = "Tamanho" | "Comprimento" | "Espessura" | "Criança" | "Personalizada"
+export type TipoMedida = "Tamanho" | "Comprimento" | "Espessura" | "Criança" | "Personalizada" // Personalizada: nome livre, código obrigatório
 export type Tipo = TipoCor | TipoMedida
 export const ehTipoCor = (t: Tipo): t is TipoCor => t === "Cor" || t === "Pedra"
 
@@ -35,7 +51,8 @@ const anel = Array.from({ length: 15 }, (_, i) => `N°${10 + i}`)
 const op = (todos: string[], destaque = todos): Opcoes => ({ todos, destaque })
 const LIVRE = op([])
 
-// Tabela aprovada em 08/12/2026 (a mesma que a Olist usa). Conjunto não tem medida (kit com corrente fica para o lote de kits).
+// Tabela aprovada em 08/12/2026 (a mesma que a Olist usa; piercing e guia de medidas também). Conjunto não tem medida (kit com corrente
+// fica para o lote de kits).
 const MEDIDAS: Record<string, Partial<Record<TipoMedida, Opcoes>>> = {
   ANEL: { Tamanho: op(anel, ["N°14", "N°16", "N°18", "N°20", "N°22"]) },
   BRINCO: { Tamanho: op(mm(4, 6, 8, 10, 12)) },
@@ -44,6 +61,7 @@ const MEDIDAS: Record<string, Partial<Record<TipoMedida, Opcoes>>> = {
   PULSEIRA: { Espessura: op(ESPESSURA) },
   TORNOZELEIRA: { Espessura: op(ESPESSURA) },
   PINGENTE: { Tamanho: op(["P", "M", "G"]), Criança: op(["Menino", "Menina"]) },
+  PIERCING: { Espessura: op(["0,8mm", "1mm", "1,2mm"]), Tamanho: op(mm(6, 8, 10)) },
   CONJUNTO: {},
   OUTRO: { Tamanho: LIVRE, Comprimento: op(cm), Espessura: op(ESPESSURA), Criança: op(["Menino", "Menina"]) },
 }
@@ -61,123 +79,165 @@ export const EXPLICACAO_TIPO: Record<Tipo, string> = {
   Comprimento: "Tamanho da corrente, em cm",
   Espessura: "Grossura, em mm",
   Criança: "Menino ou menina",
-  Personalizada: "Outra variação, com o nome que você escolher",
+  Personalizada: "Outra variação, com o nome e o código que você escolher",
 }
 
-export type Cor = { cor: string; codigo_cor: string } // codigo_cor vazio = usa o sugerido pelo banco
-export type Extra = Cor & { tamanho: string } // só de produtos salvos na versão anterior
-export type GrupoCor = { tipo: TipoCor; itens: Cor[] }
-export type GrupoMedida = { tipo: TipoMedida; nome: string; valores: string[] } // `nome` só vale na Personalizada
-export type Grade = { cor: GrupoCor | null; medida: GrupoMedida | null; extras: Extra[]; removidas: string[] }
-export type LinhaVariacao = { id: string; chave: string; cor: string; codigo_cor: string; tamanho: string }
+export type Item = { valor: string; codigo: string } // codigo vazio = o que o banco sugere (cor, pedra); obrigatório na personalizada; medida não usa
+export type Grupo = { tipo: Tipo; nome: string; itens: Item[] } // `nome` só vale na Personalizada
+export type Grade = { grupos: Grupo[]; removidas: string[] }
+export type Atributo = { grupo: string; valor: string; codigo: string }
+export type LinhaVariacao = { id: string; chave: string; atributos: Atributo[] }
 
-export const gradeVazia = (): Grade => ({ cor: null, medida: null, extras: [], removidas: [] })
+export const gradeVazia = (): Grade => ({ grupos: [], removidas: [] })
 
-// Tipos que ainda cabem na grade (no máximo 1 de cada grupo) e fazem sentido para a categoria.
-export const tiposQueCabem = (categoria: string, g: Grade): Tipo[] => [
-  ...(g.cor ? [] : tiposDeCor(categoria)),
-  ...(g.medida ? [] : tiposDeMedida(categoria)),
-]
+const semAcento = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()
+export const nomeDoGrupo = (g: Pick<Grupo, "tipo" | "nome">) => (g.tipo === "Personalizada" ? g.nome.trim() : g.tipo)
+const TIPOS_FIXOS: Record<string, Tipo> = { cor: "Cor", pedra: "Pedra", tamanho: "Tamanho", comprimento: "Comprimento", espessura: "Espessura", crianca: "Criança" }
+// O nome é de um grupo fixo (sem diferenciar maiúscula nem acento) ou de uma personalizada.
+export const tipoDoNome = (nome: string): Tipo => TIPOS_FIXOS[semAcento(nome)] ?? "Personalizada"
 
-export const nomeDaMedida = (m: GrupoMedida) => (m.tipo === "Personalizada" ? m.nome.trim() : m.tipo)
-export const nomeGradeDe = (g: Grade) => (g.medida ? nomeDaMedida(g.medida) || "Tamanho" : "Tamanho")
-export const gradeCorDe = (g: Grade): TipoCor => g.cor?.tipo ?? "Cor"
+// Tipos que ainda cabem na grade: cada tipo fixo uma vez, Personalizada enquanto houver lugar (até 4 grupos), só os da categoria.
+export function tiposQueCabem(categoria: string, g: Grade): Tipo[] {
+  if (g.grupos.length >= MAX_GRUPOS) return []
+  const usados = new Set(g.grupos.map((x) => x.tipo))
+  return [...tiposDeCor(categoria), ...tiposDeMedida(categoria)].filter((x) => x === "Personalizada" || !usados.has(x))
+}
+
+// Ordem do código e do rótulo da variação (a mesma do banco): Pedra, Cor, personalizadas, medidas. Dentro de cada uma, a ordem da grade.
+const RANK: Record<Tipo, number> = { Pedra: 1, Cor: 2, Personalizada: 3, Tamanho: 4, Comprimento: 4, Espessura: 4, Criança: 4 }
+const emOrdemDeCodigo = <T extends { tipo: Tipo }>(xs: T[]): T[] =>
+  xs.map((x, i) => [x, i] as const).sort((a, b) => RANK[a[0].tipo] - RANK[b[0].tipo] || a[1] - b[1]).map(([x]) => x)
+
+// Variação por pedra? Define `grade_cor` do produto (o que a cor da variação guarda nas colunas antigas) e some o campo Pedras dos detalhes.
+export const variaPorPedra = (g: Grade) => g.grupos.some((x) => x.tipo === "Pedra")
+export const gradeCorDe = (g: Grade): TipoCor => (variaPorPedra(g) && !g.grupos.some((x) => x.tipo === "Cor") ? "Pedra" : "Cor")
+// Nome que a Olist usa para a variação: o primeiro grupo que não é cor nem pedra (medida ou personalizada); sem ele, Tamanho.
+export const nomeGradeDe = (g: Grade) => nomeDoGrupo(g.grupos.find((x) => !ehTipoCor(x.tipo)) ?? { tipo: "Tamanho", nome: "" }) || "Tamanho"
 
 const FIXOS = new Set(Object.values(MEDIDAS).flatMap((m) => Object.values(m).flatMap((o) => o.todos)))
 
-// Trocou o tipo de peça: sai o grupo que a categoria nova não tem e os botões fixos que ela não oferece; os escritos à mão ficam.
+// Trocou o tipo de peça: saem os grupos que a categoria nova não tem e os botões fixos que ela não oferece; os escritos à mão e as
+// personalizadas ficam. Grupo que ficou sem valores sai.
 export function trocarCategoria(g: Grade, categoria: string): Grade {
-  const cor = g.cor && tiposDeCor(categoria).includes(g.cor.tipo) ? g.cor : null
-  let medida = g.medida
-  if (medida && !tiposDeMedida(categoria).includes(medida.tipo)) medida = null
-  if (medida && medida.tipo !== "Personalizada") {
-    const o = opcoesDe(categoria, medida.tipo).todos
-    const valores = medida.valores.filter((v) => o.includes(v) || !FIXOS.has(v))
-    medida = valores.length ? { ...medida, valores } : null
+  const grupos: Grupo[] = []
+  for (const gr of g.grupos) {
+    if (ehTipoCor(gr.tipo)) {
+      if (tiposDeCor(categoria).includes(gr.tipo)) grupos.push(gr)
+    } else if (gr.tipo === "Personalizada") {
+      grupos.push(gr)
+    } else if (tiposDeMedida(categoria).includes(gr.tipo)) {
+      const o = opcoesDe(categoria, gr.tipo).todos
+      const itens = gr.itens.filter((x) => o.includes(x.valor) || !FIXOS.has(x.valor))
+      if (itens.length) grupos.push({ ...gr, itens })
+    }
   }
-  return { ...g, cor, medida }
+  return { ...g, grupos }
 }
 
 export const alternarValor = (valores: string[], v: string) => (valores.includes(v) ? valores.filter((x) => x !== v) : [...valores, v])
 
-const aparar = (c: Cor): Cor => ({ cor: c.cor.trim(), codigo_cor: c.codigo_cor.trim() })
-
-// Chave da prévia do banco (cor|código da cor|valor, em minúsculas).
-export const chaveVariacao = (cor: string, codigoCor: string, tamanho: string) =>
-  [cor, codigoCor, tamanho].map((s) => s.trim().toLowerCase()).join("|")
-// Identidade estável da variação (não muda quando a pessoa edita o código da cor): serve para tirar e para multiplicador próprio.
-export const idVariacao = (cor: string, codigoCor: string, tamanho: string) =>
-  [cor || codigoCor, tamanho].map((s) => s.trim().toLowerCase()).join("|")
-export const rotuloVariacao = (l: Pick<LinhaVariacao, "cor" | "codigo_cor" | "tamanho">) =>
-  [l.cor || l.codigo_cor, l.tamanho].filter(Boolean).join(" · ") || "Única"
+const minusculo = (x: string) => x.trim().toLowerCase()
+// Chave da prévia do banco: 'grupo=valor' em minúsculas, sem espaço nas pontas, unidos por '|', na ordem enviada. Peça sem variação: ''.
+// É a mesma conta de cadastro_chave_texto/cadastro_previa (testada igual nos dois lados).
+export const chaveVariacao = (atributos: Pick<Atributo, "grupo" | "valor">[]) => atributos.map((a) => `${minusculo(a.grupo)}=${minusculo(a.valor)}`).join("|")
+// Identidade estável da variação: não muda quando a pessoa edita o código nem a ordem dos grupos. Serve para tirar e para multiplicador próprio.
+export const idVariacao = (atributos: Pick<Atributo, "grupo" | "valor">[]) => atributos.map((a) => `${minusculo(a.grupo)}=${minusculo(a.valor)}`).sort().join("|")
+// "Safira · Redondo · N°14" (a ordem do código).
+export const rotuloVariacao = (l: Pick<LinhaVariacao, "atributos">) => l.atributos.map((a) => a.valor).filter(Boolean).join(" · ") || "Única"
 
 // Valores na ordem da lista do tipo e depois os livres, na ordem em que foram escritos.
 export function valoresOrdenados(valores: string[], ordem: string[] = []): string[] {
-  const lista = [...new Set(valores.map((t) => t.trim()).filter(Boolean))]
-  return [...ordem.filter((t) => lista.includes(t)), ...lista.filter((t) => !ordem.includes(t))]
+  const lista = [...new Set(valores.map((x) => x.trim()).filter(Boolean))]
+  return [...ordem.filter((x) => lista.includes(x)), ...lista.filter((x) => !ordem.includes(x))]
 }
 
-export const ordemDaMedida = (categoria: string, m: GrupoMedida | null) => (m && m.tipo !== "Personalizada" ? opcoesDe(categoria, m.tipo).todos : [])
+// Itens do grupo na ordem de exibição: as medidas fixas seguem a lista da categoria; o resto, a ordem em que foram marcados.
+export function itensOrdenados(categoria: string, g: Grupo): Item[] {
+  const ordem = g.tipo === "Personalizada" || ehTipoCor(g.tipo) ? [] : opcoesDe(categoria, g.tipo).todos
+  const vistos = new Set<string>()
+  const limpos: Item[] = []
+  for (const x of g.itens) {
+    const valor = x.valor.trim()
+    if (!valor || vistos.has(valor.toLowerCase())) continue
+    vistos.add(valor.toLowerCase())
+    limpos.push({ valor, codigo: x.codigo.trim() })
+  }
+  return valoresOrdenados(limpos.map((x) => x.valor), ordem).map((v) => limpos.find((x) => x.valor === v)!)
+}
 
-export function linhasDaGrade(g: Grade, ordem: string[] = []): LinhaVariacao[] {
-  const cores = (g.cor?.itens ?? []).map(aparar).filter((c) => c.cor || c.codigo_cor)
-  const grupos = cores.length ? cores : [{ cor: "", codigo_cor: "" }]
-  const valores = g.medida ? valoresOrdenados(g.medida.valores, ordem) : []
-  const tamanhos = valores.length ? valores : [""]
+// O cruzamento dos grupos, menos as variações tiradas. Os grupos já ficam na ordem do código (é a ordem em que vão ao banco).
+export function linhasDaGrade(g: Grade, categoria = ""): LinhaVariacao[] {
+  const grupos = emOrdemDeCodigo(g.grupos).filter((x) => nomeDoGrupo(x) && x.itens.some((i) => i.valor.trim()))
+  let linhas: Atributo[][] = [[]]
+  for (const gr of grupos) {
+    const itens = itensOrdenados(categoria, gr)
+    const comCodigo = gr.tipo === "Cor" || gr.tipo === "Pedra" || gr.tipo === "Personalizada"
+    linhas = linhas.flatMap((base) => itens.map((i) => [...base, { grupo: nomeDoGrupo(gr), valor: i.valor, codigo: comCodigo ? i.codigo : "" }]))
+  }
   const vistos = new Set<string>()
   const saida: LinhaVariacao[] = []
-  const somar = (c: Cor, tamanho: string) => {
-    const id = idVariacao(c.cor, c.codigo_cor, tamanho)
-    if (vistos.has(id) || g.removidas.includes(id)) return
+  for (const atributos of linhas) {
+    const id = idVariacao(atributos)
+    if (vistos.has(id) || g.removidas.includes(id)) continue
     vistos.add(id)
-    saida.push({ id, chave: chaveVariacao(c.cor, c.codigo_cor, tamanho), cor: c.cor, codigo_cor: c.codigo_cor, tamanho })
-  }
-  for (const c of grupos) for (const t of tamanhos) somar(c, t)
-  for (const e of g.extras) {
-    const tamanho = e.tamanho.trim()
-    const c = aparar(e)
-    if (tamanho || c.cor || c.codigo_cor) somar(c, tamanho)
+    saida.push({ id, chave: chaveVariacao(atributos), atributos })
   }
   return saida
 }
 
-// O que falta para a grade valer (grupo escolhido sem nenhum valor, personalizada sem nome).
+const CODIGO_OK = /^[A-Z0-9]{1,6}$/
+// O que falta para a grade valer: grupo sem valores, personalizada sem nome ou com valor sem código, nome repetido.
 export function faltaNaGrade(g: Grade): string | null {
-  if (g.cor && g.cor.itens.length === 0) return `Escolha ao menos ${g.cor.tipo === "Pedra" ? "uma pedra" : "uma cor"} (ou tire a variação).`
-  if (g.medida?.tipo === "Personalizada" && !g.medida.nome.trim()) return "Dê um nome à variação personalizada."
-  if (g.medida && g.medida.valores.length === 0) return `Escolha ao menos um valor em ${nomeDaMedida(g.medida)} (ou tire a variação).`
+  const nomes = new Set<string>()
+  for (const gr of g.grupos) {
+    const nome = nomeDoGrupo(gr)
+    if (gr.tipo === "Personalizada" && !nome) return "Dê um nome à variação personalizada."
+    if (nomes.has(semAcento(nome))) return `A variação "${nome}" aparece mais de uma vez.`
+    nomes.add(semAcento(nome))
+    if (gr.tipo === "Personalizada" && tipoDoNome(nome) !== "Personalizada") return `"${nome}" já é uma variação da lista: escolha-a lá ou use outro nome.`
+    if (gr.itens.length === 0) return `Escolha ao menos ${gr.tipo === "Pedra" ? "uma pedra" : gr.tipo === "Cor" ? "uma cor" : `um valor em ${nome}`} (ou tire a variação).`
+    if (gr.tipo === "Personalizada") {
+      const sem = gr.itens.find((i) => !i.codigo.trim())
+      if (sem) return `Dê um código a "${sem.valor}" em ${nome}.`
+      const codigos = gr.itens.map((i) => i.codigo.trim().toUpperCase())
+      const ruim = gr.itens.find((_, n) => !CODIGO_OK.test(codigos[n]))
+      if (ruim) return `O código de "${ruim.valor}" só aceita letras e números (até 6).`
+      const repetido = codigos.find((c, n) => codigos.indexOf(c) !== n)
+      if (repetido) return `O código ${repetido} aparece duas vezes em ${nome}.`
+    }
+  }
   return null
 }
 
-const NOMES_MEDIDA = ["Tamanho", "Comprimento", "Espessura", "Criança"] as const
-// Faz o caminho de volta, ao abrir um produto salvo: reconstrói os dois grupos pelo nome_grade e grade_cor e as variações tiradas.
-export function gradeDeVariacoes(
-  vars: { cor: string | null; codigo_cor: string | null; tamanho: string | null }[],
-  produto: { categoria: string; nome_grade?: string | null; grade_cor?: string | null },
-): Grade {
-  const lidas = vars.map((v) => ({ cor: v.cor ?? "", codigo_cor: v.codigo_cor ?? "", tamanho: v.tamanho ?? "" }))
-  const itens: Cor[] = []
-  for (const v of lidas) {
-    if (!(v.cor || v.codigo_cor)) continue
-    if (!itens.some((c) => idVariacao(c.cor, c.codigo_cor, "") === idVariacao(v.cor, v.codigo_cor, ""))) itens.push({ cor: v.cor, codigo_cor: v.codigo_cor })
+// Faz o caminho de volta, ao abrir um produto salvo: reconstrói os grupos a partir dos `atributos` gravados (e as variações tiradas).
+// Produto salvo com cor/tamanho e sem atributos usa as colunas antigas (grade_cor e nome_grade dão os nomes dos grupos).
+// Limite: variações salvas que não formam um cruzamento completo (grupos diferentes entre elas) voltam como o cruzamento.
+type VariacaoSalva = { cor: string | null; codigo_cor: string | null; tamanho: string | null; atributos?: Atributo[] | null }
+export function atributosSalvos(v: VariacaoSalva, produto: { nome_grade?: string | null; grade_cor?: string | null }): Atributo[] {
+  if (Array.isArray(v.atributos) && v.atributos.length) return v.atributos.map((a) => ({ grupo: a.grupo, valor: a.valor, codigo: a.codigo ?? "" }))
+  const saida: Atributo[] = []
+  if (v.cor?.trim()) saida.push({ grupo: produto.grade_cor === "Pedra" ? "Pedra" : "Cor", valor: v.cor.trim(), codigo: v.codigo_cor ?? "" })
+  if (v.tamanho?.trim()) saida.push({ grupo: (produto.nome_grade ?? "").trim() || "Tamanho", valor: v.tamanho.trim(), codigo: "" })
+  return saida
+}
+
+export function gradeDeVariacoes(vars: VariacaoSalva[], produto: { categoria: string; nome_grade?: string | null; grade_cor?: string | null }): Grade {
+  const lidas = vars.map((v) => atributosSalvos(v, produto))
+  const grupos: Grupo[] = []
+  for (const atributos of lidas) {
+    for (const a of atributos) {
+      const tipo = tipoDoNome(a.grupo)
+      let gr = grupos.find((x) => x.tipo === tipo && (tipo !== "Personalizada" || semAcento(x.nome) === semAcento(a.grupo)))
+      if (!gr) {
+        gr = { tipo, nome: tipo === "Personalizada" ? a.grupo : "", itens: [] }
+        grupos.push(gr)
+      }
+      if (!gr.itens.some((i) => minusculo(i.valor) === minusculo(a.valor))) gr.itens.push({ valor: a.valor, codigo: tipo === "Tamanho" || tipo === "Comprimento" || tipo === "Espessura" || tipo === "Criança" ? "" : a.codigo })
+    }
   }
-  const nome = (produto.nome_grade ?? "").trim() || "Tamanho"
-  const tipo: TipoMedida = (NOMES_MEDIDA as readonly string[]).includes(nome) ? (nome as TipoMedida) : "Personalizada"
-  const ordem = tipo === "Personalizada" ? [] : opcoesDe(produto.categoria, tipo).todos
-  // Com cores, só as variações com cor formam a grade; as sem cor voltam como extras.
-  const daGrade = itens.length ? lidas.filter((v) => v.cor || v.codigo_cor) : lidas
-  const valores = valoresOrdenados(daGrade.map((v) => v.tamanho), ordem)
-  const base: Grade = {
-    cor: itens.length ? { tipo: produto.grade_cor === "Pedra" ? "Pedra" : "Cor", itens } : null,
-    medida: valores.length ? { tipo, nome: tipo === "Personalizada" ? nome : "", valores } : null,
-    extras: [],
-    removidas: [],
-  }
-  const salvas = new Set(lidas.map((v) => idVariacao(v.cor, v.codigo_cor, v.tamanho)))
-  const todas = (itens.length ? itens : [{ cor: "", codigo_cor: "" }]).flatMap((c) => (valores.length ? valores : [""]).map((t) => idVariacao(c.cor, c.codigo_cor, t)))
-  base.removidas = todas.filter((k) => !salvas.has(k))
-  const naGrade = new Set(todas)
-  base.extras = lidas.filter((v) => !naGrade.has(idVariacao(v.cor, v.codigo_cor, v.tamanho)))
+  const base: Grade = { grupos, removidas: [] }
+  const salvas = new Set(lidas.map((a) => idVariacao(a)))
+  base.removidas = linhasDaGrade(base, produto.categoria).map((l) => l.id).filter((id) => !salvas.has(id))
   return base
 }
 
@@ -201,6 +261,7 @@ export type ProdutoCadastro = {
   nome_grade: string
   grade_cor: string
   detalhes: Record<string, unknown> | null
+  localizacao: string | null
   situacao: string
   criado_por: string | null
   criado_em: string
@@ -218,6 +279,7 @@ export type VariacaoCadastro = {
   cor: string | null
   codigo_cor: string | null
   tamanho: string | null
+  atributos: Atributo[]
   preco_venda: number | null
   preco_proprio: boolean
   kit: boolean
@@ -312,23 +374,75 @@ export async function codigoJaCadastrado(codigo: string, ignorarId?: string): Pr
   return outro ? { nome: outro.nome ?? "" } : null
 }
 
-// Cores e pedras da lista do banco, com a sigla de 2 letras. `pedra` separa as duas listas.
-export type CorLista = { id: string; nome: string; sigla: string; pedra: boolean; ordem: number }
+// Cores e pedras ativas da lista do banco, com a sigla (2 ou 3 letras). `pedra` separa as duas listas; `grupo` agrupa as pedras
+// (Pedra natural, Pérola, Zircônia, Moissanite, Vidro, Sintética ou reconstituída) e é null nas cores.
+export type CorLista = { id: string; nome: string; sigla: string; pedra: boolean; ordem: number; grupo: string | null }
 export function useCores() {
   return useQuery({
     queryKey: ["cadastro", "cores"],
     staleTime: 10 * 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.from("cadastro_cores").select("id,nome,sigla,pedra,ordem").eq("ativo", true).order("ordem", { ascending: true })
+      const { data, error } = await supabase.from("cadastro_cores").select("id,nome,sigla,pedra,ordem,grupo").eq("ativo", true).order("ordem", { ascending: true })
       if (error) throw new Error(msgBanco(error))
       return (data ?? []) as CorLista[]
     },
   })
 }
 
-// Prévia dos códigos: o banco devolve o código sugerido de cada cor (pai + "-" + sigla) e o código de cada variação.
-export type Previa = { cores: { cor: string; codigo_sugerido: string | null }[]; variacoes: { chave: string; codigo: string | null }[] }
-export type EntradaPrevia = { codigo: string; categoria: string; variacoes: { cor: string; codigo_cor: string; tamanho: string }[] }
+// Grupos de variação personalizada já salvos (ex.: "Formato da pedra" com Redondo = RD, Gota = GT), para usar em outros produtos.
+export type GrupoPersonalizado = { id: string; nome: string; valores: { id: string; valor: string; codigo: string; ordem: number }[] }
+export function useGruposPersonalizados() {
+  return useQuery({
+    queryKey: ["cadastro", "personalizadas"],
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<GrupoPersonalizado[]> => {
+      const [g, v] = await Promise.all([
+        supabase.from("cadastro_grupos_personalizados").select("id,nome,criado_em").order("criado_em", { ascending: true }),
+        supabase.from("cadastro_valores_personalizados").select("id,grupo_id,valor,codigo,ordem").order("ordem", { ascending: true }),
+      ])
+      for (const r of [g, v]) if (r.error) throw new Error(msgBanco(r.error))
+      return (g.data ?? []).map((x) => ({ id: x.id, nome: x.nome, valores: (v.data ?? []).filter((y) => y.grupo_id === x.id).map((y) => ({ id: y.id, valor: y.valor, codigo: y.codigo, ordem: y.ordem })) }))
+    },
+  })
+}
+
+// Sigla livre que o banco sugere para uma cor ou pedra nova (prévia do chip "+ Nome"). `usadas`: siglas já reservadas a outros nomes novos.
+export function useSiglaSugerida(nome: string, usadas: string[] = []) {
+  const texto = nome.trim()
+  return useQuery({
+    queryKey: ["cadastro", "sigla", texto, usadas.join(",")],
+    enabled: texto.length >= 2,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("cadastro_sigla_sugerida", { nome: texto, usadas })
+      if (error) throw new Error(msgBanco(error))
+      return (data ?? null) as string | null
+    },
+  })
+}
+
+// Prévia dos códigos (não grava nada): o banco devolve, para cada cor ou pedra, a sigla sugerida (na lista, ou livre se for nova),
+// para cada personalizada o código já salvo e, para cada variação, o código final (null = falta algum código).
+export type Previa = {
+  cores: { grupo: "Cor" | "Pedra"; valor: string; codigo_sugerido: string | null; na_lista: boolean }[]
+  personalizadas: { grupo: string; valor: string; codigo_salvo: string | null }[]
+  variacoes: { chave: string; codigo: string | null }[]
+}
+export type AtributoEnvio = { grupo: string; valor: string; codigo?: string; grupo_pedra?: string }
+export type EntradaPrevia = { codigo: string; categoria: string; variacoes: { atributos: AtributoEnvio[] }[] }
+// Código vazio não vai (o banco usa o da lista ou o já salvo). A chave de cada variação na resposta é `linha.chave`.
+export const atributosParaEnvio = (l: LinhaVariacao, gruposDePedra: Record<string, string> = {}): AtributoEnvio[] =>
+  l.atributos.map((a) => {
+    const base: AtributoEnvio = a.codigo.trim() ? { grupo: a.grupo, valor: a.valor, codigo: a.codigo.trim().toUpperCase() } : { grupo: a.grupo, valor: a.valor }
+    const gp = a.grupo === "Pedra" ? gruposDePedra[minusculo(a.valor)] : undefined
+    return gp ? { ...base, grupo_pedra: gp } : base
+  })
+export const entradaPrevia = (codigo: string, categoria: string, linhas: LinhaVariacao[], gruposDePedra: Record<string, string> = {}): EntradaPrevia => ({
+  codigo: codigo.trim().toUpperCase(),
+  categoria,
+  variacoes: linhas.map((l) => ({ atributos: atributosParaEnvio(l, gruposDePedra) })),
+})
 export function usePrevia(entrada: EntradaPrevia) {
   const corpo = JSON.stringify(entrada)
   const query = useQuery({
@@ -339,14 +453,16 @@ export function usePrevia(entrada: EntradaPrevia) {
     queryFn: async () => {
       const { data, error } = await supabase.rpc("cadastro_previa", { dados: entrada as unknown as Json })
       if (error) throw new Error(msgBanco(error))
-      return (data ?? { cores: [], variacoes: [] }) as unknown as Previa
+      return (data ?? { cores: [], personalizadas: [], variacoes: [] }) as unknown as Previa
     },
   })
   return {
     ...query,
     // Os dados valem para a grade de agora (e não para a anterior, enquanto a nova ainda carrega).
     atual: entrada.variacoes.length === 0 || (!query.isPlaceholderData && !query.isFetching && !!query.data),
-    sugerido: (cor: string) => query.data?.cores.find((c) => c.cor.trim().toLowerCase() === cor.trim().toLowerCase())?.codigo_sugerido ?? null,
+    // Sigla sugerida de uma cor ou pedra (`grupo` 'Cor' ou 'Pedra'); vale também para a nova ainda fora da lista.
+    sugerido: (grupo: string, valor: string) => query.data?.cores?.find((c) => c.grupo === grupo && minusculo(c.valor) === minusculo(valor))?.codigo_sugerido ?? null,
+    codigoSalvo: (grupo: string, valor: string) => query.data?.personalizadas?.find((p) => minusculo(p.grupo) === minusculo(grupo) && minusculo(p.valor) === minusculo(valor))?.codigo_salvo ?? null,
     codigoDe: (chave: string) => query.data?.variacoes.find((v) => v.chave === chave)?.codigo ?? null,
   }
 }
@@ -360,6 +476,8 @@ export async function enviarReferencia(produtoId: string, arquivo: File): Promis
   return caminho
 }
 
+// O que `cadastro_salvar` recebe. Cada variação manda seus `atributos` na ordem do código; `codigo` vazio = o banco usa o da lista
+// (cor, pedra) ou o já salvo (personalizada). `grupo_pedra` só vale para pedra nova (padrão 'Pedra natural'). `localizacao` vazia = sem.
 export type DadosSalvar = {
   id: string
   codigo: string
@@ -368,9 +486,10 @@ export type DadosSalvar = {
   nome_grade: string
   grade_cor: TipoCor
   multiplicador: number
+  localizacao: string
   observacao: string
-  detalhes: Record<string, string | number | boolean>
-  variacoes: { cor: string | null; codigo_cor: string | null; tamanho: string | null; multiplicador_proprio: number | null }[]
+  detalhes: Record<string, string | number | boolean | string[]>
+  variacoes: { atributos: AtributoEnvio[]; multiplicador_proprio: number | null }[]
   referencias: string[]
 }
 

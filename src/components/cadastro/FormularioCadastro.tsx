@@ -17,9 +17,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { useMeuMembro, useSouGestor } from "@/lib/api"
 import { blingBuscarProduto } from "@/lib/bling"
 import {
-  CATEGORIAS, codigoJaCadastrado, faltaNaGrade, lerDecimal, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao, linhasDaGrade, nomeGradeDe, ordemDaMedida,
-  podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia, useSalvarCadastro,
-  type Grade, type ProdutoAberto,
+  atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, faltaNaGrade, lerDecimal, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
+  linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
+  useSalvarCadastro, variaPorPedra, type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
 import { detalhesParaEnvio, detalhesParaTela, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 import { numeroParaTexto } from "@/lib/formato"
@@ -65,7 +65,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [grade, setGrade] = useState<Grade>(() => (inicial ? gradeDeVariacoes(inicial.variacoes, inicial.produto) : gradeVazia()))
   const [mult, setMult] = useState(inicial ? numeroParaTexto(inicial.produto.multiplicador) : "")
   const [proprios, setProprios] = useState<Record<string, string>>(() =>
-    Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.multiplicador_proprio != null).map((v) => [idVariacao(v.cor ?? "", v.codigo_cor ?? "", v.tamanho ?? ""), numeroParaTexto(v.multiplicador_proprio)])))
+    Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.multiplicador_proprio != null).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)), numeroParaTexto(v.multiplicador_proprio)])))
   const [detalhes, setDetalhes] = useState<DetalhesTexto>(() => detalhesParaTela(inicial?.produto.detalhes))
   const [repetido, setRepetido] = useState<string | null>(null)
   const [bling, setBling] = useState<Bling>("parado")
@@ -75,18 +75,18 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [confirmarSaida, setConfirmarSaida] = useState(false)
 
-  const ordem = ordemDaMedida(categoria, grade.medida)
-  const linhas = useMemo(() => linhasDaGrade(grade, ordem), [grade, ordem])
+  const linhas = useMemo(() => linhasDaGrade(grade, categoria), [grade, categoria])
   const tiradas = useMemo(
-    () => linhasDaGrade({ ...grade, removidas: [] }, ordem).filter((l) => grade.removidas.includes(l.id)).map((l) => ({ id: l.id, rotulo: rotuloVariacao(l) })),
-    [grade, ordem],
+    () => linhasDaGrade({ ...grade, removidas: [] }, categoria).filter((l) => grade.removidas.includes(l.id)).map((l) => ({ id: l.id, rotulo: rotuloVariacao(l) })),
+    [grade, categoria],
   )
   const multNumero = mult.trim() ? lerDecimal(mult) : null
   const multInvalido = !!mult.trim() && (multNumero == null || multNumero <= 0)
   const enviando = fotos.some((f) => f?.enviando)
+  const porPedra = variaPorPedra(grade)
 
   // Prévia dos códigos (debounce de 350 ms sobre o conteúdo, não sobre o objeto).
-  const corpo = JSON.stringify({ codigo: codigo.trim().toUpperCase(), categoria, variacoes: linhas.map((l) => ({ cor: l.cor, codigo_cor: l.codigo_cor, tamanho: l.tamanho })) })
+  const corpo = JSON.stringify(entradaPrevia(codigo, categoria, linhas))
   const corpoAtrasado = useDebounce(corpo, 350)
   const entrada = useMemo(() => JSON.parse(corpoAtrasado), [corpoAtrasado])
   const previa = usePrevia(entrada)
@@ -125,10 +125,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     }
   }
 
-  // Cada cor precisa de um código: o que a pessoa escreveu ou o sugerido pelo banco.
-  const codigoDaCor = (c: { cor: string; codigo_cor: string }) => c.codigo_cor.trim() || previa.sugerido(c.cor) || ""
-  const corSemCodigo = linhas.find((l) => l.cor && !codigoDaCor(l))
-  const det = detalhesParaEnvio(categoria, gradeCorDe(grade) === "Pedra" && !!grade.cor, detalhes)
+  // Cada variação precisa de um código final: o banco devolve null quando falta o de alguma cor, pedra ou personalizada.
+  const semCodigo = previaPronta ? linhas.find((l) => !previa.codigoDe(l.chave)) : undefined
+  const det = detalhesParaEnvio(categoria, porPedra, detalhes)
   const propriosRuins = linhas.some((l) => proprios[l.id]?.trim() && (lerDecimal(proprios[l.id]) ?? 0) <= 0)
   const falta = !codigo.trim() ? "Informe o código."
     : !nome.trim() ? "Informe o nome."
@@ -136,7 +135,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     : multNumero == null || multNumero <= 0 ? "Informe o multiplicador."
     : faltaNaGrade(grade)
     ?? (linhas.length === 0 ? "Deixe ao menos uma variação." : null)
-    ?? (corSemCodigo ? `Dê um código à cor "${corSemCodigo.cor}".` : null)
+    ?? (semCodigo ? `Falta o código de uma variação (${rotuloVariacao(semCodigo)}).` : null)
     ?? (propriosRuins ? "Confira o multiplicador das variações: número maior que zero." : null)
     ?? det.erro
     ?? (enviando ? "Enviando as fotos…" : null)
@@ -162,10 +161,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         multiplicador: multNumero,
         observacao: observacao.trim(),
         detalhes: det.envio,
+        localizacao: inicial?.produto.localizacao ?? "",
         variacoes: linhas.map((l) => ({
-          cor: l.cor || null,
-          codigo_cor: (l.cor ? codigoDaCor(l) : l.codigo_cor) || null,
-          tamanho: l.tamanho || null,
+          atributos: atributosParaEnvio(l),
           multiplicador_proprio: proprios[l.id]?.trim() ? lerDecimal(proprios[l.id]) : null,
         })),
         referencias: fotos.flatMap((f) => (f?.caminho ? [f.caminho] : [])),
@@ -182,7 +180,6 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
   const sair = () => (sujo && !somenteVer ? setConfirmarSaida(true) : navegar("/cadastro"))
   const produto = inicial?.produto
-  const variaPorPedra = gradeCorDe(grade) === "Pedra" && !!grade.cor
 
   return (
     <form className="mx-auto flex w-full max-w-2xl flex-col gap-8" onSubmit={(e) => { e.preventDefault(); gravar() }} noValidate>
@@ -228,7 +225,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         </Secao>
 
         <Secao n={4} titulo="Variações">
-          <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido} />
+          <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido} codigoSalvo={previa.codigoSalvo} />
         </Secao>
 
         <Secao n={5} titulo="Nome">
@@ -249,14 +246,14 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           </div>
         </Secao>
 
-        {(linhas.length > 0 && (grade.cor || grade.medida || grade.extras.length > 0)) || tiradas.length > 0 ? (
+        {(linhas.length > 0 && grade.grupos.length > 0) || tiradas.length > 0 ? (
           <Secao n={7} titulo="Confira as variações" contagem={linhas.length}>
             <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha} />
           </Secao>
         ) : null}
 
         <Secao n={8} titulo="Detalhes técnicos">
-          <DetalhesTecnicos categoria={categoria} variaPorPedra={variaPorPedra} valor={detalhes} aoMudar={setDetalhes} />
+          <DetalhesTecnicos categoria={categoria} variaPorPedra={porPedra} valor={detalhes} aoMudar={setDetalhes} cores={cores.data ?? []} />
         </Secao>
 
         <Secao n={9} titulo="Observação">
