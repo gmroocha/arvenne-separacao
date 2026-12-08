@@ -585,6 +585,7 @@ export type Database = {
           atributos: NonNullable<Json>
           codigo: string
           codigo_cor: string | null
+          codigo_proprio: boolean
           cor: string | null
           corrente_kit_id: string | null
           detalhes: NonNullable<Json>
@@ -601,6 +602,7 @@ export type Database = {
           atributos?: NonNullable<Json>
           codigo: string
           codigo_cor?: string | null
+          codigo_proprio?: boolean
           cor?: string | null
           corrente_kit_id?: string | null
           detalhes?: NonNullable<Json>
@@ -616,6 +618,7 @@ export type Database = {
           atributos?: NonNullable<Json>
           codigo?: string
           codigo_cor?: string | null
+          codigo_proprio?: boolean
           cor?: string | null
           corrente_kit_id?: string | null
           detalhes?: NonNullable<Json>
@@ -2498,6 +2501,7 @@ export type Database = {
           atributos: Json | null
           codigo: string | null
           codigo_cor: string | null
+          codigo_proprio: boolean | null
           cor: string | null
           corrente_codigo: string | null
           detalhes: Json | null

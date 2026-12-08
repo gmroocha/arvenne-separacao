@@ -1,5 +1,13 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro: código próprio por variação e irmãos do Bling (08/12/2026) — no ar (migration `20261212100000_cadastro_codigo_proprio.sql` aplicada)
+
+- `cadastro_variacoes.codigo_proprio`; `cadastro_salvar` aceita `codigo` por variação (2–40 [A-Z0-9-], diferente do pai, único).
+  Tela: código completo editável na gaveta (só quando a cor/pedra é a única variação) e em "Confira" (com "Voltar ao sugerido").
+- Card `IrmaosBling.tsx` (cadastro novo): "Usar BASE como código do produto" e "Criar as cores como variações" (código próprio de
+  cada variação = código do irmão; cor deduzida do fim do nome do Bling em `src/lib/irmaosBling.ts`, senão personalizada "Cores").
+  O irmão com o mesmo código do pai não vira variação (o banco recusa variação igual ao pai).
+
 ## Cadastro: Bling instantâneo, cards, sliders e seletor de pedras (08/12/2026) — no ar (migration `20261212090000_bling_produtos.sql` aplicada; função `bling` publicada com `verify_jwt = false`)
 
 - `bling_produtos`/`bling_sincronizacao` (cópia dos ativos do Bling, `sumiu_em`, sincroniza em partes de até 100 s; cron `bling-sincronizar`
