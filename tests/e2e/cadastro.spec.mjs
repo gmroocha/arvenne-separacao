@@ -27,6 +27,8 @@ async function preencher(page, { codigo = "an-100", fotos = true } = {}) {
   await page.getByLabel("Código", { exact: true }).fill(codigo)
   await page.getByLabel("Nome", { exact: true }).click() // sai do código: busca no Bling
   await page.getByRole("button", { name: "Anel", exact: true }).click()
+  await expect(page.getByRole("button", { name: "N°12", exact: true })).toHaveCount(0) // anel: só 14, 16, 18, 20 e 22 de cara
+  await page.getByRole("button", { name: "Mais tamanhos" }).click()
   for (const t of ["N°12", "N°14", "N°16"]) await page.getByRole("button", { name: t, exact: true }).click()
   await page.getByRole("button", { name: "Cor", exact: true }).click()
   await page.getByLabel("Cor 1", { exact: true }).fill("Prata")
@@ -201,4 +203,99 @@ test("funcionária edita o que cadastrou, mas só vê as peças dos outros", asy
   await capturarTemas(page, "cadastro-funcionaria", info)
   // Menu: o item Cadastro existe para quem não é gestor.
   if (info.project.name === "pc") await expect(page.getByRole("link", { name: "Cadastro" })).toBeVisible()
+})
+
+const salvarSimples = async (page, { codigo, nome, tipo, mult = "2" }) => {
+  await page.getByLabel("Código", { exact: true }).fill(codigo)
+  await page.getByLabel("Nome", { exact: true }).fill(nome)
+  await page.getByRole("button", { name: tipo, exact: true }).click()
+  await page.getByLabel("Multiplicador").fill(mult)
+}
+
+test("cada tipo mostra os seus botões; trocar de tipo limpa os fixos e mantém os livres; colar fala em cm", async ({ page, context, baseURL }, info) => {
+  await abrir(page, context, baseURL)
+  const tam = page.getByRole("region", { name: "Tamanhos" })
+  const botao = (n) => tam.getByRole("button", { name: n, exact: true })
+  await page.getByRole("button", { name: "Anel", exact: true }).click()
+  await expect(botao("N°14")).toBeVisible()
+  await capturarTemas(page, "cadastro-anel", info)
+  await botao("N°14").click()
+  await tam.getByRole("button", { name: "Outro", exact: true }).click()
+  await page.getByLabel("Outro tamanho").fill("12 ao 14")
+  await page.getByLabel("Outro tamanho").press("Enter")
+  await expect(page.locator("[aria-label^='Variação ']")).toHaveCount(2)
+  // Colar: botões em cm; o N°14 sai e o "12 ao 14" escrito à mão continua.
+  await page.getByRole("button", { name: "Colar", exact: true }).click()
+  for (const t of ["40cm", "45cm", "50cm", "60cm", "70cm"]) await expect(botao(t)).toBeVisible()
+  await expect(botao("N°14")).toHaveCount(0)
+  await expect(tam.getByRole("heading", { name: "Comprimento" })).toBeVisible()
+  await expect(page.locator("[aria-label^='Variação ']")).toHaveCount(1)
+  await botao("45cm").click()
+  await capturarTemas(page, "cadastro-colar", info)
+  // Corrente tem dois modos: comprimento e espessura.
+  await page.getByRole("button", { name: "Corrente", exact: true }).click()
+  await expect(tam.getByRole("button", { name: "Comprimento", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await tam.getByRole("button", { name: "Espessura", exact: true }).click()
+  await expect(botao("45cm")).toHaveCount(0)
+  await expect(botao("8mm")).toBeVisible()
+  await botao("2mm").click()
+  await page.getByRole("button", { name: "Pingente", exact: true }).click() // mm sai; Pingente volta ao primeiro modo
+  await expect(botao("P")).toBeVisible()
+  await tam.getByRole("button", { name: "Criança", exact: true }).click()
+  await botao("Menina").click()
+  await semRolagemLateral(page)
+  await salvarSimples(page, { codigo: "pg-9", nome: "Pingente Menina", tipo: "Pingente" })
+  await page.getByRole("button", { name: "Salvar peça" }).click()
+  await expect(toast(page, "PG-9 salvo com 2 variações")).toBeVisible()
+  const p = await sim.one("select nome_grade from cadastro_produtos")
+  expect(p.nome_grade).toBe("Criança")
+  const vars = (await sim.banco.query("select codigo, tamanho from cadastro_variacoes order by ordem")).rows
+  expect(vars).toEqual([{ codigo: "PG-9-MENINA", tamanho: "Menina" }, { codigo: "PG-9-12-14", tamanho: "12 ao 14" }])
+  // Reabrir recupera o modo Criança.
+  await page.getByRole("button", { name: "Abrir PG-9" }).click()
+  await expect(tam.getByRole("button", { name: "Criança", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(botao("Menina")).toHaveAttribute("aria-pressed", "true")
+  expect(sim.bloqueadas).toEqual([])
+})
+
+test("conjunto com corrente vira kit: marcar corrente marca Sem corrente; o preço do kit vem somado do banco", async ({ page, context, baseURL }, info) => {
+  await abrir(page, context, baseURL)
+  const tam = page.getByRole("region", { name: "Tamanhos" })
+  await salvarSimples(page, { codigo: "ts2659", nome: "Conjunto Coração", tipo: "Conjunto", mult: "30,23" })
+  await expect(tam.getByRole("heading", { name: "Corrente" })).toBeVisible()
+  await expect(tam.getByRole("button", { name: "Sem corrente", exact: true })).toBeVisible()
+  await tam.getByRole("button", { name: "Com V12 40 cm", exact: true }).click()
+  await expect(tam.getByRole("button", { name: "Sem corrente", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await tam.getByRole("button", { name: "Com V12 45 cm", exact: true }).click()
+  await expect(page.locator("[aria-label^='Variação ']")).toHaveCount(3)
+  await expect(page.getByRole("listitem", { name: "Variação V12 40CM" })).toContainText("Kit: soma ao salvar") // a conta é do banco, só depois de salvar
+  await expect(page.getByLabel("Prévia do preço")).toContainText(/Venda\s+R\$\s*143,59/)
+  await capturarTemas(page, "cadastro-conjunto", info)
+  // Tirar "Sem corrente" e deixar a corrente: a tela avisa antes de salvar.
+  await tam.getByRole("button", { name: "Sem corrente", exact: true }).click()
+  await expect(page.getByText("Para vender com corrente, marque também")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Salvar peça" })).toBeDisabled()
+  await tam.getByRole("button", { name: "Sem corrente", exact: true }).click()
+  await page.getByRole("button", { name: "Salvar peça" }).click()
+  await expect(toast(page, "TS2659 salvo com 3 variações")).toBeVisible()
+  const p = await sim.one("select nome_grade from cadastro_produtos")
+  expect(p.nome_grade).toBe("CORRENTE")
+  const vars = (await sim.banco.query("select codigo, tamanho from cadastro_variacoes order by ordem")).rows
+  expect(vars.map((v) => v.codigo)).toEqual(["TS2659-S", "TS2659-40", "TS2659-45"])
+
+  // Reabrir: 143,59 + 36,90 = 180,49 e 143,59 + 37,75 = 181,34, somados pelo banco.
+  await page.getByRole("button", { name: "Abrir TS2659" }).click()
+  await expect(page.getByText("Editando TS2659")).toBeVisible()
+  await expect(tam.getByRole("button", { name: "Com V12 40 cm", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("listitem", { name: "Variação Sem Corrente" })).toContainText("143,59")
+  await expect(page.getByRole("listitem", { name: "Variação V12 40CM" })).toContainText(/180,49/)
+  await expect(page.getByRole("listitem", { name: "Variação V12 40CM" })).toContainText("kit")
+  await expect(page.getByRole("listitem", { name: "Variação V12 45CM" })).toContainText(/181,34/)
+  await page.getByRole("listitem", { name: "Variação V12 45CM" }).scrollIntoViewIfNeeded()
+  await capturarTemas(page, "cadastro-conjunto-salvo", info)
+  await semRolagemLateral(page)
+  // Mudar o multiplicador deixa o preço salvo do kit velho: a tela não mostra a soma antiga.
+  await page.getByLabel("Multiplicador").fill("20")
+  await expect(page.getByRole("listitem", { name: "Variação V12 40CM" })).toContainText("Kit: soma ao salvar")
+  expect(sim.bloqueadas).toEqual([])
 })

@@ -62,6 +62,28 @@ o login dele é OAuth padrão, com cadastro automático de aplicativo e token de
 6. Salvar → volta para uma peça nova com o teclado no código. Lista "Cadastradas hoje" com a situação.
 - Celular primeiro, shadcn, Inter Tight, sem `font-bold`; capturas em claro e escuro.
 
+### Grade por tipo e conjunto com corrente como kit (decidido em 07/12; migration `20261208100000_cadastro_grade_kit.sql`)
+- Botões de cada tipo (os mesmos que a Olist já usa; `GRADES` em `src/lib/cadastro.ts`): **Anel** N°14, 16, 18, 20, 22 e "Mais tamanhos"
+  (N°10 a 13, 15, 17, 19, 21, 23, 24); **Brinco** 4, 6, 8, 10, 12 mm (sem 6x12/8x14); **Colar** 40, 45, 50, 60, 70 cm; **Corrente**
+  com dois modos, comprimento (como colar) ou espessura (1 a 6 e 8 mm); **Pulseira** espessura; **Pingente** P/M/G ou criança
+  (Menino/Menina); **Conjunto** Sem corrente, Com V12 40 cm, Com V12 45 cm; **Tornozeleira** e **Outro** só "Outro" e "Sem tamanho".
+- `cadastro_produtos.nome_grade` (Tamanho, Espessura, CORRENTE, Criança) guarda como a grade varia (é o nome da variação na Olist);
+  a tela manda, o banco deduz pela categoria quando não vem. Trocar de tipo limpa os botões fixos que não existem no novo e
+  mantém os escritos à mão.
+- **Kit:** os 23 conjuntos que já estão na Olist são pai -> "Sem Corrente" (variação simples) -> "V12 40CM"/"V12 45CM" (kit de Sem Corrente
+  + a corrente V12). Tabela `cadastro_correntes_kit` (V12 40CM = COR-V12-40cm, Olist 352363335, venda 36,90, custo 23,06; V12 45CM =
+  COR-V12-45cm, 352363338, 37,75, 23,59; só o gestor escreve). A variação do conjunto que bate com uma corrente recebe
+  `corrente_kit_id` em `cadastro_salvar`, que recusa kit sem "Sem Corrente" da mesma cor. Preço do kit na view
+  `v_cadastro_variacoes` = preço da Sem Corrente da mesma cor (própria ou do multiplicador) + venda da corrente (143,59 + 36,90 =
+  180,49); custo = custo + custo da corrente; colunas novas `kit` e `corrente_codigo`. A tela não soma: mostra o preço da view
+  depois de salvo e "Kit: soma ao salvar" antes.
+- Códigos no conjunto: Sem Corrente -> `-S`, V12 40CM -> `-40`, V12 45CM -> `-45` (como TS2659-S/-40/-45); demais tipos iguais (função
+  `cadastro_codigo_variacao`, que recebe a categoria e nos outros tipos chama `cadastro_codigo_filho`, sem mudança).
+- **Fluxo testado na Olist em 07/12 (produto TESTE-KIT-1, id 398163957, já inativado), para a Fase 3:** a API v2 cria o pai com variações
+  (`produto.incluir`, `classe_produto: "V"`) e depois `produto.alterar` na variação com `classe_produto: "K"` + `kit` transforma a variação
+  em kit **e ela continua no pai**. O `alterar` exige `nome, codigo, unidade, preco, origem, situacao, tipo` (sem eles dá erro 31); variação
+  com `situacao: "I"` some da lista do pai.
+
 ### Fase 2: foto IA à noite (`executor-pesado`)
 - Prova de conexão primeiro (Opus): OAuth + 1 geração de teste com o "sim" do Gustavo (≈65 créditos).
 - Função Edge `magnific`: `conectar_inicio`/`conectar_fim` (gestor), `rodar_lote` (cron ou botão "Gerar agora" do gestor),

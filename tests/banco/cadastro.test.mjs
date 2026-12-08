@@ -363,3 +363,122 @@ test('volume: as duas views com 2.000 produtos e 10.000 variações respondem r�
   for (const m of [lista, ficha, filhas]) expect(m.ms).toBeLessThan(1000)
   for (const m of [tudo, todas]) expect(m.ms).toBeLessThan(5000)
 })
+
+// ---------------------------------------------------------------------------
+// Grade por tipo e conjunto com corrente como kit (migration 20261208100000)
+// ---------------------------------------------------------------------------
+const conjunto = (extra = {}) => {
+  const id = extra.id ?? randomUUID()
+  return {
+    id, codigo: 'ts2659', nome: 'Conjunto Coração', categoria: 'CONJUNTO', multiplicador: 10, referencias: refs(id),
+    variacoes: [{ tamanho: 'Sem Corrente' }, { tamanho: 'V12 40CM' }, { tamanho: 'V12 45CM' }],
+    ...extra,
+  }
+}
+const precos = async (id) => (await db.query('select codigo, tamanho, kit, corrente_codigo, preco_venda::text as venda, preco_custo::text as custo, preco_proprio from v_cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
+
+test('nome_grade: sem ele o banco deduz pela categoria (conjunto = CORRENTE, pulseira = Espessura, o resto = Tamanho); com ele guarda o modo', async () => {
+  await ana()
+  const nome = async (id) => (await one('select nome_grade from v_cadastro_produtos where id=$1', [id])).nome_grade
+  expect(await nome(await salvar(produto({ codigo: 'A1', variacoes: [{}] })))).toBe('Tamanho')
+  expect(await nome(await salvar(conjunto({ codigo: 'C1' })))).toBe('CORRENTE')
+  expect(await nome(await salvar(produto({ codigo: 'P1', categoria: 'PULSEIRA', variacoes: [{}] })))).toBe('Espessura')
+  const id = await salvar(produto({ codigo: 'K1', categoria: 'CORRENTE', nome_grade: 'Espessura', variacoes: [{ tamanho: '2mm' }] }))
+  expect(await nome(id)).toBe('Espessura')
+  await salvar(produto({ id, codigo: 'K1', categoria: 'CORRENTE', nome_grade: 'Tamanho', variacoes: [{ tamanho: '45cm' }] })) // editar troca o modo
+  expect(await nome(id)).toBe('Tamanho')
+  const pg = await salvar(produto({ codigo: 'PG1', categoria: 'PINGENTE', nome_grade: 'Criança', variacoes: [{ tamanho: 'Menino' }, { tamanho: 'Menina' }] }))
+  expect(await nome(pg)).toBe('Criança')
+  await recusa(() => salvar(produto({ codigo: 'X1', nome_grade: 'Cor', variacoes: [{}] })), /como a peça varia/)
+})
+
+test('conjunto: Sem Corrente, V12 40CM e V12 45CM saem com -S, -40 e -45; os outros tipos continuam como eram', async () => {
+  const cod4 = async (pai, cor, tam, cat) => (await one('select cadastro_codigo_variacao($1,$2,$3,$4) as c', [pai, cor, tam, cat])).c
+  expect(await cod4('TS2659', null, 'Sem Corrente', 'CONJUNTO')).toBe('TS2659-S')
+  expect(await cod4('TS2659', 'ts2659r', 'sem  corrente', 'CONJUNTO')).toBe('TS2659R-S')
+  expect(await cod4('TS2659', null, 'V12 40CM', 'CONJUNTO')).toBe('TS2659-40')
+  expect(await cod4('TS2659', 'TS2659D', 'v12 45cm', 'CONJUNTO')).toBe('TS2659D-45')
+  expect(await cod4('TS2659', null, 'N°14', 'CONJUNTO')).toBe('TS2659-14')
+  expect(await cod4('PAI', null, 'Sem Corrente', 'COLAR')).toBe('PAI-SEM-CORRENTE')
+  expect(await cod4('PAI', null, 'V12 40CM', 'COLAR')).toBe('PAI-V12-40CM')
+  expect(await cod4('PAI', null, 'N°14', 'ANEL')).toBe('PAI-14')
+  expect(await cod4('PAI', null, '45cm', 'COLAR')).toBe('PAI-45CM')
+  expect(await cod4('PAI', null, null, null)).toBe('PAI')
+  expect(await filho('PAI', null, 'V12 40CM')).toBe('PAI-V12-40CM') // a de 3 argumentos não mudou
+})
+
+test('conjunto: a corrente do kit recebe corrente_kit_id; o resto não; os códigos são -S/-40/-45', async () => {
+  await ana()
+  const id = await salvar(conjunto())
+  const v = (await db.query('select x.codigo, x.tamanho, k.codigo as corrente from cadastro_variacoes x left join cadastro_correntes_kit k on k.id = x.corrente_kit_id where x.produto_id=$1 order by x.ordem', [id])).rows
+  expect(v).toEqual([
+    { codigo: 'TS2659-S', tamanho: 'Sem Corrente', corrente: null },
+    { codigo: 'TS2659-40', tamanho: 'V12 40CM', corrente: 'COR-V12-40cm' },
+    { codigo: 'TS2659-45', tamanho: 'V12 45CM', corrente: 'COR-V12-45cm' },
+  ])
+  // Maiúsculas e minúsculas não importam; em outro tipo de peça "V12 40CM" é só um tamanho, sem kit.
+  const o = await salvar(produto({ codigo: 'OUT', categoria: 'COLAR', variacoes: [{ tamanho: 'v12 40cm' }] }))
+  expect((await one('select corrente_kit_id from cadastro_variacoes where produto_id=$1', [o])).corrente_kit_id).toBeNull()
+  const m = await salvar(conjunto({ codigo: 'TS2', variacoes: [{ tamanho: 'sem corrente' }, { tamanho: 'v12 40cm' }] }))
+  expect((await precos(m)).map((x) => [x.codigo, x.kit])).toEqual([['TS2-S', false], ['TS2-40', true]])
+})
+
+test('conjunto: o preço do kit é o da Sem Corrente + a corrente (143,59 + 36,90 = 180,49), e o custo soma o da corrente', async () => {
+  await ana()
+  // multiplicador 30,23: venda 143,59 e custo 65,07 (30,23 x 4,75 e 30,23 x 4,52 / 2,1)
+  const id = await salvar(conjunto({ multiplicador: 30.23 }))
+  expect(await precos(id)).toEqual([
+    { codigo: 'TS2659-S', tamanho: 'Sem Corrente', kit: false, corrente_codigo: null, venda: '143.59', custo: '65.07', preco_proprio: false },
+    { codigo: 'TS2659-40', tamanho: 'V12 40CM', kit: true, corrente_codigo: 'COR-V12-40cm', venda: '180.49', custo: '88.13', preco_proprio: false },
+    { codigo: 'TS2659-45', tamanho: 'V12 45CM', kit: true, corrente_codigo: 'COR-V12-45cm', venda: '181.34', custo: '88.66', preco_proprio: false },
+  ])
+  // Preço próprio na Sem Corrente vale para o kit (a soma parte dele); preço próprio no kit vale por cima de tudo.
+  await salvar(conjunto({ id, multiplicador: 30.23, variacoes: [{ tamanho: 'Sem Corrente', preco_venda_proprio: 150 }, { tamanho: 'V12 40CM' }, { tamanho: 'V12 45CM', preco_venda_proprio: 200 }] }))
+  expect((await precos(id)).map((x) => [x.venda, x.preco_proprio])).toEqual([['150.00', true], ['186.90', false], ['200.00', true]])
+  // Com duas cores, cada kit soma a Sem Corrente da própria cor.
+  const c = await salvar(conjunto({
+    codigo: 'TS3', multiplicador: 10,
+    variacoes: [{ cor: 'Prata', codigo_cor: 'TS3R', tamanho: 'Sem Corrente' }, { cor: 'Prata', codigo_cor: 'TS3R', tamanho: 'V12 40CM' },
+                { cor: 'Dourado', codigo_cor: 'TS3D', tamanho: 'Sem Corrente', preco_venda_proprio: 60 }, { cor: 'Dourado', codigo_cor: 'TS3D', tamanho: 'V12 40CM' }],
+  }))
+  expect((await precos(c)).map((x) => [x.codigo, x.venda])).toEqual([['TS3R-S', '47.50'], ['TS3R-40', '84.40'], ['TS3D-S', '60.00'], ['TS3D-40', '96.90']])
+})
+
+test('conjunto: kit sem a "Sem Corrente" da mesma cor é recusado; sem kit, só a Sem Corrente passa', async () => {
+  await ana()
+  const msg = /Para vender com corrente, marque também “Sem corrente”\./
+  await recusa(() => salvar(conjunto({ variacoes: [{ tamanho: 'V12 40CM' }] })), msg)
+  await recusa(() => salvar(conjunto({ variacoes: [{ tamanho: 'Sem Corrente' }, { tamanho: 'V12 40CM' }, { cor: 'Dourado', codigo_cor: 'TS2659D', tamanho: 'V12 45CM' }] })), msg)
+  expect(Number((await one('select count(*) as n from cadastro_produtos')).n)).toBe(0)
+  const id = await salvar(conjunto({ variacoes: [{ tamanho: 'Sem Corrente' }] }))
+  expect((await precos(id)).map((x) => x.kit)).toEqual([false])
+  // Editar: tirar a Sem Corrente e deixar o kit também é recusado.
+  await recusa(() => salvar(conjunto({ id, variacoes: [{ tamanho: 'V12 45CM' }] })), msg)
+})
+
+test('correntes do kit: a equipe lê, só o gestor escreve, ninguém apaga; anon não lê; as duas de partida têm os ids e preços da Olist', async () => {
+  await ana()
+  expect((await db.query('select tamanho, codigo, olist_id, preco_venda::text as venda, preco_custo::text as custo, ativo from cadastro_correntes_kit order by tamanho')).rows).toEqual([
+    { tamanho: 'V12 40CM', codigo: 'COR-V12-40cm', olist_id: '352363335', venda: '36.90', custo: '23.06', ativo: true },
+    { tamanho: 'V12 45CM', codigo: 'COR-V12-45cm', olist_id: '352363338', venda: '37.75', custo: '23.59', ativo: true },
+  ])
+  await recusa(() => one("insert into cadastro_correntes_kit(tamanho,codigo,olist_id,preco_venda,preco_custo) values ('V12 50CM','X','1',1,1)"), /row-level security/)
+  expect((await db.query('update cadastro_correntes_kit set preco_venda=1 returning id')).rows).toHaveLength(0)
+  await recusa(() => one('delete from cadastro_correntes_kit'), /permission denied/)
+  await gestor()
+  expect((await db.query("update cadastro_correntes_kit set preco_venda=40 where tamanho='V12 40CM' returning id")).rows).toHaveLength(1)
+  await recusa(() => one('delete from cadastro_correntes_kit'), /permission denied/)
+  await recusa(() => one("insert into cadastro_correntes_kit(tamanho,codigo,olist_id,preco_venda,preco_custo) values ('v12 40cm','Y','2',1,1)"), /duplicate key/)
+  await db.exec('reset role')
+  await db.exec('set local role anon')
+  await recusa(() => one('select * from cadastro_correntes_kit'), /permission denied/)
+  await recusa(() => one("select cadastro_codigo_variacao('A',null,'B','COLAR')"), /permission denied/)
+  await db.exec('reset role')
+})
+
+test('corrente desativada não vira kit: a variação fica comum', async () => {
+  await comoDono("update cadastro_correntes_kit set ativo=false where tamanho='V12 45CM'")
+  await ana()
+  const id = await salvar(conjunto())
+  expect((await precos(id)).map((x) => x.kit)).toEqual([false, true, false])
+})
