@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Cadastro: conferência na Olist e ajustes (08/12/2026) — ajustes no ar (migration `20261210100000_cadastro_v3_ajustes.sql` aplicada); **conferência na Olist pronta, falta o Gustavo gravar `OLIST_TOKEN` e o "sim" para publicar a função `olist`**
+## Cadastro: conferência na Olist e ajustes (08/12/2026) — ajustes no ar (migration `20261210100000_cadastro_v3_ajustes.sql` aplicada); conferência na Olist no ar (`OLIST_TOKEN` gravado, função `olist` publicada em 08/12)
 
 - **Ajustes:** variação "Tamanho da pedra" (medida, código no fim: AN340-SF-4MM-14; o detalhe some quando a peça varia por ela); anel com "Espessura do aro" (guia de frente e de lado); colar com "Pingente: espessura"; corrente/pulseira/tornozeleira sem "Modelo"; brinco sem "Fecho"; cor Granada voltou a ser **Cereja** (CE).
 - **Olist (estoque):** função Edge nova `olist` (`conferir_codigos`, só leitura, qualquer pessoa da equipe; regra em `supabase/functions/_shared/olist.ts`): pesquisa cada código na API v2, compara **exato** (parte do código não conta), lê todas as páginas, ativo ou inativo, pai/variação/simples; limite 60/min com espera e nova tentativa; qualquer falha vai para `falhas` e **nunca** vira "não existe".
