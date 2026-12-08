@@ -15,6 +15,9 @@
 //                    Bling, soma as peças (PATCH só de itens), relê e devolve o total do Bling.
 //   buscar_produto  (qualquer pessoa da equipe) codigo → { ok, encontrado, nome?, preco? }: acha o produto no Bling pelo código
 //                    exato (cadastro de produtos: avisa se o código já existe). Não grava nada.
+//   sincronizar     (só o agendamento, com x-cron-secret igual ao CRON_SECRET, ou o gestor) → lê todos os produtos ativos do Bling e
+//                    atualiza a cópia `bling_produtos` (produto que sumiu ganha sumiu_em; nada é apagado). Se o Bling falhar, a
+//                    tabela fica como estava. Lista grande: guarda a página em que parou e a próxima chamada continua.
 // Com pedido_id, vale quem VÊ o pedido (RLS, com o login de quem chamou); sem ele, só o gestor.
 // Saída: { ok: true, ... } ou { erro } em português simples, com status 4xx/5xx.
 // Segredos (só no painel do Supabase): BLING_CLIENT_ID e BLING_CLIENT_SECRET.
@@ -25,6 +28,7 @@ import {
   dataHoje, ErroBling, juntarItens, limparCodigo, linhasDoJunto, MAX_LINHAS, nomeSituacao, observacaoPedido, podeAlterar, precisaRenovar,
   renovarToken, totalDasLinhas, totalDoJunto, trocarCodigo, urlAutorizar, type Conexao, type FetchFn, type PedidoBling, type ProdutoBling,
 } from "../_shared/bling.ts"
+import { sincronizarProdutos, type BancoBling } from "../_shared/bling-tabela.ts"
 
 type Item = { sku?: unknown; codigo?: unknown; qtd?: unknown; valor?: unknown }
 type Corpo = {
@@ -165,14 +169,32 @@ async function registrarAdicao(sb: Admin, a: { pedidoId: string | null; bling: P
   return (await sb.from("bling_pedidos").insert({ pedido_id: a.pedidoId, bling_id: a.bling.id, bling_numero: a.bling.numero, itens: a.itens, total: a.total, criado_por: a.quem })).error
 }
 
+// Escrita na cópia local: só aqui, com service_role (o app não grava).
+function bancoBling(sb: Admin): BancoBling {
+  const ok = (r: { error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message) }
+  return {
+    lerEstado: async () => {
+      const { data, error } = await sb.from("bling_sincronizacao").select("pagina_proxima, ciclo_inicio, ciclo_total").eq("id", true).maybeSingle()
+      if (error) throw new Error(error.message)
+      return (data ?? { pagina_proxima: 1, ciclo_inicio: null, ciclo_total: 0 }) as { pagina_proxima: number; ciclo_inicio: string | null; ciclo_total: number }
+    },
+    gravarLote: async (linhas) => ok(await sb.from("bling_produtos").upsert(linhas, { onConflict: "codigo" })),
+    marcarSumidos: async (antesDe) => ok(await sb.from("bling_produtos").update({ sumiu_em: new Date().toISOString() }).is("sumiu_em", null).lt("atualizado_em", antesDe)),
+    gravarSincronizacao: async (s) => ok(await sb.from("bling_sincronizacao").update(s).eq("id", true)),
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors })
   if (req.method !== "POST") return json({ erro: "Método não permitido" }, 405)
 
+  // O agendamento (pg_cron) chega sem login, com o CRON_SECRET; ele só pode pedir `sincronizar`.
+  const segredo = Deno.env.get("CRON_SECRET")
+  const doAgendamento = !!segredo && req.headers.get("x-cron-secret") === segredo
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "")
-  if (!jwt) return json({ erro: "Entre no app para fazer isso." }, 401)
+  if (!jwt && !doAgendamento) return json({ erro: "Entre no app para fazer isso." }, 401)
   const eu = comoUsuario(req)
-  const { data: gestor, error: erroGestor } = await eu.rpc("sou_gestor")
+  const { data: gestor, error: erroGestor } = doAgendamento ? { data: true, error: null } : await eu.rpc("sou_gestor")
   if (erroGestor) return json({ erro: "Entre no app para fazer isso." }, 401)
   const ehGestor = gestor === true
 
@@ -181,6 +203,12 @@ Deno.serve(async (req) => {
     const acao = corpo.acao ?? ""
     const sb = admin()
     const soGestor = () => { if (!ehGestor) throw new ErroBling("Só o gestor pode fazer isso.", 403) }
+    if (doAgendamento && acao !== "sincronizar") return json({ erro: "O agendamento só pode sincronizar." }, 403)
+
+    if (acao === "sincronizar") {
+      soGestor()
+      return json({ ok: true, ...(await sincronizarProdutos(f, await tokenValido(sb), bancoBling(sb))) })
+    }
 
     if (acao === "conectar_inicio") {
       soGestor()

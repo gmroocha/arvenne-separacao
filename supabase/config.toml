@@ -10,3 +10,8 @@ verify_jwt = false
 # olist também é chamado pelo agendamento (pg_cron, ação sincronizar) com o CRON_SECRET; o código confere quem chama.
 [functions.olist]
 verify_jwt = false
+
+# bling também é chamado pelo agendamento (pg_cron, ação sincronizar) com o CRON_SECRET; o código confere quem chama
+# (sem login e sem o segredo certo responde 401; com o segredo, só a ação sincronizar).
+[functions.bling]
+verify_jwt = false

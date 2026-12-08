@@ -22,7 +22,7 @@ function consulta(banco, tabela, onEscrever) {
     if (q.op === 'insert') { alvo.push({ ...q.dados }); onEscrever?.(['insert', tabela, q.dados]); return { data: null, error: sim.falhaInsert?.[tabela] ?? null } }
     if (q.op === 'upsert') {
       for (const d of [].concat(q.dados)) {
-        const chave = tabela === 'bling_codigos' ? 'sku' : 'id'
+        const chave = tabela === 'bling_codigos' ? 'sku' : tabela === 'bling_produtos' ? 'codigo' : 'id'
         const l = alvo.find((x) => x[chave] === d[chave])
         if (l) Object.assign(l, d); else alvo.push({ ...d })
       }
@@ -38,6 +38,8 @@ function consulta(banco, tabela, onEscrever) {
     delete: () => { q.op = 'delete'; return b },
     eq: (c, v) => { q.filtros.push((l) => l[c] === v); return b },
     gt: (c, v) => { q.filtros.push((l) => l[c] > v); return b },
+    is: (c, v) => { q.filtros.push((l) => (l[c] ?? null) === v); return b },
+    lt: (c, v) => { q.filtros.push((l) => l[c] < v); return b },
     in: (c, v) => { q.filtros.push((l) => v.includes(l[c])); return b },
     order: (c) => { q.ordem = c; return b },
     limit: (n) => { q.max = n; return b },
@@ -91,6 +93,8 @@ beforeEach(() => {
     bling_conexao: [{ id: true, access_token: 'tok', refresh_token: 'ref', expira_em: mais(5), contato_id: 77, contato_nome: 'Arvenne', estado_oauth: null, estado_expira: null }],
     bling_codigos: [{ sku: 'AN-1', codigo_bling: 'ANEL-001' }],
     bling_pedidos: [],
+    bling_produtos: [],
+    bling_sincronizacao: [{ id: true, ultima_em: null, total: 0, pagina_proxima: 1, ciclo_inicio: null, ciclo_total: 0, erro: null }],
     equipe: [{ id: 'm1', nome: 'Ana' }],
   }
   sim.doUsuario = { pedidos: [{ id: PEDIDO, numero: 'W0007', cliente_nome: 'Maria', pedido_fornecedor_em: null }] }
@@ -483,4 +487,37 @@ test('buscar_produto: erro do Bling e Bling fora do ar voltam em português; pro
   r = await ler(await chamar({ acao: 'buscar_produto', codigo: 'ANEL-001' }))
   expect(r.status).toBe(502)
   expect(r.erro).toBe('Não consegui falar com o Bling agora. Tente de novo em instantes.')
+})
+
+// Sincronização da cópia local (bling_produtos): gestor ou agendamento (x-cron-secret); o agendamento só pode sincronizar.
+const doCron = (corpo, segredo = 'x') => sim.handler(new Request('https://edge.ficticia.test', { method: 'POST', headers: { 'x-cron-secret': segredo }, body: JSON.stringify(corpo) }))
+
+test('sincronizar: o agendamento (sem login, com o CRON_SECRET) grava a lista do Bling; sem o segredo certo, 401; o segredo só vale para sincronizar', async () => {
+  expect((await ler(await doCron({ acao: 'sincronizar' }, 'errado'))).status).toBe(401)
+  expect((await ler(await doCron({ acao: 'preparar', itens: [{ sku: 'A', qtd: 1 }] }))).status).toBe(403)
+  expect((await ler(await doCron({ acao: 'contatos', busca: 'abc' }))).status).toBe(403)
+  expect(sim.bling).toHaveLength(0)
+  const r = await ler(await doCron({ acao: 'sincronizar' }))
+  expect(r).toMatchObject({ status: 200, ok: true, completo: true, total: 2 })
+  const lista = sim.bling.filter((c) => c.caminho.endsWith('/produtos'))
+  expect(lista).toHaveLength(1)
+  expect(lista[0].consulta.get('criterio')).toBe('2')
+  expect(lista[0].consulta.get('pagina')).toBe('1')
+  expect(lista[0].auth).toBe('Bearer tok')
+  expect(sim.tabelas.bling_produtos.map((p) => [p.codigo, p.nome, p.preco, p.sumiu_em])).toEqual([['ANEL-001', 'Anel Liso', 12.5, null], ['BR-2', 'Brinco', 8, null]])
+  expect(sim.tabelas.bling_sincronizacao[0]).toMatchObject({ total: 2, erro: null, pagina_proxima: 1 })
+  expect(sim.tabelas.bling_sincronizacao[0].ultima_em).toBeTruthy()
+})
+
+test('sincronizar: gestor pode, funcionária não; Bling com erro não mexe na tabela e anota o erro', async () => {
+  sim.gestor = false
+  expect((await ler(await chamar({ acao: 'sincronizar' }))).status).toBe(403)
+  expect(sim.bling).toHaveLength(0)
+  sim.gestor = true
+  vi.stubGlobal('fetch', blingFalso({ 'GET /Api/v3/produtos': { status: 500, corpo: { error: { type: 'INTERNAL' } } } }))
+  const r = await ler(await chamar({ acao: 'sincronizar' }))
+  expect(r.status).toBe(502)
+  expect(sim.tabelas.bling_produtos).toHaveLength(0)
+  expect(sim.tabelas.bling_sincronizacao[0].erro).toMatch(/com problema/)
+  expect(sim.tabelas.bling_sincronizacao[0].ultima_em).toBeNull()
 })

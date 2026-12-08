@@ -479,6 +479,80 @@ test("Enviar e Enter conferem Bling e Olist sem sair do campo; Bling sem o códi
   expect(sim.bloqueadas).toEqual([])
 })
 
+// Conferência instantânea: com as cópias locais (bling_produtos e olist_produtos) frescas, digitar o código lê só o banco (uma chamada
+// `cadastro_codigo_info`), sem acionar função Edge nenhuma; produto que não está na cópia (recém-criado) vai ao Bling ao vivo; salvar
+// continua conferindo tudo ao vivo na Olist.
+test("cópias frescas: conferir o código não chama o Bling nem a Olist; fora da cópia do Bling vai ao vivo; salvar confere ao vivo na Olist", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  await sim.banco.query("update bling_sincronizacao set ultima_em = now(), total = 2")
+  await sim.banco.query("insert into bling_produtos (codigo, codigo_original, nome, preco, situacao, id_bling) values ('AN920', 'AN920', 'ANEL FRESCO', 9.5, 'A', '1'), ('AN920-CR', 'AN920-CR', 'ANEL FRESCO CR', 9.5, 'A', '2')")
+  await sim.banco.query("update olist_sincronizacao set ultima_em = now(), total = 1")
+  await sim.banco.query("insert into olist_produtos (codigo, codigo_original, nome, situacao, tipo, id_olist) values ('AN3543', 'AN3543', 'Anel 2 Corações', 'I', 'P', '5')")
+  sim.bling.produtos = { AN921: { nome: "ANEL RECEM CRIADO", preco: 4 } } // só existe ao vivo
+  const salvarBtn = page.getByRole("button", { name: "Salvar produto" })
+  const rpcs = []
+  page.on("request", (r) => { const m = r.url().match(/\/rest\/v1\/rpc\/(cadastro_codigo_info|cadastro_olist_conferir)$/); if (m) rpcs.push(m[1]) })
+
+  // 1) Bling e Olist pela cópia: nome e multiplicador do Bling, os dois vistos, nenhuma Edge, uma só chamada ao banco para o código.
+  await codigo(page).fill("an920")
+  await codigo(page).press("Enter")
+  await expect(page.getByRole("status").filter({ hasText: /Bling\s*·\s*Olist/ })).toBeVisible()
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Anel Fresco")
+  await expect(page.getByLabel("Multiplicador", { exact: true })).toHaveValue("9,5")
+  await expect.poll(() => rpcs.filter((r) => r === "cadastro_codigo_info").length).toBe(1)
+  expect(rpcs.filter((r) => r === "cadastro_olist_conferir")).toEqual([]) // o pedaço da Olist veio na mesma chamada
+  expect(sim.bling.chamadas).toEqual([])
+  expect(sim.olist.chamadas).toEqual([])
+  await cap(page, "copias-frescas", info)
+
+  // 2) Digitando (sem Enter): a Olist responde pela cópia depois de 600 ms parado e bloqueia; ainda nenhuma Edge.
+  await codigo(page).fill("an3543")
+  await expect(page.getByRole("alert").filter({ hasText: "já está na Olist" })).toHaveText("AN3543 já está na Olist")
+  expect(sim.olist.chamadas).toEqual([])
+  expect(sim.bling.chamadas).toEqual([])
+
+  // 3) Código que a cópia do Bling não tem (recém-criado lá): confere ao vivo no Bling (uma chamada); a Olist segue pela cópia.
+  await codigo(page).fill("an921")
+  await codigo(page).press("Enter")
+  await expect(page.getByRole("status").filter({ hasText: /Bling\s*·\s*Olist/ })).toBeVisible()
+  expect(sim.bling.chamadas.map((c) => [c.acao, c.codigo])).toEqual([["buscar_produto", "AN921"]])
+  expect(sim.olist.chamadas).toEqual([])
+
+  // 4) Salvar um produto: a Olist é conferida AO VIVO (a cópia nunca vale ao salvar).
+  await codigo(page).fill("an920")
+  await codigo(page).press("Enter")
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Anel Fresco")
+  await tipo(page, "Anel")
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
+  await gaveta(page, "Cores").getByRole("button", { name: "Safira", exact: true }).click()
+  await gaveta(page, "Cores").getByRole("button", { name: "Pronto (1)" }).click()
+  await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
+  expect(sim.olist.chamadas).toEqual([]) // até aqui, tudo pela cópia
+  await salvarBtn.click()
+  await expect(toast(page, "AN920 salvo")).toBeVisible({ timeout: 15_000 })
+  expect(sim.olist.pedidos.length).toBeGreaterThan(0)
+  expect(sim.olist.pedidos.every((p) => p.ao_vivo === true)).toBe(true)
+  expect(sim.olist.chamadas.flat()).toContain("AN920")
+  expect(sim.bloqueadas).toEqual([])
+})
+
+// Cópia velha (sem sincronização, ou com mais de 2 h no Bling e 30 min na Olist): a tela confere ao vivo, como antes.
+test("cópias velhas: a conferência volta a ir ao vivo (Bling com mais de 2 h, Olist com mais de 30 min)", async ({ page, context, baseURL }) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  await sim.banco.query("update bling_sincronizacao set ultima_em = now() - interval '3 hours'")
+  await sim.banco.query("insert into bling_produtos (codigo, codigo_original, nome, preco, situacao, id_bling) values ('AN930', 'AN930', 'NOME DA COPIA', 1, 'A', '1')")
+  await sim.banco.query("update olist_sincronizacao set ultima_em = now() - interval '45 minutes'")
+  sim.bling.produtos = { AN930: { nome: "NOME AO VIVO", preco: 2 } }
+  await codigo(page).fill("an930")
+  await codigo(page).press("Enter")
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Nome ao Vivo")
+  expect(sim.bling.chamadas.map((c) => c.acao)).toEqual(["buscar_produto"])
+  await expect.poll(() => sim.olist.chamadas.flat().includes("AN930")).toBe(true)
+})
+
 // Leitor de código de barras: detector falso (o real é o do navegador ou o zxing-wasm) devolve o código no terceiro quadro.
 test("leitor de código de barras: lê, mostra o código grande, Usar preenche e confere; fechar desliga a câmera", async ({ page, context, baseURL }, info) => {
   await page.addInitScript(() => {
