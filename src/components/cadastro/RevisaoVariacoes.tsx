@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { lerDecimal, rotuloVariacao, type LinhaVariacao } from "@/lib/cadastro"
+import { lerDecimal, mascaraMultiplicador, rotuloVariacao, type LinhaVariacao } from "@/lib/cadastro"
 import { numeroParaTexto } from "@/lib/formato"
 
 export type Tirada = { id: string; rotulo: string }
@@ -88,7 +88,7 @@ export default function RevisaoVariacoes({ linhas, codigoDe, multiplicador, prop
               <Label htmlFor="mult-var">Multiplicador desta variação</Label>
               <Input
                 id="mult-var" className="h-11 text-base tabular-nums lg:h-9" inputMode="decimal" autoComplete="off" placeholder={exibir(multiplicador)}
-                aria-invalid={invalido} value={proprio ?? ""} onChange={(e) => aoMudarProprio(linha.id, e.target.value)}
+                aria-invalid={invalido} value={proprio ?? ""} onChange={(e) => aoMudarProprio(linha.id, mascaraMultiplicador(e.target.value))}
               />
               <p className="text-xs text-muted-foreground">Vazio = o do produto (× {exibir(multiplicador) || "—"}).</p>
             </div>

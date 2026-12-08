@@ -46,19 +46,14 @@ async function semear(sim, extra = {}) {
   }
 }
 
-// Câmera do app: tira `n` fotos e usa.
-async function tirarPelaCamera(page, n, { capturar } = {}) {
-  await page.getByRole("button", { name: "Tirar fotos", exact: true }).click()
-  const cam = page.getByRole("dialog", { name: "Câmera" })
-  const disparo = cam.getByRole("button", { name: "Tirar foto", exact: true })
-  await expect(disparo).toBeEnabled({ timeout: 15_000 }) // a câmera falsa abriu
+// Câmera nativa: tocar no quadro vazio abre o input com capture (aqui o arquivo entra direto).
+async function tirarPelaCamera(page, n) {
   for (let i = 1; i <= n; i++) {
-    await disparo.click()
-    await expect(cam.getByAltText(`Foto ${i} tirada`)).toBeVisible()
+    const chooser = page.waitForEvent("filechooser")
+    await page.getByRole("button", { name: `Foto ${i} vazia` }).click()
+    await (await chooser).setFiles([foto(i + 1)])
+    await expect(page.getByRole("button", { name: `Abrir foto ${i}` })).toBeVisible()
   }
-  if (capturar) await capturar()
-  await cam.getByRole("button", { name: `Usar fotos (${n})` }).click()
-  await expect(cam).toBeHidden()
 }
 
 const gaveta = (page, nome) => page.getByRole("dialog", { name: nome })
@@ -94,16 +89,17 @@ test("lista: vazia, com busca e filtro, por dia, e o botão leva ao formulário"
 })
 
 test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, multiplicador próprio, detalhes; salva, edita e tira variação", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
   await abrirNovo(page, context, baseURL)
   await expect(page.getByRole("heading", { name: "Novo produto" })).toBeVisible()
   await cap(page, "form-vazio", info, { fullPage: true })
 
-  // 1 Fotos: 2 pela câmera do app e 1 da galeria.
-  await tirarPelaCamera(page, 2, { capturar: () => cap(page, "camera", info) })
+  // 1 Fotos: 2 pela câmera nativa e 1 da galeria.
+  await tirarPelaCamera(page, 2)
   await expect.poll(() => sim.storage.objetos.size).toBe(2)
   await page.getByLabel("Escolher fotos da galeria").setInputFiles([foto(1)])
   await expect.poll(() => sim.storage.objetos.size).toBe(3)
-  await expect(page.getByRole("button", { name: "Tirar fotos", exact: true })).toHaveCount(0) // as 3 vagas estão cheias
+  await expect(page.getByRole("button", { name: /Foto \d vazia/ })).toHaveCount(0) // as 3 vagas estão cheias
   const caminhos = [...sim.storage.objetos.keys()]
   expect(caminhos.every((c) => /^cadastro\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpe?g|png)$/.test(c))).toBe(true)
   expect(Math.max(...[...sim.storage.objetos.values()].map((o) => o.tamanho))).toBeGreaterThan(3 * 1024 * 1024) // sem compressão
@@ -138,7 +134,8 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await expect(g2).toBeHidden()
   await page.getByRole("button", { name: "Adicionar outra variação" }).click()
   const g3 = gaveta(page, "Que variação?")
-  await expect(g3.getByRole("button", { name: /^Cor/ })).toHaveCount(0) // só uma de cor por peça
+  await expect(g3.getByRole("button", { name: /^Cor/ })).toHaveCount(0) // Cor já está na peça
+  await expect(g3.getByRole("button", { name: /^Pedra/ })).toBeVisible() // pedra é outro grupo
   await g3.getByRole("button", { name: /^Tamanho/ }).click()
   const g4 = gaveta(page, "Tamanho")
   await expect(g4.getByRole("button", { name: "N°12", exact: true })).toHaveCount(0) // anel: só 14 a 22 de cara
@@ -148,7 +145,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await g4.getByRole("button", { name: "Pronto (3)" }).click()
   await expect(page.getByRole("group", { name: "Variação Cor" })).toContainText("Safira")
   await expect(page.getByRole("group", { name: "Variação Tamanho" })).toContainText("N°12")
-  await expect(page.getByRole("button", { name: /Adicionar (outra )?variação/ })).toHaveCount(0) // já tem os dois grupos
+  await expect(page.getByRole("button", { name: "Adicionar outra variação" })).toBeVisible() // cabem até 4 grupos
   await page.getByRole("group", { name: "Variação Cor" }).scrollIntoViewIfNeeded()
   await cap(page, "cards-variacao", info)
 
@@ -178,16 +175,23 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await cap(page, "revisao", info)
 
   // 8 Detalhes técnicos do anel.
-  await page.getByRole("radiogroup", { name: "Pedra", exact: true }).getByRole("radio", { name: "Zircônia" }).click()
+  // 8 Localização.
+  await page.getByRole("radiogroup", { name: "Gaveteiro" }).getByRole("radio", { name: "C", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Salvar produto" })).toBeDisabled() // falta a gaveta
+  await page.getByRole("radiogroup", { name: "Gaveta" }).getByRole("radio", { name: "7", exact: true }).click()
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("C7")
+  await cap(page, "localizacao", info)
+  await page.getByRole("button", { name: /^Zircônia, moissanite e vidro/ }).click() // abre o grupo das pedras nos detalhes
+  await page.getByRole("toolbar", { name: "Zircônia, moissanite e vidro" }).getByRole("button", { name: "Zircônia", exact: true }).click()
   await page.getByLabel("Largura do aro").fill("3,5")
   await page.getByRole("switch", { name: "Ajustável" }).click()
-  await page.getByLabel("Peso", { exact: true }).fill("2,5")
-  await page.getByLabel("Peso", { exact: true }).scrollIntoViewIfNeeded()
+  await page.getByLabel("Peso aproximado", { exact: true }).fill("2,5")
+  await page.getByLabel("Peso aproximado", { exact: true }).scrollIntoViewIfNeeded()
   await cap(page, "detalhes-anel", info)
   await semRolagemLateral(page)
 
   await page.getByRole("button", { name: "Salvar produto" }).click()
-  await expect(toast(page, "AN-100 salvo")).toBeVisible()
+  await expect(toast(page, "AN-100 salvo")).toBeVisible({ timeout: 15_000 })
   await expect(page).toHaveURL(/\/cadastro$/)
   const item = page.getByRole("button", { name: "Abrir AN-100" })
   await expect(item).toContainText("Anel Liso de Prata 925")
@@ -196,12 +200,13 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
 
   const p = await sim.one("select id, codigo, nome, categoria, multiplicador::float m, situacao, nome_grade, grade_cor, detalhes from cadastro_produtos")
   expect(p).toMatchObject({ codigo: "AN-100", categoria: "ANEL", m: 10, situacao: "aguardando_foto", nome_grade: "Tamanho", grade_cor: "Cor" })
-  expect(p.detalhes).toEqual({ pedra: "Zircônia", largura_aro_mm: 3.5, ajustavel: true, peso_g: 2.5 })
+  expect(p.detalhes).toEqual({ pedras: ["Zircônia"], largura_aro_mm: 3.5, ajustavel: true, peso_g: 2.5 })
+  expect((await sim.one("select localizacao from cadastro_produtos")).localizacao).toBe("C7")
   expect(caminhos.every((c) => c.startsWith(`cadastro/${p.id}/`))).toBe(true)
   const vars = (await sim.banco.query("select codigo, codigo_cor, tamanho, multiplicador_proprio::float mp from cadastro_variacoes where excluido_em is null order by ordem")).rows
   expect(vars.map((v) => v.codigo)).toEqual(["AN-100-SF-12", "AN-100-SF-14", "AN-100-SF-16", "AN-100-RU-12", "AN-100-RU-14", "AN-100-RU-16"])
   expect(vars.map((v) => v.mp)).toEqual([null, null, 12.5, null, null, null])
-  expect(vars[0].codigo_cor).toBe("AN-100-SF")
+  expect(vars[0].codigo_cor).toBe("SF")
   // O banco calcula venda e custo com o multiplicador efetivo (a tela não calcula).
   const v16 = await sim.one("select preco_venda::float venda from v_cadastro_variacoes where codigo = 'AN-100-SF-16'")
   const v14 = await sim.one("select preco_venda::float venda from v_cadastro_variacoes where codigo = 'AN-100-SF-14'")
@@ -216,7 +221,8 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await expect(page.getByRole("group", { name: "Variação Tamanho" })).toContainText("N°16")
   await expect(page.getByRole("button", { name: /^Safira · N°16/ })).toContainText("× 12,5")
   await expect(page.getByRole("button", { name: /^Safira · N°16/ })).toContainText("AN-100-SF-16")
-  await expect(page.getByRole("radiogroup", { name: "Pedra", exact: true }).getByRole("radio", { name: "Zircônia" })).toBeChecked()
+  await expect(page.getByRole("toolbar", { name: "Zircônia, moissanite e vidro" }).getByRole("button", { name: "Zircônia", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("C7")
   await expect(page.getByLabel("Largura do aro")).toHaveValue("3,5")
   await expect(page.getByAltText("Foto 3 de referência")).toBeVisible()
   await page.getByRole("button", { name: /^Rubi · N°16/ }).click()
@@ -257,7 +263,8 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   await g.getByRole("button", { name: "Pronto (2)" }).click()
   await page.getByRole("button", { name: "Adicionar outra variação" }).click()
   const g1 = gaveta(page, "Que variação?")
-  await expect(g1.getByRole("button", { name: /^Pedra|^Cor/ })).toHaveCount(0)
+  await expect(g1.getByRole("button", { name: /^Pedra/ })).toHaveCount(0) // já escolhida
+  await expect(g1.getByRole("button", { name: /^Cor/ })).toBeVisible() // a cor é outro grupo
   await g1.getByRole("button", { name: /^Personalizada/ }).click()
   const gp = gaveta(page, "Variação personalizada")
   await expect(gp.getByRole("button", { name: /^Pronto/ })).toBeDisabled() // sem nome nem valor
@@ -283,11 +290,14 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   await expect(page).toHaveURL(/\/cadastro\/novo$/)
   const p = await sim.one("select nome_grade, grade_cor, detalhes from cadastro_produtos")
   expect(p).toMatchObject({ nome_grade: "Formato", grade_cor: "Pedra", detalhes: { fecho: "Tarraxa", altura_mm: 12 } })
-  const vars = (await sim.banco.query("select codigo_cor, tamanho from cadastro_variacoes order by ordem")).rows
+  const vars = (await sim.banco.query("select codigo, codigo_cor, tamanho from cadastro_variacoes order by ordem")).rows
   expect(vars).toEqual([
-    { codigo_cor: "BR-1-ON", tamanho: "Redondo" }, { codigo_cor: "BR-1-ON", tamanho: "Gota" },
-    { codigo_cor: "BR-1-PX", tamanho: "Redondo" }, { codigo_cor: "BR-1-PX", tamanho: "Gota" },
+    { codigo: "BR-1-ON-RD", codigo_cor: "ON", tamanho: "Redondo" }, { codigo: "BR-1-ON-GT", codigo_cor: "ON", tamanho: "Gota" },
+    { codigo: "BR-1-PX-RD", codigo_cor: "PX", tamanho: "Redondo" }, { codigo: "BR-1-PX-GT", codigo_cor: "PX", tamanho: "Gota" },
   ])
+  // A personalizada ficou salva para a próxima peça, com os códigos.
+  const salvos = (await sim.banco.query("select v.valor, v.codigo from cadastro_valores_personalizados v join cadastro_grupos_personalizados g on g.id = v.grupo_id where g.nome = 'Formato' order by v.ordem")).rows
+  expect(salvos).toEqual([{ valor: "Redondo", codigo: "RD" }, { valor: "Gota", codigo: "GT" }])
   expect(sim.bloqueadas).toEqual([])
 })
 

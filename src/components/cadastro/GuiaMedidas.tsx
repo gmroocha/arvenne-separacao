@@ -73,11 +73,25 @@ function Corrente({ m, comPingente }: P & { comPingente?: boolean }) {
       <Guia x1={16} y1={68} x2={16} y2={96} /><Guia x1={316} y1={68} x2={316} y2={96} />
       <Cota marcador={m} x1={253} y1={34} x2={317} y2={34} /><Rotulo x={285} y={26} ancora="middle">Extensor</Rotulo>
       <Guia x1={253} y1={52} x2={253} y2={30} />
-      {/* elo ampliado */}
-      <ellipse cx={86} cy={160} rx={46} ry={28} /><ellipse cx={86} cy={160} rx={30} ry={12} />
-      <Cota marcador={m} x1={116} y1={160} x2={132} y2={160} /><Rotulo x={140} y={164}>Espessura</Rotulo>
-      <Legenda x={86} y={202}>elo ampliado</Legenda>
-      {comPingente && <Legenda x={240} y={170}>pingente: veja o desenho do pingente</Legenda>}
+      {comPingente ? (
+        <>
+          {/* pingente pendurado no meio da corrente */}
+          <path d="M166 66 L166 124" opacity={0.45} strokeDasharray="3 3" />
+          <ellipse cx={166} cy={130} rx={7} ry={5} />
+          <rect x={142} y={136} width={48} height={62} rx={12} /><path d="M166 156 l6 6 l-6 10 l-6 -10 z" />
+          <Guia x1={158} y1={125} x2={122} y2={125} /><Guia x1={142} y1={198} x2={122} y2={198} />
+          <Cota marcador={m} x1={126} y1={125} x2={126} y2={198} /><Rotulo x={118} y={165} ancora="end">Pingente: altura</Rotulo>
+          <Guia x1={142} y1={200} x2={142} y2={214} /><Guia x1={190} y1={200} x2={190} y2={214} />
+          <Cota marcador={m} x1={142} y1={210} x2={190} y2={210} /><Rotulo x={166} y={228} ancora="middle">Pingente: largura</Rotulo>
+        </>
+      ) : (
+        <>
+          {/* elo ampliado */}
+          <ellipse cx={86} cy={160} rx={46} ry={28} /><ellipse cx={86} cy={160} rx={30} ry={12} />
+          <Cota marcador={m} x1={116} y1={160} x2={132} y2={160} /><Rotulo x={140} y={164}>Espessura</Rotulo>
+          <Legenda x={86} y={202}>elo ampliado</Legenda>
+        </>
+      )}
     </>
   )
 }
@@ -188,7 +202,14 @@ const GUIAS: Record<string, Guiado> = {
     desenho: (p) => <Brinco {...p} />, altura: 195,
     campos: [["Altura", "do alto, onde passa a haste, até a ponta de baixo (em mm)."], ["Largura", "no ponto mais largo da peça (em mm)."], ["Tamanho da pedra", "de ponta a ponta da pedra (em mm)."]],
   },
-  COLAR: { desenho: (p) => <Corrente {...p} comPingente />, altura: 210, campos: [...CORRENTE_CAMPOS.filter((c) => c[0] !== "Espessura"), ["Elo", "o desenho do elo ampliado mostra a espessura da corrente (em mm)."]] },
+  COLAR: {
+    desenho: (p) => <Corrente {...p} comPingente />, altura: 236,
+    campos: [
+      ...CORRENTE_CAMPOS.filter((c) => c[0] !== "Espessura"),
+      ["Pingente: altura", "do alto da argolinha até a base do pingente (em mm)."],
+      ["Pingente: largura", "no ponto mais largo do pingente (em mm)."],
+    ],
+  },
   CORRENTE: { desenho: (p) => <Corrente {...p} />, altura: 210, campos: CORRENTE_CAMPOS.filter((c) => c[0] !== "Extensor") },
   PULSEIRA: { desenho: (p) => <Corrente {...p} />, altura: 210, campos: CORRENTE_CAMPOS },
   PINGENTE: { desenho: (p) => <Pingente {...p} />, altura: 205, campos: PINGENTE_CAMPOS },

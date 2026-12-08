@@ -35,7 +35,7 @@ const POR_CATEGORIA: Record<string, Campo[]> = {
   ],
   PINGENTE: [n("altura_mm", "Altura", "mm"), n("largura_mm", "Largura", "mm"), n("espessura_mm", "Espessura", "mm"), n("passante_mm", "Passante", "mm")],
   PIERCING: [
-    esc("tipo_piercing", "Tipo", TIPOS_PIERCING), n("espessura_haste_mm", "Espessura da haste", "mm"),
+    esc("tipo_piercing", "Tipo de piercing", TIPOS_PIERCING), n("espessura_haste_mm", "Espessura da haste", "mm"),
     n("comprimento_haste_mm", "Comprimento da haste", "mm"), n("diametro_interno_mm", "Diâmetro interno", "mm"),
   ],
   CONJUNTO: [

@@ -35,7 +35,7 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, valor, aoMu
                 <Collapsible key={g.grupo} defaultOpen={marcadas.length > 0} className="group/pedras rounded-lg border">
                   <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:text-sm">
                     <span className="min-w-0 flex-1 truncate">{titulo}</span>
-                    {marcadas.length > 0 && <span className="rounded-full bg-primary px-2 text-xs tabular-nums text-primary-foreground" aria-label={`${marcadas.length} marcadas`}>{marcadas.length}</span>}
+                    {marcadas.length > 0 && <span className="text-muted-foreground tabular-nums">({marcadas.length})</span>}
                     <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/pedras:rotate-180" />
                   </CollapsibleTrigger>
                   <CollapsibleContent className="px-3 pb-3">

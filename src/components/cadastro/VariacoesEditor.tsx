@@ -99,6 +99,7 @@ export default function VariacoesEditor({ categoria, grade, aoMudar, cores, suge
           <Plus /> Adicionar outra variação
         </Button>
       )}
+      {grade.grupos.length >= MAX_GRUPOS && <p className="text-xs text-muted-foreground">Máximo de {MAX_GRUPOS} variações.</p>}
 
       <RespDialog
         aberto={!!gaveta}
