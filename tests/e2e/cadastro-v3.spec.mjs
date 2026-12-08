@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { criarSimulacao } from "../../scripts/simulacao/banco.mjs"
-import { capturarTemas } from "./auxiliar.mjs"
+import { capturarTemas, fotoDeTeste, umaFotoDoProduto } from "./auxiliar.mjs"
 
 // Cadastro v3: variações em até 4 grupos (cor + personalizada salva + tamanho), cor nova escrita na hora, máscara do multiplicador,
 // piercing com detalhes, pedras em grupos e guia "Como medir". Banco em memória; códigos vêm de cadastro_previa / cadastro_salvar.
@@ -91,6 +91,8 @@ test("anel em 3 grupos: cor com cor nova, personalizada com código e tamanho; a
   await linha("Safira · Redondo · N°14").scrollIntoViewIfNeeded()
   await cap(page, "revisao-3-grupos", info)
 
+  await umaFotoDoProduto(page)
+
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "AN335 salvo")).toBeVisible({ timeout: 15_000 })
   const cods = (await sim.banco.query("select codigo from cadastro_variacoes where excluido_em is null order by ordem")).rows.map((r) => r.codigo)
@@ -170,6 +172,8 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   // Piercing não tem guia "Como medir".
   await expect(page.getByRole("button", { name: "Como medir" })).toHaveCount(0)
 
+  await umaFotoDoProduto(page)
+
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "PC-1 salvo")).toBeVisible({ timeout: 15_000 })
   const p = await sim.one("select categoria, localizacao, detalhes from cadastro_produtos")
@@ -247,6 +251,7 @@ test("variação por tamanho da pedra: código no fim e o detalhe some; anel tem
   await g.getByRole("button", { name: "Pronto (2)" }).click()
   await expect(page.getByLabel("Tamanho da pedra", { exact: true })).toHaveCount(0) // cada variação já diz o seu
   await expect(page.getByRole("button", { name: /^6mm/ })).toContainText("AN400-6MM")
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "AN400 salvo")).toBeVisible({ timeout: 15_000 })
   const cods = (await sim.banco.query("select codigo from cadastro_variacoes where excluido_em is null order by ordem")).rows.map((r) => r.codigo)
@@ -293,6 +298,7 @@ test("pingente P/M/G com alturas diferentes: uma aba por tamanho; as cores repet
   await page.getByLabel("Peso aproximado", { exact: true }).fill("3")
   await page.getByText("Medidas de cada variação").evaluate((el) => { el.scrollIntoView({ block: "start" }); window.scrollBy(0, -70) })
   await cap(page, "detalhes-abas-pingente", info)
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "PG9 salvo")).toBeVisible({ timeout: 15_000 })
   expect((await sim.one("select detalhes from cadastro_produtos")).detalhes).toEqual({ pedras: ["Ametista"] })
@@ -351,6 +357,7 @@ test("anel não tem peso; variação por pedra grava a pedra em cada variação 
   await expect(page.getByRole("radio", { name: /^Naturais/ })).toHaveCount(0)
   await page.getByLabel("Largura do aro").fill("2")
   await page.getByRole("switch", { name: "Ajustável" }).click()
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "AN600 salvo")).toBeVisible({ timeout: 15_000 })
   expect((await sim.one("select detalhes from cadastro_produtos")).detalhes).toEqual({ largura_aro_mm: 2, ajustavel: true })
@@ -402,6 +409,7 @@ test("Olist: código do produto, da família (XXX-PAI, XXX-COR) ou de variação
   await gaveta(page, "Cores").getByRole("button", { name: "Safira", exact: true }).click()
   await gaveta(page, "Cores").getByRole("button", { name: "Rubi", exact: true }).click()
   await gaveta(page, "Cores").getByRole("button", { name: "Pronto (2)" }).click()
+  await umaFotoDoProduto(page) // produto novo pede foto (aqui, uma para todas)
   await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
   await page.getByRole("button", { name: "Editar Cor" }).click()
   await gaveta(page, "Cores").getByLabel("Código de Safira").fill("SA")
@@ -437,6 +445,7 @@ test("Enviar e Enter conferem Bling e Olist sem sair do campo; Bling sem o códi
   sim.olist.produtos = { AN3543: { nome: "Anel 2 Corações", tipo: "P" } }
   sim.bling.produtos = { AN903: { nome: "ANEL LISO", preco: 8 } }
   const salvarBtn = page.getByRole("button", { name: "Salvar produto" })
+  await umaFotoDoProduto(page)
   const avisoBling = page.getByRole("alert").filter({ hasText: "Bling" })
 
   // Enviar: confere sem blur; o Bling não tem o código, avisa; a Olist (sem o código) fica com o visto.
@@ -498,6 +507,7 @@ test("cópias frescas: conferir o código não chama o Bling nem a Olist; fora d
   await sim.banco.query("insert into olist_produtos (codigo, codigo_original, nome, situacao, tipo, id_olist) values ('AN3543', 'AN3543', 'Anel 2 Corações', 'I', 'P', '5')")
   sim.bling.produtos = { AN921: { nome: "ANEL RECEM CRIADO", preco: 4 } } // só existe ao vivo
   const salvarBtn = page.getByRole("button", { name: "Salvar produto" })
+  await umaFotoDoProduto(page)
   const rpcs = []
   page.on("request", (r) => { const m = r.url().match(/\/rest\/v1\/rpc\/(cadastro_codigo_info|cadastro_olist_conferir)$/); if (m) rpcs.push(m[1]) })
 
@@ -535,6 +545,7 @@ test("cópias frescas: conferir o código não chama o Bling nem a Olist; fora d
   await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
   await gaveta(page, "Cores").getByRole("button", { name: "Safira", exact: true }).click()
   await gaveta(page, "Cores").getByRole("button", { name: "Pronto (1)" }).click()
+  await umaFotoDoProduto(page)
   await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
   expect(sim.olist.chamadas).toEqual([]) // até aqui, tudo pela cópia
   await salvarBtn.click()
@@ -665,6 +676,7 @@ test("irmãos no Bling: card, usar a base, criar as cores com o código de cada 
   await expect(linha("Rubi")).toContainText("BRP0091-RU")
 
   // 5) Salvar: o banco guarda os códigos próprios com a marca; Rubi voltou ao montado (pai-SIGLA) e fica sem a marca.
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "BRP0091 salvo")).toBeVisible({ timeout: 15_000 })
   const lidas = (await sim.banco.query("select codigo, codigo_proprio, cor from cadastro_variacoes where excluido_em is null order by ordem")).rows
@@ -710,6 +722,7 @@ test("irmãos no Bling: base que é uma cor entra como variação e o produto fi
   await expect(linha("Safira")).toContainText("BRP0093A")
   await expect(linha("Cristal")).toContainText("BRP0093")
   await expect(linha("Rubi")).toContainText("BRP0093R")
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "BRP0093-PAI salvo")).toBeVisible({ timeout: 15_000 })
   const lidas = (await sim.banco.query("select codigo, cor from cadastro_variacoes where excluido_em is null order by codigo")).rows
@@ -748,4 +761,117 @@ test("código completo na gaveta de cores: prévia pai-SIGLA editável quando a 
   await page.getByRole("group", { name: "Variação Cor" }).getByRole("button", { name: "Editar Cor" }).click()
   await expect(gaveta(page, "Cores").getByLabel("Código completo de Safira")).toHaveCount(0)
   await expect(gaveta(page, "Cores").getByText("O código completo de cada combinação se muda em “Confira as variações”.")).toBeVisible()
+})
+
+// Fotos por variação (08/12/2026): o Código é o primeiro campo; peça com variações pede as 3 fotos de cada uma (na gaveta da Confira);
+// "Uma foto serve para todas" volta para a foto do produto, no fim do formulário.
+test("fotos por variação: Código vem primeiro; Salvar espera as 3 fotos de cada variação; o interruptor pede só 1 foto do produto", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  const secoes = await page.getByRole("heading", { level: 3 }).allTextContents()
+  expect(secoes[0]).toMatch(/Código/)
+  expect(secoes.at(-1)).toMatch(/Fotos do produto/)
+  await codigo(page).fill("fv-1")
+  await page.getByLabel("Nome", { exact: true }).fill("Anel Fotos")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("2")
+  await tipo(page, "Anel")
+  const salvarBtn = page.getByRole("button", { name: "Salvar produto" })
+  // Sem variação: vale a foto do produto (1 basta).
+  await expect(salvarBtn).toBeDisabled()
+  await expect(page.getByText("Tire ao menos uma foto.")).toBeVisible()
+
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
+  const g = gaveta(page, "Cores")
+  await g.getByRole("button", { name: "Safira", exact: true }).click()
+  await g.getByRole("button", { name: "Rubi", exact: true }).click()
+  await g.getByRole("button", { name: "Pronto (2)" }).click()
+  await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(2)")
+  const chave = page.getByRole("switch", { name: "Uma foto serve para todas" })
+  await expect(chave).not.toBeChecked() // por variação é o padrão
+  await expect(page.getByText(/As fotos estão em cada variação/)).toBeVisible() // a seção Fotos do produto só avisa
+  await expect(page.getByLabel("Escolher fotos da galeria")).toHaveCount(0)
+  const linha = (r) => page.getByRole("button", { name: new RegExp(`^${r}`) })
+  await expect(linha("Safira")).toContainText("0/3")
+  await expect(page.getByText("Faltam fotos de Safira (0/3).")).toBeVisible()
+  await expect(salvarBtn).toBeDisabled()
+
+  // Gaveta de Safira: as 3 fotos daquela variação (câmera nativa e galeria, o mesmo componente do produto).
+  await linha("Safira").click()
+  const gv = gaveta(page, "FV-1-SF")
+  const chooser = page.waitForEvent("filechooser")
+  await gv.getByRole("button", { name: "Foto 1 vazia" }).click()
+  await (await chooser).setFiles([fotoDeTeste(1)])
+  await expect(gv.getByRole("button", { name: "Abrir foto 1" })).toBeVisible()
+  await expect(gv.getByText("Fotos desta variação (1/3)")).toBeVisible()
+  await cap(page, "variacao-gaveta-1de3", info)
+  await gv.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(2), fotoDeTeste(3)])
+  await expect(gv.getByText("Fotos desta variação (3/3)")).toBeVisible()
+  await expect(gv.getByRole("status", { name: /Enviando/ })).toHaveCount(0)
+  await cap(page, "variacao-gaveta-3de3", info)
+  await gv.getByRole("button", { name: "Pronto", exact: true }).click()
+  await expect(linha("Safira")).toContainText("3/3")
+  await expect(page.getByText("Faltam fotos de Rubi (0/3).")).toBeVisible()
+  await expect(salvarBtn).toBeDisabled()
+
+  await linha("Rubi").click()
+  const gr = gaveta(page, "FV-1-RU")
+  await gr.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(4), fotoDeTeste(5)])
+  await expect(gr.getByText("Fotos desta variação (2/3)")).toBeVisible()
+  await gr.getByRole("button", { name: "Pronto", exact: true }).click()
+  await expect(linha("Rubi")).toContainText("2/3")
+  await expect(page.getByText("Faltam fotos de Rubi (2/3).")).toBeVisible()
+  await page.getByRole("switch", { name: "Uma foto serve para todas" }).scrollIntoViewIfNeeded()
+  await cap(page, "variacao-confira", info)
+  await expect(salvarBtn).toBeDisabled()
+  await linha("Rubi").click()
+  await gr.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(6)])
+  await expect(gr.getByText("Fotos desta variação (3/3)")).toBeVisible()
+  await gr.getByRole("button", { name: "Pronto", exact: true }).click()
+  await expect(salvarBtn).toBeEnabled()
+
+  // Interruptor: uma foto do produto serve; as variações não pedem fotos e a seção do produto volta a pedir 1.
+  await chave.click()
+  await expect(linha("Safira")).not.toContainText("/3")
+  await expect(page.getByText("Tire ao menos uma foto.")).toBeVisible()
+  await expect(salvarBtn).toBeDisabled()
+  await page.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(7)])
+  await expect(salvarBtn).toBeEnabled()
+  await chave.click() // volta por variação: as fotos de cada uma continuam lá
+  await expect(linha("Safira")).toContainText("3/3")
+  await expect(salvarBtn).toBeEnabled()
+  await salvarBtn.click()
+  await expect(toast(page, "FV-1 salvo")).toBeVisible({ timeout: 15_000 })
+  const vars = (await sim.banco.query("select codigo, cardinality(referencias)::int n, referencias from cadastro_variacoes where excluido_em is null order by ordem")).rows
+  expect(vars.map((v) => [v.codigo, v.n])).toEqual([["FV-1-SF", 3], ["FV-1-RU", 3]])
+  const pid = (await sim.one("select id from cadastro_produtos")).id
+  expect(vars.every((v) => v.referencias.every((c) => c.startsWith(`cadastro/${pid}/`)))).toBe(true)
+
+  // Reabre: alguma variação tem fotos, então volta por variação e mostra n/3.
+  await page.getByRole("button", { name: "Abrir FV-1" }).click()
+  await expect(page.getByRole("switch", { name: "Uma foto serve para todas" })).not.toBeChecked()
+  await expect(page.getByRole("button", { name: /^Safira/ })).toContainText("3/3")
+})
+
+test("uma foto serve para todas: o produto salvo assim reabre com o interruptor ligado e a foto do produto", async ({ page, context, baseURL }) => {
+  test.setTimeout(90_000)
+  await abrirNovo(page, context, baseURL)
+  await codigo(page).fill("fv-2")
+  await page.getByLabel("Nome", { exact: true }).fill("Anel Uma Foto")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("2")
+  await tipo(page, "Anel")
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
+  const g = gaveta(page, "Cores")
+  await g.getByRole("button", { name: "Safira", exact: true }).click()
+  await g.getByRole("button", { name: "Rubi", exact: true }).click()
+  await g.getByRole("button", { name: "Pronto (2)" }).click()
+  await umaFotoDoProduto(page)
+  await page.getByRole("button", { name: "Salvar produto" }).click()
+  await expect(toast(page, "FV-2 salvo")).toBeVisible({ timeout: 15_000 })
+  expect((await sim.banco.query("select referencias from cadastro_variacoes where excluido_em is null")).rows.every((v) => v.referencias.length === 0)).toBe(true)
+  expect((await sim.one("select count(*)::int n from cadastro_fotos where tipo = 'referencia'")).n).toBe(1)
+  await page.getByRole("button", { name: "Abrir FV-2" }).click()
+  await expect(page.getByRole("switch", { name: "Uma foto serve para todas" })).toBeChecked()
+  await expect(page.getByRole("button", { name: "Abrir foto 1" })).toBeVisible()
 })

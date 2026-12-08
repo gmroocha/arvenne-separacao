@@ -1,5 +1,17 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro: fotos por variação e Código como 1º passo (08/12/2026) — migration `20261213090000_cadastro_fotos_variacao.sql` NÃO aplicada
+
+- `cadastro_variacoes.referencias text[]` (até 3 caminhos `cadastro/<id do produto>/...`, validados como os do produto e sem repetir);
+  `v_cadastro_variacoes.referencias` é a última coluna; `cadastro_salvar` aceita `referencias` por variação (sem o campo, a variação que já
+  existe mantém as fotos). O banco só confere o formato; quem exige as fotos é a tela.
+- Tela: Código é o passo 1 (autoFocus); "Fotos do produto" é o último passo. Peça com variações é **por variação** por padrão: o interruptor
+  "Uma foto serve para todas" (topo de "Confira as variações") liga a foto única. Por variação, cada linha da Confira mostra miniatura e `n/3`
+  e a gaveta abre com as 3 fotos daquela variação (`FotosReferencia`, o mesmo componente). Produto NOVO só salva com as 3 fotos de cada
+  variação (por variação) ou 1 foto do produto (uma foto / sem variação); edição não trava. Reabrir: alguma variação com fotos = por variação.
+- Por variação, o produto grava como `referencias` as fotos da 1ª variação (miniatura da lista e fila da foto de IA continuam funcionando);
+  no modo uma foto as variações gravam `[]`.
+
 ## Cadastro: base que é uma cor vira variação e o produto fica BASE-PAI (08/12/2026, opção A do Gustavo) — no ar (sem migration)
 
 - "Criar as cores como variações" junta o código digitado (se está no Bling) e os irmãos; o produto passa ao código da base. Se a base

@@ -10,7 +10,7 @@ import FotosReferencia, { type FotoRef } from "@/components/cadastro/FotosRefere
 import LeitorCodigo from "@/components/cadastro/LeitorCodigo"
 import IrmaosBling from "@/components/cadastro/IrmaosBling"
 import Localizacao from "@/components/cadastro/Localizacao"
-import RevisaoVariacoes from "@/components/cadastro/RevisaoVariacoes"
+import RevisaoVariacoes, { FOTOS_POR_VARIACAO } from "@/components/cadastro/RevisaoVariacoes"
 import VariacoesEditor from "@/components/cadastro/VariacoesEditor"
 import GuiaMedidas from "@/components/cadastro/GuiaMedidas"
 import RespDialog from "@/components/RespDialog"
@@ -58,8 +58,8 @@ function Secao({ n, titulo, contagem, acao, children }: { n: number; titulo: str
   )
 }
 
-// Formulário de um produto (novo ou salvo), na ordem do trabalho: fotos, código, tipo, variações, nome, multiplicador, conferência
-// das variações, localização, detalhes técnicos e observação. Preço e código vêm do banco; aqui só se digita o multiplicador.
+// Formulário de um produto (novo ou salvo), na ordem do trabalho: código, tipo, variações, nome, multiplicador, conferência
+// das variações, localização, detalhes técnicos, observação e fotos (do produto, ou de cada variação na gaveta da conferência). Preço e código vêm do banco; aqui só se digita o multiplicador.
 export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAberto }) {
   const navegar = useNavigate()
   const gestor = useSouGestor() ?? false
@@ -72,6 +72,12 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const somenteVer = !!inicial && !podeEditarProduto(inicial.produto, gestor, eu?.id)
 
   const [fotos, setFotos] = useState<(FotoRef | null)[]>(() => [0, 1, 2].map((i) => (inicial?.referencias[i] ? { url: inicial.referencias[i].url, caminho: inicial.referencias[i].caminho, enviando: false } : null)))
+  // Fotos por variação (3 quadros cada, por idVariacao). Peça com variações tem foto por variação, a não ser que "Uma foto serve para todas"
+  // esteja ligado; produto salvo reabre por variação só se alguma variação tem fotos.
+  const [fotosVar, setFotosVar] = useState<Record<string, (FotoRef | null)[]>>(() =>
+    Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.referencias?.length).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)),
+      [0, 1, 2].map((i) => (v.referencias[i] ? { url: inicial!.urls[v.referencias[i]] ?? "", caminho: v.referencias[i], enviando: false } : null))])))
+  const [umaFoto, setUmaFoto] = useState(() => !!inicial && !inicial.variacoes.some((v) => v.referencias?.length))
   const [codigo, setCodigo] = useState(inicial?.produto.codigo ?? "")
   const [nome, setNome] = useState(inicial?.produto.nome ?? "")
   const nomeEditado = useRef(editando)
@@ -114,11 +120,14 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   )
   const multNumero = mult.trim() ? lerDecimal(mult) : null
   const multInvalido = !!mult.trim() && (multNumero == null || multNumero <= 0)
-  const enviando = fotos.some((f) => f?.enviando)
   const porPedra = variaPorPedra(grade)
   const porTamanhoPedra = variaPorTamanhoPedra(grade)
   const temConfira = (linhas.length > 0 && grade.grupos.length > 0) || tiradas.length > 0
-  const n0 = temConfira ? 7 : 6 // número do último passo antes da Localização
+  const n0 = temConfira ? 6 : 5 // número do último passo antes da Localização
+  const comVariacoes = linhas.some((l) => l.atributos.length > 0)
+  const porVariacao = comVariacoes && !umaFoto // cada variação com as próprias fotos; senão vale a foto do produto
+  const enviando = fotos.some((f) => f?.enviando) || Object.values(fotosVar).some((l) => l.some((f) => f?.enviando))
+  const caminhosDe = (l: (typeof linhas)[number]) => (fotosVar[l.id] ?? []).flatMap((f) => (f?.caminho ? [f.caminho] : []))
 
   // Prévia dos códigos (debounce de 350 ms sobre o conteúdo, não sobre o objeto).
   const corpo = JSON.stringify(entradaPrevia(codigo, categoria, linhas))
@@ -135,6 +144,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   }
   const tirarLinha = (idv: string) => setGrade((g) => ({ ...g, removidas: [...g.removidas, idv] }))
   const voltarLinha = (idv: string) => setGrade((g) => ({ ...g, removidas: g.removidas.filter((x) => x !== idv) }))
+  const mudarFotosVar = (idv: string, f: (FotoRef | null)[]) => setFotosVar((m) => ({ ...m, [idv]: f }))
   const mudarProprio = (idv: string, texto: string | null) =>
     setProprios((p) => (texto === null ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== idv)) : { ...p, [idv]: texto }))
 
@@ -263,10 +273,13 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     ?? (localizacao && !localizacaoCompleta(localizacao) ? "Escolha a gaveta da localização (ou toque em Limpar)." : null)
     ?? det.erro
     ?? (enviando ? "Enviando as fotos…" : null)
+    ?? (editando ? null
+      : porVariacao ? (() => { const l = linhas.find((x) => caminhosDe(x).length < FOTOS_POR_VARIACAO); return l ? `Faltam fotos de ${rotuloVariacao(l)} (${caminhosDe(l).length}/${FOTOS_POR_VARIACAO}).` : null })()
+      : fotos.some((f) => f?.caminho) ? null : "Tire ao menos uma foto.")
     ?? (previa.isError ? "Não consegui montar os códigos das variações. Confira a internet." : null)
     ?? (!previaPronta ? "Montando os códigos das variações…" : null)
 
-  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), codigo, nome, categoria, observacao, grade, mult, proprios, codigosProprios, detalhes, porMedida, localizacao])
+  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), Object.entries(fotosVar).map(([k, l]) => [k, l.map((f) => f?.caminho ?? null)]), umaFoto, codigo, nome, categoria, observacao, grade, mult, proprios, codigosProprios, detalhes, porMedida, localizacao])
   const [inicialSnap] = useState(instantaneo)
   const sujo = instantaneo !== inicialSnap
 
@@ -304,8 +317,10 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           ...(codigosProprios[l.id]?.trim() ? { codigo: codigosProprios[l.id].trim().toUpperCase() } : {}),
           multiplicador_proprio: proprios[l.id]?.trim() ? lerDecimal(proprios[l.id]) : null,
           detalhes: det.variantes[i],
+          referencias: porVariacao ? caminhosDe(l) : [],
         })),
-        referencias: fotos.flatMap((f) => (f?.caminho ? [f.caminho] : [])),
+        // Por variação, o produto fica com as fotos da 1ª variação (miniatura da lista e fila da foto de IA); senão, com as próprias.
+        referencias: porVariacao ? caminhosDe(linhas[0]) : fotos.flatMap((f) => (f?.caminho ? [f.caminho] : [])),
       },
       {
         onSuccess: () => {
@@ -336,11 +351,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
       )}
 
       <fieldset disabled={somenteVer} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
-        <Secao n={1} titulo="Fotos">
-          <FotosReferencia produtoId={id} fotos={fotos} aoMudar={setFotos} />
-        </Secao>
-
-        <Secao n={2} titulo="Código">
+        <Secao n={1} titulo="Código">
           <div className="flex flex-col gap-1.5">
             <div className="flex gap-2">
               <Input id="cad-codigo" aria-label="Código" className={`${CAMPO} min-w-0 flex-1 font-mono uppercase`} autoFocus={!editando} autoCapitalize="characters" autoComplete="off" enterKeyHint="send" value={codigo} onChange={(e) => setCodigo(e.target.value)} onBlur={() => void conferirCodigo()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void conferirCodigo(codigo, true) } }} />
@@ -360,23 +371,23 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           </div>
         </Secao>
 
-        <Secao n={3} titulo="Tipo de peça">
+        <Secao n={2} titulo="Tipo de peça">
           <Chips rotulo="Tipo de peça" colunas={3} opcoes={CATEGORIAS.map(([valor, rotulo]) => ({ valor, rotulo }))} valor={categoria} aoMudar={(v) => escolherCategoria(v as string)} />
         </Secao>
 
-        <Secao n={4} titulo="Variações">
+        <Secao n={3} titulo="Variações">
           <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido}
             codigoPai={codigo} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} />
         </Secao>
 
-        <Secao n={5} titulo="Nome">
+        <Secao n={4} titulo="Nome">
           <div className="flex flex-col gap-1.5">
             <Input id="cad-nome" aria-label="Nome" className={CAMPO} autoComplete="off" value={nome} onChange={(e) => { nomeEditado.current = true; setNomeDoBling(false); setNome(e.target.value) }} />
             {nomeDoBling && <p className="text-xs text-muted-foreground">Veio do Bling. Confira.</p>}
           </div>
         </Secao>
 
-        <Secao n={6} titulo="Multiplicador">
+        <Secao n={5} titulo="Multiplicador">
           <div className="flex flex-col gap-1.5">
             <Input id="cad-mult" aria-label="Multiplicador" className="h-14 text-2xl tabular-nums md:h-12 md:text-2xl" inputMode="decimal" autoComplete="off" placeholder="0,0" aria-invalid={multInvalido} value={mult} onChange={(e) => { multEditado.current = true; setMult(mascaraMultiplicador(e.target.value)) }} />
             {multInvalido ? (
@@ -388,8 +399,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         </Secao>
 
         {temConfira && (
-          <Secao n={7} titulo="Confira as variações" contagem={linhas.length}>
-            <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha} />
+          <Secao n={6} titulo="Confira as variações" contagem={linhas.length}>
+            <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha}
+              produtoId={id} fotosVar={fotosVar} aoMudarFotos={mudarFotosVar} umaFoto={umaFoto} aoMudarUmaFoto={setUmaFoto} />
           </Secao>
         )}
 
@@ -405,6 +417,14 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         <Secao n={n0 + 3} titulo="Observação">
           <Label htmlFor="cad-obs" className="sr-only">Observação (opcional)</Label>
           <Textarea id="cad-obs" rows={2} className="text-base lg:text-sm" placeholder="Opcional" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+        </Secao>
+
+        <Secao n={n0 + 4} titulo="Fotos do produto">
+          {porVariacao ? (
+            <p className="text-sm text-muted-foreground">As fotos estão em cada variação, em &ldquo;Confira as variações&rdquo;. Para usar uma foto só, ligue &ldquo;Uma foto serve para todas&rdquo;.</p>
+          ) : (
+            <FotosReferencia produtoId={id} fotos={fotos} aoMudar={setFotos} />
+          )}
         </Secao>
       </fieldset>
 

@@ -559,7 +559,7 @@ test('v2: as views ganham as colunas novas no fim e o produto salvo antes contin
   // As duas views terminam com as colunas novas (create or replace não reordena as antigas).
   const cols = async (v) => (await db.query("select column_name from information_schema.columns where table_schema='public' and table_name=$1 order by ordinal_position", [v])).rows.map((r) => r.column_name)
   expect((await cols('v_cadastro_produtos')).slice(-4)).toEqual(['nome_grade', 'grade_cor', 'detalhes', 'localizacao'])
-  expect((await cols('v_cadastro_variacoes')).slice(-5)).toEqual(['multiplicador', 'multiplicador_proprio', 'atributos', 'detalhes', 'codigo_proprio'])
+  expect((await cols('v_cadastro_variacoes')).slice(-6)).toEqual(['multiplicador', 'multiplicador_proprio', 'atributos', 'detalhes', 'codigo_proprio', 'referencias'])
 })
 
 test('detalhes técnicos: aceita os válidos (limpa vazios, vírgula e espaços) e recusa chave estranha, número ruim e texto grande', async () => {
@@ -1184,8 +1184,8 @@ test('detalhes por variação: gravados e conferidos como os do produto; aparece
   expect((await ler()).map((x) => x.detalhes)).toEqual([{ altura_mm: 11 }, {}, { peso_g: 3 }, {}])
   // `detalhes` é a última coluna da view e a coluna só aceita objeto.
   const cols = (await db.query("select column_name from information_schema.columns where table_name='v_cadastro_variacoes' order by ordinal_position")).rows.map((c) => c.column_name)
-  expect(cols.at(-2)).toBe('detalhes')
-  expect(cols.at(-3)).toBe('atributos')
+  expect(cols.at(-3)).toBe('detalhes')
+  expect(cols.at(-4)).toBe('atributos')
   await recusa(() => comoDono("update cadastro_variacoes set detalhes='[]'::jsonb where produto_id=$1", [id]), /check/)
 })
 
@@ -1232,4 +1232,25 @@ test('código próprio por variação: vale no lugar do montado, fica marcado, �
   await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('OUTRO1B') })), /OUTRO1B já está cadastrado no produto/)
   await recusa(() => salvar(produto({ id, codigo: 'BRP0091', variacoes: cores('OUTRO1') })), /OUTRO1 já é de outro produto/)
   expect((await ler()).map((x) => x.codigo)).toEqual(['BRP0091-CR', 'BRP0091-CT', 'BRP0091-RU'])
+})
+
+test('fotos por variação: até 3 caminhos do próprio produto; sem o campo mantém; recusa de outro produto, repetida e a quarta', async () => {
+  await ana()
+  const id = randomUUID()
+  const at = (grupo, valor) => ({ grupo, valor })
+  const cor = (valor, referencias) => ({ atributos: [at('Cor', valor)], ...(referencias ? { referencias } : {}) })
+  const ler = async () => (await db.query('select codigo, referencias from v_cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
+  await salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal', refs(id, 3, 'c')), cor('Rubi', refs(id, 2, 'r')), cor('Safira')] }))
+  expect((await ler()).map((x) => x.referencias)).toEqual([refs(id, 3, 'c'), refs(id, 2, 'r'), []])
+  // Sem o campo, a variação que já existe mantém as fotos; com [] ela perde.
+  await salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal'), cor('Rubi', []), cor('Safira')] }))
+  expect((await ler()).map((x) => x.referencias)).toEqual([refs(id, 3, 'c'), [], []])
+  // Recusas: pasta de outro produto, subir de pasta, vazia, repetida, quarta foto, formato errado.
+  await recusa(() => salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal', refs(randomUUID(), 1))] })), /foto da variação 1 precisa começar por cadastro/)
+  await recusa(() => salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal', [`cadastro/${id}/../x.jpg`])] })), /precisa começar por cadastro/)
+  await recusa(() => salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal'), cor('Rubi', [' '])] })), /foto da variação 2 precisa começar/)
+  await recusa(() => salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal', [`cadastro/${id}/a.jpg`, `cadastro/${id}/a.jpg`])] })), /Foto repetida na variação 1/)
+  await recusa(() => salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal', refs(id, 4))] })), /no máximo 3 fotos/)
+  await recusa(() => salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal', 'x')] })), /Fotos da variação 1 inválidas/)
+  expect((await ler()).map((x) => x.referencias)).toEqual([refs(id, 3, 'c'), [], []])
 })

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test"
 import { criarSimulacao } from "../../scripts/simulacao/banco.mjs"
 import { png } from "../../scripts/simulacao/storage.mjs"
-import { capturarTemas } from "./auxiliar.mjs"
+import { capturarTemas, umaFotoDoProduto } from "./auxiliar.mjs"
 
 // Cadastro de produtos v2 (/cadastro): lista, formulário em 9 passos, câmera do app, variações em gaveta, revisão com multiplicador
 // próprio e detalhes técnicos. Banco em memória (cadastro_salvar, cadastro_previa, as views e cadastro_cores são as de verdade),
@@ -228,6 +228,8 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await cap(page, "detalhes-anel", info)
   await semRolagemLateral(page)
 
+  await umaFotoDoProduto(page)
+
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "AN-100 salvo")).toBeVisible({ timeout: 15_000 })
   await expect(page).toHaveURL(/\/cadastro$/)
@@ -326,7 +328,9 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   await expect(page.getByText("Pedra: vem da variação.")).toBeVisible()
   await expect(page.getByRole("tablist", { name: "Medida" })).toHaveCount(0) // pedra e personalizada não dividem as medidas
   await page.getByLabel("Altura", { exact: true }).fill("12")
+  await umaFotoDoProduto(page)
   await expect(page.getByRole("button", { name: "Salvar produto" })).toBeEnabled()
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "BR-1 salvo")).toBeVisible()
   await expect(page.getByRole("region", { name: /Notifications/ }).getByRole("button", { name: "Cadastrar outro" })).toBeVisible()
@@ -404,6 +408,7 @@ test("sair com mudanças pergunta; código repetido e Bling fora do ar não trav
   await expect(page.getByText("Veio do Bling")).toHaveCount(0)
   // Salva uma peça única e tenta o mesmo código de novo.
   await page.getByRole("radiogroup", { name: "Tipo de peça" }).getByRole("radio", { name: "Anel" }).click()
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "AN-100 salvo")).toBeVisible()
   await cadastrar(page).click()
@@ -412,6 +417,7 @@ test("sair com mudanças pergunta; código repetido e Bling fora do ar não trav
   await expect(page.getByText(/Este código já está cadastrado no app: Meu nome/)).toBeVisible()
   await page.getByRole("radiogroup", { name: "Tipo de peça" }).getByRole("radio", { name: "Anel" }).click()
   await page.getByLabel("Multiplicador", { exact: true }).fill("2")
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(page.getByRole("alert")).toContainText(/O código AN-100 já está cadastrado no produto "Meu nome"/)
   expect((await sim.one("select count(*)::int n from cadastro_produtos")).n).toBe(1)
@@ -443,6 +449,7 @@ test("funcionária cadastra e edita o que criou; peça de outra pessoa abre só 
   await page.getByLabel("Nome", { exact: true }).fill("Colar Ponto de Luz")
   await page.getByRole("radiogroup", { name: "Tipo de peça" }).getByRole("radio", { name: "Colar" }).click()
   await page.getByLabel("Multiplicador", { exact: true }).fill("2")
+  await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(page.getByRole("button", { name: "Abrir CO-1" })).toBeVisible()
   const outra = (await sim.one("insert into equipe(nome, papel) values ('Outra pessoa','funcionaria') returning id")).id
