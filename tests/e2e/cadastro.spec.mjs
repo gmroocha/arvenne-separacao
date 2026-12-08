@@ -143,8 +143,9 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   const g2 = gaveta(page, "Cores")
   await g2.getByRole("button", { name: "Safira", exact: true }).click()
   await g2.getByRole("button", { name: "Rubi", exact: true }).click()
-  await expect(g2.getByLabel("Código de Safira")).toHaveValue("SF") // a sigla que o banco sugere (o código final é pai + sigla)
-  await expect(g2.getByLabel("Código de Rubi")).toHaveValue("RU")
+  await expect(g2.getByLabel("Código completo de Safira")).toHaveValue("AN-100-SF") // pai + a sigla que o banco sugere, num campo só
+  await expect(g2.getByLabel("Código completo de Rubi")).toHaveValue("AN-100-RU")
+  await expect(g2.getByLabel("Código de Safira")).toHaveCount(0) // sem o segundo campo da sigla
   await cap(page, "gaveta-passo2-cor", info)
   await g2.getByRole("button", { name: "Pronto (2)" }).click()
   await expect(g2).toBeHidden()
@@ -194,21 +195,22 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   // 8 Localização.
   await expect(page.getByTestId("localizacao-valor")).toHaveText("Sem localização")
   await cap(page, "localizacao-vazia", info)
-  await page.getByRole("slider", { name: "Gaveteiro" }).focus()
-  await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("ArrowRight") // A -> C; a gaveta assume 1
-  await expect(page.getByTestId("localizacao-valor")).toHaveText("C1")
-  await page.getByRole("slider", { name: "Gaveta" }).focus()
-  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight")
+  // Cartões com todas as letras e todos os números, rolando para o lado; a gaveta só abre depois do gaveteiro.
+  const gaveteiros = page.getByRole("radiogroup", { name: "Gaveteiro" })
+  await expect(gaveteiros.getByRole("radio")).toHaveCount(15)
+  await expect(page.getByRole("radiogroup", { name: "Gaveta" }).getByRole("radio")).toHaveCount(12)
+  await expect(page.getByRole("radio", { name: "Gaveta 7" })).toBeDisabled()
+  await page.getByRole("radio", { name: "Gaveteiro C" }).click()
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("C–")
+  await page.getByRole("radio", { name: "Gaveta 7" }).click()
   await expect(page.getByTestId("localizacao-valor")).toHaveText("C7")
   await page.getByRole("button", { name: "Limpar" }).click()
   await expect(page.getByTestId("localizacao-valor")).toHaveText("Sem localização")
-  await page.getByRole("slider", { name: "Gaveta" }).focus()
-  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight") // mexer só na gaveta: gaveteiro assume A
-  await expect(page.getByTestId("localizacao-valor")).toHaveText("A7")
-  await page.getByRole("slider", { name: "Gaveteiro" }).focus()
-  await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("ArrowRight")
+  await page.getByRole("radio", { name: "Gaveteiro O" }).click() // o último: a fileira rola para o lado
+  await page.getByRole("radio", { name: "Gaveta 12" }).click()
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("O12")
+  await page.getByRole("radio", { name: "Gaveteiro C" }).click() // trocar o gaveteiro mantém a gaveta
+  await page.getByRole("radio", { name: "Gaveta 7" }).click()
   await expect(page.getByTestId("localizacao-valor")).toHaveText("C7")
   await cap(page, "localizacao", info)
   await page.getByRole("radio", { name: /^Sintéticas/ }).click() // abre o grupo das pedras nos detalhes
@@ -300,8 +302,8 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   await expect(g.getByRole("radio", { name: "Naturais 1" })).toBeVisible() // contador do grupo
   await g.getByRole("radio", { name: /^Pérolas/ }).click()
   await g.getByRole("button", { name: "Pérola natural", exact: true }).click()
-  await expect(g.getByLabel("Código de Ônix")).toHaveValue("ON")
-  await g.getByLabel("Código de Pérola natural").fill("px") // a etiqueta tem sigla própria
+  await expect(g.getByLabel("Código completo de Ônix")).toHaveValue("BR-1-ON")
+  await g.getByLabel("Código completo de Pérola natural").fill("br-1-px") // a etiqueta tem sigla própria
   await g.getByRole("button", { name: "Pronto (2)" }).click()
   await page.getByRole("button", { name: "Adicionar outra variação" }).click()
   const g1 = gaveta(page, "Que variação?")

@@ -207,68 +207,76 @@ const CAMPO_CODIGO = "h-11 min-w-0 text-base font-mono uppercase lg:h-9 lg:text-
 // variação a edição na gaveta não alcança nenhuma combinação: cada uma se muda em "Confira as variações".
 type Completo = { unica: boolean; pai: string; proprios: Record<string, string>; aoMudar: (id: string, texto: string | null) => void; erros: Record<string, string> }
 
-// Código de cada cor, pedra ou valor marcado: rótulo e campo (já vem o sugerido; mude só se a etiqueta tiver outro).
+// Código de cada cor, pedra ou valor marcado: rótulo e UM campo (já vem o sugerido; mude só se a etiqueta tiver outro). Quando a cor ou
+// pedra é a única variação e o produto já tem código, o campo é o código completo (pai-SIGLA): escrever pai-XX muda só a sigla (XX);
+// qualquer outro código vira o código próprio da variação (o fornecedor tem um código só para ela, ex. BRP0091A). Sem isso, o campo é a sigla.
 function ListaCodigos({ itens, tipo, cores, sugerido, mudar, completo }: { itens: ItemGrupo[]; tipo: Tipo; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null; mudar: (itens: ItemGrupo[]) => void; completo: Completo }) {
   if (itens.length === 0) return null
+  const pai = completo.pai.trim().toUpperCase()
+  const inteiro = completo.unica && !!pai
+  const daPedra = tipo === "Pedra" ? "pedra" : "cor"
+  const mudarSigla = (valor: string, codigo: string) => mudar(itens.map((i) => (i.valor === valor ? { ...i, codigo } : i)))
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-muted-foreground">Código de cada {tipo === "Pedra" ? "pedra" : "cor"}: já vem sugerido. Mude só se a etiqueta tiver outro.</p>
+      <p className="text-xs text-muted-foreground">{inteiro ? `Código de cada ${daPedra}` : `Sigla de cada ${daPedra}`}: já vem sugerido. Mude só se a etiqueta tiver outro.</p>
       {itens.map((c) => {
         const sug = sugerido(tipo, c.valor)
         const idv = idVariacao([{ grupo: tipo, valor: c.valor }])
-        const montado = completo.pai.trim() && (c.codigo || sug) ? `${completo.pai.trim().toUpperCase()}-${c.codigo || sug}` : ""
+        const montado = pai && (c.codigo || sug) ? `${pai}-${c.codigo || sug}` : ""
         const proprio = completo.proprios[idv]
-        const erro = completo.erros[idv]
+        const erro = inteiro ? completo.erros[idv] : undefined
+        const mudado = inteiro ? proprio !== undefined || (!!c.codigo && c.codigo !== sug) : !!c.codigo && c.codigo !== sug
+        const voltar = () => { mudarSigla(c.valor, ""); if (proprio !== undefined) completo.aoMudar(idv, null) }
+        // pai-SIGLA (1 a 6 letras ou números) muda a sigla; o resto é código próprio.
+        const escrever = (texto: string) => {
+          const t = soCodigoProprio(texto)
+          const sigla = t.startsWith(`${pai}-`) ? t.slice(pai.length + 1) : null
+          if (sigla && /^[A-Z0-9]{1,6}$/.test(sigla)) {
+            mudarSigla(c.valor, sigla === sug ? "" : sigla)
+            if (proprio !== undefined) completo.aoMudar(idv, null)
+          } else completo.aoMudar(idv, t === montado ? null : t)
+        }
         return (
           <div key={c.valor} className="flex flex-col gap-1.5">
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2">
-              <Label htmlFor={`cor-cod-${c.valor}`} className="min-w-0 gap-1.5 text-sm">
-                {c.hex ? <BolinhaCor hex={c.hex} /> : <BolinhaDe nome={c.valor} cores={cores} />}
-                <span className="truncate">{c.valor} <span className="text-muted-foreground">— código</span></span>
-              </Label>
-              <div className="flex items-center gap-1">
+            <Label htmlFor={`cor-cod-${c.valor}`} className="min-w-0 gap-1.5 text-sm">
+              {c.hex ? <BolinhaCor hex={c.hex} /> : <BolinhaDe nome={c.valor} cores={cores} />}
+              <span className="truncate">{c.valor}</span>
+            </Label>
+            <div className="flex items-center gap-1">
+              {inteiro ? (
                 <Input
                   id={`cor-cod-${c.valor}`}
-                  className={CAMPO_CODIGO}
+                  className={cn(CAMPO_CODIGO, "flex-1")}
+                  aria-label={`Código completo de ${c.valor}`}
+                  aria-invalid={!!erro}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  maxLength={40}
+                  placeholder={montado ? undefined : "Código completo"}
+                  value={proprio ?? montado}
+                  onChange={(e) => escrever(e.target.value)}
+                  onBlur={() => { if (proprio !== undefined && !proprio.trim()) completo.aoMudar(idv, null) }}
+                />
+              ) : (
+                <Input
+                  id={`cor-cod-${c.valor}`}
+                  className={cn(CAMPO_CODIGO, "flex-1")}
                   aria-label={`Código de ${c.valor}`}
                   autoComplete="off"
+                  autoCapitalize="characters"
                   maxLength={6}
-                  placeholder={sug ? undefined : "Código"}
+                  placeholder={sug ? undefined : "Sigla"}
                   value={c.codigo || sug || ""}
-                  onChange={(e) => mudar(itens.map((i) => (i.valor === c.valor ? { ...i, codigo: e.target.value.toUpperCase() } : i)))}
+                  onChange={(e) => mudarSigla(c.valor, soCodigo(e.target.value))}
                 />
-                {c.codigo && c.codigo !== sug && sug && (
-                  <Button type="button" variant="ghost" size="icon-toque" aria-label={`Voltar ao código sugerido de ${c.valor}`} onClick={() => mudar(itens.map((i) => (i.valor === c.valor ? { ...i, codigo: "" } : i)))}>
-                    <X />
-                  </Button>
-                )}
-              </div>
+              )}
+              {mudado && sug && (
+                <Button type="button" variant="ghost" size="icon-toque" aria-label={`Voltar ao código sugerido de ${c.valor}`} onClick={voltar}>
+                  <X />
+                </Button>
+              )}
             </div>
-            {completo.unica && (
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`cor-completo-${c.valor}`} className="text-xs font-normal text-muted-foreground">Código completo da variação</Label>
-                <div className="flex items-center gap-1">
-                  <Input
-                    id={`cor-completo-${c.valor}`}
-                    className={CAMPO_CODIGO}
-                    aria-label={`Código completo de ${c.valor}`}
-                    aria-invalid={!!erro}
-                    autoComplete="off"
-                    maxLength={40}
-                    placeholder={montado ? undefined : "Código completo"}
-                    value={proprio ?? montado}
-                    onChange={(e) => { const t = soCodigoProprio(e.target.value); completo.aoMudar(idv, t === montado ? null : t) }}
-                    onBlur={() => { if (proprio !== undefined && !proprio.trim()) completo.aoMudar(idv, null) }}
-                  />
-                  {proprio !== undefined && montado && (
-                    <Button type="button" variant="ghost" size="icon-toque" aria-label={`Voltar ao código sugerido de ${c.valor}`} onClick={() => completo.aoMudar(idv, null)}>
-                      <X />
-                    </Button>
-                  )}
-                </div>
-                {erro ? <p className="text-xs text-destructive">{erro}</p> : proprio ? <p className="text-xs text-muted-foreground">Código próprio desta {tipo === "Pedra" ? "pedra" : "cor"}.</p> : null}
-              </div>
-            )}
+            {erro ? <p className="text-xs text-destructive">{erro}</p> : proprio ? <p className="text-xs text-muted-foreground">Código próprio desta {daPedra}.</p> : null}
           </div>
         )
       })}

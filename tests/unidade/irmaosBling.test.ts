@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { errosDosCodigosProprios, linhasDaGrade, type LinhaVariacao } from '../../src/lib/cadastro'
-import { coresDoBling, corDoNomeBling, fimDoNome, gradeDeIrmaos, GRUPO_DOS_IRMAOS, nomeTemCor } from '../../src/lib/irmaosBling'
+import { candidatosBling, coresDoBling, corDoNomeBling, fimDoNome, gradeDeIrmaos, GRUPO_DOS_IRMAOS, nomeTemCor, nucleoDoNome } from '../../src/lib/irmaosBling'
 
 // Irmãos do Bling (mesma base do código): a cor sai do fim do nome e cada variação guarda o código do irmão como código próprio.
 const CORES = ['Cristal', 'Safira', 'Rosa opala', 'Rosé', 'Água-marinha', 'Citrino']
@@ -102,4 +102,44 @@ test('criar as cores: base sem cor no nome continua o código do produto; códig
   expect(nomeTemCor('BRINCO GOTA', CORES)).toBe(false)
   expect(nomeTemCor('BRINCO GOTA - AMARELO', CORES)).toBe(true)
   expect(nomeTemCor('BRINCO GOTA CRISTAL', CORES)).toBe(true)
+})
+
+// V-cadastro 08/12/2026 (print do 32T2-07J): o lote 32T2 tem 21 produtos diferentes; só o mesmo modelo (32T2-07) com o mesmo nome é desta peça.
+const PEDRAS = ['Jade', 'Quartzo rosa', 'Ágata', 'Ônix']
+test('miolo do nome: sem cor, pedra, tamanho e o que vem depois do último " - "', () => {
+  expect(nucleoDoNome('PINGENTE GOTA - JADE', [...CORES, ...PEDRAS])).toBe('pingente gota')
+  expect(nucleoDoNome('Pingente gota quartzo rosa', [...CORES, ...PEDRAS])).toBe('pingente gota')
+  expect(nucleoDoNome('PINGENTE MEIA LUA P', [...CORES, ...PEDRAS])).toBe('pingente meia lua')
+  expect(nucleoDoNome('pingente coração cristal m', [...CORES, ...PEDRAS])).toBe('pingente coracao')
+  expect(nucleoDoNome('', CORES)).toBe('')
+})
+
+test('candidatos do card: mesmo modelo e mesmo nome marcados; mesmo modelo com outro nome desmarcado; resto do lote desmarcado e depois', () => {
+  const irmaos = [
+    { codigo: '32T2-02', nome: 'pingente coração cristal m' },
+    { codigo: '32T2-03L', nome: 'PINGENTE MEIA LUA P' },
+    { codigo: '32T2-07', nome: 'PINGENTE GOTA ÁGATA' },
+    { codigo: '32T2-07Q', nome: 'PINGENTE GOTA QUARTZO ROSA' },
+    { codigo: '32T2-07X', nome: 'BRINCO ARGOLA' },
+  ]
+  const c = candidatosBling('32t2-07j', { nome: 'PINGENTE GOTA JADE' }, irmaos, [...CORES, ...PEDRAS])
+  expect(c.map((x) => [x.codigo, x.desta, x.marcado])).toEqual([
+    ['32T2-07J', true, true], ['32T2-07', true, true], ['32T2-07Q', true, true], ['32T2-07X', true, false],
+    ['32T2-02', false, false], ['32T2-03L', false, false],
+  ])
+  // Sem o nome do código digitado: todos do modelo marcados.
+  expect(candidatosBling('32T2-07J', null, irmaos, CORES).filter((x) => x.marcado).map((x) => x.codigo)).toEqual(['32T2-07', '32T2-07Q', '32T2-07X'])
+})
+
+test('criar só as escolhidas: modelo vira o código do produto (ou MODELO-PAI) e pedras da lista viram a variação Pedra', () => {
+  const irmaos = [{ codigo: '32T2-07', nome: 'PINGENTE GOTA ÁGATA' }, { codigo: '32T2-07Q', nome: 'PINGENTE GOTA QUARTZO ROSA' }, { codigo: '32T2-03L', nome: 'PINGENTE MEIA LUA P' }]
+  const r = coresDoBling('32T2-07J', { nome: 'PINGENTE GOTA JADE' }, irmaos, CORES, { pedras: PEDRAS, escolhidos: ['32T2-07J', '32t2-07', '32T2-07Q'] })!
+  expect(r.pai).toBe('32T2-07-PAI')
+  expect(r.grade.grupos[0].tipo).toBe('Pedra')
+  const linhas = linhasDaGrade(r.grade, 'PINGENTE')
+  expect(linhas.map((l) => [l.atributos[0].valor, r.codigos[l.id]])).toEqual([['Jade', '32T2-07J'], ['Ágata', '32T2-07'], ['Quartzo rosa', '32T2-07Q']])
+  // Sem o modelo na escolha: o produto fica 32T2-07 e só as marcadas entram.
+  const s = coresDoBling('32T2-07J', { nome: 'PINGENTE GOTA JADE' }, irmaos, CORES, { pedras: PEDRAS, escolhidos: ['32T2-07J', '32T2-07Q'] })!
+  expect(s.pai).toBe('32T2-07')
+  expect(Object.values(s.codigos).sort()).toEqual(['32T2-07J', '32T2-07Q'])
 })

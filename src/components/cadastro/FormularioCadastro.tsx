@@ -25,8 +25,8 @@ import { useMeuMembro, useSouGestor } from "@/lib/api"
 import { blingBuscarProduto } from "@/lib/bling"
 import { conferirNaOlist, guardarDaCopia, useConferenciaOlist } from "@/lib/olist"
 import { consultarCodigoInfo, copiaFresca, useCodigoInfo, VALIDADE_COPIA_BLING } from "@/lib/codigoInfo"
-import { codigoBase } from "@/lib/codigoBase"
-import { coresDoBling } from "@/lib/irmaosBling"
+import { codigoModelo } from "@/lib/codigoBase"
+import { candidatosBling, coresDoBling } from "@/lib/irmaosBling"
 import {
   atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
@@ -230,22 +230,26 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
       )}
     </>
   )
-  // Irmãos do Bling: outros códigos da mesma base (BRP0091 = BRP0091A, BRP0091R...). O fornecedor não tem variante: cada cor é um código.
-  const baseDoCodigo = codigoBase(codigoAtual)
+  // Irmãos do Bling: outros códigos do mesmo modelo (BRP0091 = BRP0091A, BRP0091R; 32T2-07 = 32T2-07J). O fornecedor não tem variante: cada
+  // cor é um código. O card mostra o código digitado e os irmãos; a pessoa marca quais são desta peça (vêm marcados os do mesmo modelo e nome).
+  const baseDoCodigo = codigoModelo(codigoAtual)
   const infoIrmaos = useCodigoInfo(blingCodigo, !editando && !somenteVer)
   const irmaos = blingCodigo === codigoAtual ? (infoIrmaos.data?.irmaos_bling ?? []) : []
-  const gradeDosIrmaos = irmaos.length && blingCodigo === codigoAtual
-    ? coresDoBling(codigoAtual, infoIrmaos.data?.bling ?? (blingAtual === "achou" ? { nome: "" } : null), irmaos, (cores.data ?? []).filter((c) => !c.pedra).map((c) => c.nome))
-    : null
+  const blingDoDigitado = infoIrmaos.data?.bling ?? (blingAtual === "achou" ? { nome: "" } : null)
+  const soCores = (cores.data ?? []).filter((c) => !c.pedra).map((c) => c.nome)
+  const soPedras = (cores.data ?? []).filter((c) => c.pedra).map((c) => c.nome)
+  const candidatos = irmaos.length ? candidatosBling(codigoAtual, blingDoDigitado, irmaos, [...soCores, ...soPedras]) : []
+  const montarCores = (escolhidos: string[]) => coresDoBling(codigoAtual, blingDoDigitado, irmaos, soCores, { pedras: soPedras, escolhidos })
   const mostrarIrmaos = !editando && !somenteVer && !!codigoAtual && blingCodigo === codigoAtual && cardFechado !== codigoAtual && (irmaos.length > 0 || baseDoCodigo !== codigoAtual)
   const usarBase = () => { setCodigo(baseDoCodigo); void conferirCodigo(baseDoCodigo, true) }
-  const criarCores = () => {
-    if (!gradeDosIrmaos) return
-    setGrade(gradeDosIrmaos.grade)
-    setCodigosProprios(gradeDosIrmaos.codigos)
-    setCardFechado(gradeDosIrmaos.pai)
-    // O produto passa a ter o código da base (ou BASE-PAI quando a base também é uma cor): confere de novo na Olist.
-    if (gradeDosIrmaos.pai !== codigoAtual) void conferirCodigo(gradeDosIrmaos.pai, true)
+  const criarCores = (escolhidos: string[]) => {
+    const g = montarCores(escolhidos)
+    if (!g) return
+    setGrade(g.grade)
+    setCodigosProprios(g.codigos)
+    setCardFechado(g.pai)
+    // O produto passa a ter o código do modelo (ou MODELO-PAI quando o modelo também é uma cor): confere de novo na Olist.
+    if (g.pai !== codigoAtual) void conferirCodigo(g.pai, true)
   }
   const chavesMedida = useMemo(() => chavesDeMedida(linhas), [linhas])
   const det = detalhesDaPeca({ categoria, linhas, variaPorPedra: porPedra, variaPorTamanhoPedra: porTamanhoPedra, geral: detalhes, porMedida })
@@ -349,7 +353,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
             </div>
             {avisosDoCodigo}
             {mostrarIrmaos && (
-              <IrmaosBling base={baseDoCodigo} irmaos={irmaos} aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={gradeDosIrmaos ? criarCores : undefined} paiNovo={gradeDosIrmaos?.pai.endsWith("-PAI") ? gradeDosIrmaos.pai : undefined} />
+              <IrmaosBling key={`${codigoAtual}:${candidatos.map((c) => c.codigo).join(",")}`} base={baseDoCodigo} candidatos={candidatos}
+                aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={criarCores} paiPara={(e) => montarCores(e)?.pai ?? null} />
             )}
             <LeitorCodigo aberto={leitorAberto} aoFechar={() => setLeitorAberto(false)} aoUsar={(c) => { setLeitorAberto(false); void conferirCodigo(c, true) }} />
             {repetido && (

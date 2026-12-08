@@ -8,21 +8,24 @@ const ITEM =
   "h-11 min-w-11 flex-none rounded-lg px-3.5 data-[state=on]:border-primary! data-[state=on]:bg-primary! data-[state=on]:text-primary-foreground! lg:h-9"
 
 // Chips de escolha (ToggleGroup do shadcn): `multiplo` marca vários; senão marca um (tocar de novo desmarca).
-// `colunas` deixa todos com a mesma largura numa grade; sem ele os chips quebram de linha.
-export function Chips({ rotulo, opcoes, valor, aoMudar, colunas, compacto, className }: {
+// `colunas` deixa todos com a mesma largura numa grade; sem ele os chips quebram de linha. `linhas` = rolagem lateral: os chips
+// enchem essa quantidade de linhas e o resto passa para o lado (arrastar).
+export function Chips({ rotulo, opcoes, valor, aoMudar, colunas, linhas, compacto, className }: {
   rotulo: string
   opcoes: Opcao[]
   valor: string | string[]
   aoMudar: (v: string | string[]) => void
   colunas?: 2 | 3 | 4 | 5 | 6 | 8
+  linhas?: 1 | 2 | 3
   compacto?: boolean // filtros: chips mais baixos
   className?: string
 }) {
   const grade = colunas ? { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5", 6: "grid-cols-6", 8: "grid-cols-8" }[colunas] : null
   const denso = (colunas ?? 0) >= 6 // letras e números soltos: sem folga lateral, para caberem 8 por linha
-  const cls = cn("w-full flex-wrap justify-start", grade && `grid ${grade}`, denso && "gap-1", className)
+  const rolagem = linhas ? cn("grid auto-cols-max grid-flow-col gap-2 overflow-x-auto overscroll-x-contain pb-2 snap-x", { 1: "grid-rows-1", 2: "grid-rows-2", 3: "grid-rows-3" }[linhas]) : null
+  const cls = cn("w-full flex-wrap justify-start", grade && `grid ${grade}`, rolagem, denso && "gap-1", className)
   const itens = opcoes.map((o) => (
-    <ToggleGroupItem key={o.valor} value={o.valor} aria-label={o.nome ?? (typeof o.rotulo === "string" ? o.rotulo : o.valor)} className={cn(ITEM, compacto && "h-9 px-3 text-xs", grade && "w-full px-2", denso && "min-w-0 px-0")}>
+    <ToggleGroupItem key={o.valor} value={o.valor} aria-label={o.nome ?? (typeof o.rotulo === "string" ? o.rotulo : o.valor)} className={cn(ITEM, compacto && "h-9 px-3 text-xs", grade && "w-full px-2", linhas && "snap-start", denso && "min-w-0 px-0")}>
       {o.rotulo ?? o.valor}
     </ToggleGroupItem>
   ))

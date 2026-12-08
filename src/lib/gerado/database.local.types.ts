@@ -1313,6 +1313,7 @@ type Adicoes = {
     cadastro_tipo_grupo: { Args: { grupo: string | null }; Returns: string | null }
     cadastro_variacao_montar: { Args: { p_pai: string | null; p_atributos: Json | null }; Returns: Json | null }
     codigo_base: { Args: { codigo: string | null }; Returns: string | null }
+    codigo_modelo: { Args: { codigo: string | null }; Returns: string | null }
     decisao_troca: { Args: { p_pedido: string | null; p_status: string | null }; Returns: Json | null }
     desfazer_soma: { Args: { p_pedido: string | null }; Returns: undefined | null }
     etapa_da_esteira: { Args: { p_status: string | null; p_antes: string | null }; Returns: string | null }

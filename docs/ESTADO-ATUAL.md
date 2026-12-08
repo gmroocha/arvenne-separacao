@@ -1,4 +1,17 @@
-# Estado atual (atualizado em 19/11/2026)
+# Estado atual (atualizado em 08/12/2026)
+
+## Cadastro: modelo do código, escolher as variantes do Bling, pedras, código único e localização em cartões (08/12/2026) — migration `20261213100000_codigo_modelo.sql` NÃO aplicada
+
+- **Modelo do código:** `codigoModelo` (`src/lib/codigoBase.ts`) = `codigo_modelo()` no banco (tabela `tests/dados/codigoModelo.json`): trecho depois
+  do "-" que começa com número fica (32T2-07J -> 32T2-07; BRP0091-CR -> BRP0091). `cadastro_codigo_info` continua buscando pela base,
+  mas devolve primeiro os do mesmo modelo. Sem a migration no ar o app funciona (só a ordem dos irmãos é a antiga).
+- **Card do Bling:** lista o código digitado e os irmãos com caixa de marcar; vêm marcados os do mesmo modelo com o mesmo "miolo" de nome
+  (sem cor, pedra e tamanho: `nucleoDoNome`, `candidatosBling` em `src/lib/irmaosBling.ts`); o resto do lote fica recolhido em "Outros que
+  começam igual". "Criar as cores como variações (N)" cria só os marcados; se todos são pedras da lista, a variação é Pedra.
+- **Pedras:** ordem alfabética e 3 linhas com rolagem lateral (`Chips linhas`), na gaveta e nos detalhes técnicos.
+- **Código na gaveta de cor/pedra:** um campo só. Cor/pedra única variação e produto com código: o campo é o código completo (pai-XX muda
+  a sigla; outro código vira código próprio); com mais variações, o campo é a sigla.
+- **Localização:** duas fileiras de cartões (A–O e 1–12) com rolagem lateral; a gaveta só abre depois do gaveteiro ("C–" avisa).
 
 ## Cadastro: base que é uma cor vira variação e o produto fica BASE-PAI (08/12/2026, opção A do Gustavo) — no ar (sem migration)
 

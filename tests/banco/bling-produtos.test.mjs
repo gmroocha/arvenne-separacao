@@ -25,6 +25,25 @@ test('codigo_base: a mesma tabela de casos do app (tests/dados/codigoBase.json)'
   expect((await one('select codigo_base(null) b')).b).toBe('')
 })
 
+test('codigo_modelo: a mesma tabela de casos do app (tests/dados/codigoModelo.json)', async () => {
+  const casos = JSON.parse(readFileSync('tests/dados/codigoModelo.json', 'utf8'))
+  for (const [entrada, modelo] of casos) expect((await one('select codigo_modelo($1) m', [entrada])).m, entrada).toBe(modelo)
+  expect((await one('select codigo_modelo(null) m')).m).toBe('')
+})
+
+// V-cadastro 08/12/2026 (print do 32T2-07J): os do mesmo modelo vêm antes do resto do lote, mesmo passando do corte de 30.
+test('irmãos: os do mesmo modelo (32T2-07, 32T2-07Q) vêm primeiro; o resto do lote (32T2-02, 32T2-03L) depois', async () => {
+  await semearBling([
+    ...Array.from({ length: 35 }, (_, i) => [`32T2-${String(i < 7 ? i : i + 1).padStart(2, '0')}X`]),
+    ['32T2-07', { nome: 'PINGENTE GOTA' }], ['32T2-07J', { nome: 'PINGENTE GOTA JADE' }], ['32T2-07Q', { nome: 'PINGENTE GOTA QUARTZO ROSA' }],
+  ])
+  await entrarComo('ana@arvenne.test', 'funcionaria')
+  const r = (await info('32t2-07j')).irmaos_bling
+  expect(r).toHaveLength(30)
+  expect(codigos(r).slice(0, 2)).toEqual(['32T2-07', '32T2-07Q'])
+  expect(codigos(r)[2]).toBe('32T2-00X')
+})
+
 test('produto no Bling: exato (maiúsculas e espaços), com nome e preço; fora da cópia ou sumido = null; sincronizado_em vem junto', async () => {
   await semearBling([['AN3543', { nome: 'ANEL 2 CORACOES', preco: 12.5 }], ['AN9', { sumiu: '2026-12-12 09:00:00+00' }]])
   await entrarComo('ana@arvenne.test', 'funcionaria')
@@ -85,6 +104,7 @@ test('permissões: anon nada; funcionária e gestor leem; ninguém do app escrev
   await recusa(() => one('select cadastro_codigo_info($1)', ['AA1']), /permission denied/)
   await recusa(() => one('select * from bling_produtos'), /permission denied/)
   await recusa(() => one('select codigo_base($1)', ['AA1']), /permission denied/)
+  await recusa(() => one('select codigo_modelo($1)', ['AA1']), /permission denied/)
   for (const papel of ['funcionaria', 'gestor']) {
     await entrarComo(`${papel}@arvenne.test`, papel)
     expect((await info('AA1')).bling.codigo).toBe('AA1')

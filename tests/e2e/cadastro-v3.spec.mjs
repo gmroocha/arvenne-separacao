@@ -73,7 +73,7 @@ test("anel em 3 grupos: cor com cor nova, personalizada com código e tamanho; a
   await expect(gc.getByRole("button", { name: "Adicionar Ouro velho" }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "#B8860B")
   await cap(page, "gaveta-cor-nova", info)
   await gc.getByRole("button", { name: "Adicionar Ouro velho" }).click()
-  await gc.getByLabel("Código de Ouro velho").fill("ov")
+  await gc.getByLabel("Código completo de Ouro velho").fill("an335-ov") // um campo só: pai-SIGLA muda a sigla
   await gc.getByRole("button", { name: "Pronto (2)" }).click()
 
   await personalizada(page, "Formato da pedra", [["Redondo", "rd"], ["Gota", "gt"]], info)
@@ -126,10 +126,8 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   await gaveta(page, "Espessura").getByRole("button", { name: "1mm", exact: true }).click()
   await gaveta(page, "Espessura").getByRole("button", { name: "Pronto (1)" }).click()
 
-  await page.getByRole("slider", { name: "Gaveteiro" }).focus()
-  await page.keyboard.press("End")
-  await page.getByRole("slider", { name: "Gaveta" }).focus()
-  await page.keyboard.press("End")
+  await page.getByRole("radio", { name: "Gaveteiro O" }).click()
+  await page.getByRole("radio", { name: "Gaveta 12" }).click()
 
   await page.getByRole("radio", { name: /^Naturais/ }).click()
   await page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
@@ -211,7 +209,7 @@ test("variação Pedra: Zircônia, moissanite e vidro aparecem no grupo Sintéti
   await gp.getByLabel("Cor da bolinha").fill("#e07aa0")
   await cap(page, "gaveta-pedras", info)
   await gp.getByRole("button", { name: "Adicionar Turmalina rosa" }).click()
-  await gp.getByLabel("Código de Turmalina rosa").fill("tur")
+  await gp.getByLabel("Código completo de Turmalina rosa").fill("an337-tur")
   await gp.getByRole("button", { name: "Pronto (2)" }).click()
   // O cartão do grupo também mostra a bolinha.
   await expect(page.getByRole("group", { name: "Variação Pedra" }).locator("[data-bolinha]")).toHaveCount(2)
@@ -404,7 +402,7 @@ test("Olist: código do produto, da família (XXX-PAI, XXX-COR) ou de variação
   await gaveta(page, "Cores").getByRole("button", { name: "Pronto (2)" }).click()
   await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
   await page.getByRole("button", { name: "Editar Cor" }).click()
-  await gaveta(page, "Cores").getByLabel("Código de Safira").fill("SA")
+  await gaveta(page, "Cores").getByLabel("Código completo de Safira").fill("AN502-SA")
   await gaveta(page, "Cores").getByRole("button", { name: "Pronto (2)" }).click()
   await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
 
@@ -617,8 +615,9 @@ test("irmãos no Bling: card, usar a base, criar as cores com o código de cada 
   await codigo(page).fill("brp0091a")
   await codigo(page).press("Enter")
   await expect(card).toBeVisible()
-  await expect(card).toContainText("No Bling há 3 códigos desta peça:")
-  await expect(card.locator("li")).toHaveText([/BRP0091\s*BRINCO GOTA$/, /BRP0091C\s*BRINCO GOTA - CITRINO/, /BRP0091R\s*BRINCO GOTA - RUBI/])
+  await expect(card).toContainText("Marque os códigos do Bling que são variações desta peça (BRP0091)")
+  await expect(card.getByRole("list", { name: "Desta peça" }).locator("li")).toHaveText([/BRP0091A\s*BRINCO GOTA - SAFIRA · digitado/, /BRP0091\s*BRINCO GOTA$/, /BRP0091C\s*BRINCO GOTA - CITRINO/, /BRP0091R\s*BRINCO GOTA - RUBI/])
+  for (const c of ["BRP0091A", "BRP0091", "BRP0091C", "BRP0091R"]) await expect(card.getByRole("checkbox", { name: `${c} é desta peça` })).toBeChecked()
   await expect(card.getByRole("button", { name: "Criar as cores como variações" })).toBeVisible()
   await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
   await cap(page, "irmaos-card", info)
@@ -628,7 +627,7 @@ test("irmãos no Bling: card, usar a base, criar as cores com o código de cada 
   await expect(codigo(page)).toHaveValue("BRP0091")
   const card2 = page.getByRole("group", { name: "O Bling tem outras cores desta peça" })
   await expect(card2).toBeVisible()
-  await expect(card2).toContainText("No Bling há 3 códigos desta peça:")
+  await expect(card2.getByRole("list", { name: "Desta peça" }).locator("li")).toHaveCount(4)
   await expect(card2.getByRole("button", { name: /Usar/ })).toHaveCount(0)
 
   // 3) Criar as cores: a variação Cor nasce com Safira, Citrino e Rubi (o nome do Bling dá a cor) e cada uma com o código do irmão.
@@ -714,6 +713,45 @@ test("irmãos no Bling: base que é uma cor entra como variação e o produto fi
   await expect(toast(page, "BRP0093-PAI salvo")).toBeVisible({ timeout: 15_000 })
   const lidas = (await sim.banco.query("select codigo, cor from cadastro_variacoes where excluido_em is null order by codigo")).rows
   expect(lidas).toEqual([{ codigo: "BRP0093", cor: "Cristal" }, { codigo: "BRP0093A", cor: "Safira" }, { codigo: "BRP0093R", cor: "Rubi" }])
+  expect(sim.bloqueadas).toEqual([])
+})
+
+// V-cadastro 08/12/2026 (print do Gustavo): 32T2-07J é o pingente 32T2-07 na pedra J. O lote 32T2 tem outros produtos (32T2-02, 32T2-03L);
+// o card mostra primeiro o mesmo modelo, marca os de mesmo nome, recolhe o resto do lote e cria só os marcados (as pedras viram a variação Pedra).
+test("irmãos no Bling: modelo 32T2-07 (lote 32T2), marcar quais são da peça e criar só esses", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  await sim.banco.query("update bling_sincronizacao set ultima_em = now(), total = 6")
+  await sim.banco.query(`insert into bling_produtos (codigo, codigo_original, nome, preco, situacao, id_bling) values
+    ('32T2-02', '32T2-02', 'pingente coração cristal m', 5, 'A', '21'), ('32T2-03L', '32T2-03L', 'PINGENTE MEIA LUA P', 5, 'A', '22'),
+    ('32T2-07J', '32T2-07J', 'PINGENTE GOTA JADE', 6, 'A', '23'), ('32T2-07Q', '32T2-07Q', 'PINGENTE GOTA QUARTZO ROSA', 6, 'A', '24'),
+    ('32T2-07O', '32T2-07O', 'PINGENTE GOTA ONIX', 6, 'A', '25'), ('32T2-07X', '32T2-07X', 'BRINCO ARGOLA', 6, 'A', '26')`)
+  await tipo(page, "Pingente")
+  await codigo(page).fill("32t2-07j")
+  await codigo(page).press("Enter")
+  const card = page.getByRole("group", { name: "Este código parece ser de uma cor" })
+  await expect(card).toBeVisible()
+  await expect(card.getByRole("button", { name: /Usar 32T2-07 como código do produto/ })).toBeVisible()
+  const desta = card.getByRole("list", { name: "Desta peça" })
+  await expect(desta.locator("li")).toHaveCount(4)
+  const marca = (c) => card.getByRole("checkbox", { name: `${c} é desta peça` })
+  for (const c of ["32T2-07J", "32T2-07O", "32T2-07Q"]) await expect(marca(c)).toBeChecked()
+  await expect(marca("32T2-07X")).not.toBeChecked() // mesmo modelo, outro nome
+  await expect(card.getByRole("list", { name: "Outros que começam igual" })).toHaveCount(0) // recolhido
+  await card.getByRole("button", { name: "Outros que começam igual (2)" }).click()
+  await expect(marca("32T2-02")).not.toBeChecked()
+  await expect(marca("32T2-03L")).not.toBeChecked()
+  await marca("32T2-07O").click() // a pessoa tira um
+  await expect(card.getByRole("button", { name: "Criar as cores como variações (2)" })).toBeVisible()
+  await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await cap(page, "irmaos-modelo", info)
+  await card.getByRole("button", { name: "Criar as cores como variações (2)" }).click()
+  await expect(codigo(page)).toHaveValue("32T2-07")
+  const grupo = page.getByRole("group", { name: "Variação Pedra" })
+  await expect(grupo).toContainText("Pedra (2)")
+  const linha = (n) => page.getByRole("button", { name: new RegExp(`^${n}`) })
+  await expect(linha("Jade")).toContainText("32T2-07J")
+  await expect(linha("Quartzo rosa")).toContainText("32T2-07Q")
   expect(sim.bloqueadas).toEqual([])
 })
 
