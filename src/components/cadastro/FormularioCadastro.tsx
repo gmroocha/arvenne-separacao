@@ -14,6 +14,7 @@ import GuiaMedidas from "@/components/cadastro/GuiaMedidas"
 import RespDialog from "@/components/RespDialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
@@ -36,15 +37,19 @@ type Bling = "parado" | "buscando" | "achou" | "nao" | "falhou"
 
 function Secao({ n, titulo, contagem, acao, children }: { n: number; titulo: string; contagem?: number; acao?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h3 className="flex items-center gap-2.5 text-lg font-semibold">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold tabular-nums" aria-hidden>{n}</span>
-        {titulo}
-        {contagem != null && <span className="font-normal text-muted-foreground tabular-nums">({contagem})</span>}
-        {acao && <span className="ml-auto">{acao}</span>}
-      </h3>
-      {children}
-    </section>
+    <Card className="bg-card">
+      <CardHeader>
+        <CardTitle>
+          <h3 className="flex items-center gap-2.5 text-lg font-semibold">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold tabular-nums" aria-hidden>{n}</span>
+            {titulo}
+            {contagem != null && <span className="font-normal text-muted-foreground tabular-nums">({contagem})</span>}
+          </h3>
+        </CardTitle>
+        {acao && <CardAction>{acao}</CardAction>}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">{children}</CardContent>
+    </Card>
   )
 }
 
@@ -282,7 +287,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         </Alert>
       )}
 
-      <fieldset disabled={somenteVer} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
+      <fieldset disabled={somenteVer} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
         <Secao n={1} titulo="Fotos">
           <FotosReferencia produtoId={id} fotos={fotos} aoMudar={setFotos} />
         </Secao>

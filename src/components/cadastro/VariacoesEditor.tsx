@@ -1,12 +1,12 @@
 import { useState, type ComponentType } from "react"
-import { Baby, ChevronDown, Diamond, ChevronLeft, ChevronRight, Gem, MoveHorizontal, Minus, Palette, PenLine, Pencil, Plus, Ruler, Trash2, X } from "lucide-react"
+import { Baby, Diamond, ChevronLeft, ChevronRight, Gem, MoveHorizontal, Minus, Palette, PenLine, Pencil, Plus, Ruler, Trash2, X } from "lucide-react"
 import { BolinhaCor, BolinhaDe } from "@/components/cadastro/BolinhaCor"
-import { Chips, type Opcao } from "@/components/cadastro/Chips"
+import { Chips } from "@/components/cadastro/Chips"
 import RespDialog from "@/components/RespDialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import SeletorPedras from "@/components/cadastro/SeletorPedras"
 import { Input } from "@/components/ui/input"
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Label } from "@/components/ui/label"
@@ -296,24 +296,6 @@ const SECOES_PEDRA: { titulo: string; grupos: string[] }[] = [
   { titulo: "Sintéticas", grupos: ["Sintéticas"] },
 ]
 
-function SecaoPedra({ titulo, nomes, marcadas, aoMudar, aberta: abertaInicial, opcao }: { titulo: string; nomes: string[]; marcadas: string[]; aoMudar: (v: string[]) => void; aberta: boolean; opcao: (n: string) => Opcao }) {
-  const [aberta, setAberta] = useState(abertaInicial)
-  return (
-    <Collapsible open={aberta} onOpenChange={setAberta} className="rounded-lg border">
-      <CollapsibleTrigger asChild>
-        <button type="button" className="flex h-12 w-full items-center gap-2 rounded-lg px-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-          <span className="min-w-0 flex-1 truncate font-medium">{titulo}</span>
-          {marcadas.length > 0 && <span className="text-muted-foreground tabular-nums">({marcadas.length})</span>}
-          <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberta && "rotate-180")} />
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="px-3 pb-3">
-        <Chips rotulo={titulo} opcoes={nomes.map(opcao)} valor={marcadas} aoMudar={(v) => aoMudar(v as string[])} />
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
 function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: (g: Grupo) => void; cores: CorLista[]; sugerido: (grupo: string, valor: string) => string | null }) {
   const tipo = grupo.tipo as "Cor" | "Pedra"
   const lista = cores.filter((c) => c.pedra === (tipo === "Pedra"))
@@ -344,15 +326,10 @@ function PassoCor({ grupo, aoMudar, cores, sugerido }: { grupo: Grupo; aoMudar: 
   const secoes = SECOES_PEDRA.map((x) => ({
     titulo: x.titulo,
     nomes: lista.filter((c) => x.grupos.includes(c.grupo ?? "Pedra natural") || (x.titulo === "Pedra natural" && c.grupo != null && !conhecidos.has(c.grupo))).map((c) => c.nome),
-  })).filter((x) => x.nomes.length > 0)
+  })).filter((x) => x.nomes.length > 0).map((x) => ({ grupo: x.titulo, pedras: x.nomes }))
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        {secoes.map((x) => {
-          const marcadas = nomes.filter((n) => x.nomes.includes(n))
-          return <SecaoPedra key={x.titulo} titulo={x.titulo} nomes={x.nomes} marcadas={marcadas} aoMudar={(v) => marcar(x.nomes, v)} aberta={marcadas.length > 0} opcao={opcao} />
-        })}
-      </div>
+      <SeletorPedras grupos={secoes} marcadas={nomes} aoMudar={(escopo, v) => marcar(escopo, v)} opcao={opcao} />
       {fora.length > 0 && <Chips rotulo="Adicionadas agora" opcoes={fora.map(opcao)} valor={fora} aoMudar={(v) => marcar(fora, v as string[])} />}
       {nova}
       <ListaCodigos itens={ordenados} tipo={tipo} cores={lista} sugerido={sugerido} mudar={mudar} />

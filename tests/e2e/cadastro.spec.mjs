@@ -192,12 +192,26 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
 
   // 8 Detalhes técnicos do anel.
   // 8 Localização.
-  await page.getByRole("radiogroup", { name: "Gaveteiro" }).getByRole("radio", { name: "C", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Salvar produto" })).toBeDisabled() // falta a gaveta
-  await page.getByRole("radiogroup", { name: "Gaveta" }).getByRole("radio", { name: "7", exact: true }).click()
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("Sem localização")
+  await cap(page, "localizacao-vazia", info)
+  await page.getByRole("slider", { name: "Gaveteiro" }).focus()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowRight") // A -> C; a gaveta assume 1
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("C1")
+  await page.getByRole("slider", { name: "Gaveta" }).focus()
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight")
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("C7")
+  await page.getByRole("button", { name: "Limpar" }).click()
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("Sem localização")
+  await page.getByRole("slider", { name: "Gaveta" }).focus()
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight") // mexer só na gaveta: gaveteiro assume A
+  await expect(page.getByTestId("localizacao-valor")).toHaveText("A7")
+  await page.getByRole("slider", { name: "Gaveteiro" }).focus()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowRight")
   await expect(page.getByTestId("localizacao-valor")).toHaveText("C7")
   await cap(page, "localizacao", info)
-  await page.getByRole("button", { name: /^Sintéticas/ }).click() // abre o grupo das pedras nos detalhes
+  await page.getByRole("radio", { name: /^Sintéticas/ }).click() // abre o grupo das pedras nos detalhes
   await page.getByRole("toolbar", { name: "Sintéticas" }).getByRole("button", { name: "Zircônia", exact: true }).click()
   await page.getByRole("switch", { name: "Ajustável" }).click()
   // O anel varia por tamanho: as medidas ficam numa aba por tamanho (N°12, N°14, N°16); anel não tem peso.
@@ -281,10 +295,10 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   await gaveta(page, "Que variação?").getByRole("button", { name: /^Pedra/ }).click()
   const g = gaveta(page, "Pedras")
   await expect(g.getByRole("button", { name: "Safira", exact: true })).toHaveCount(0) // só pedras, sem cores
-  await g.getByRole("button", { name: "Pedra natural" }).click()
+  await g.getByRole("radio", { name: /^Naturais/ }).click()
   await g.getByRole("button", { name: "Ônix", exact: true }).click()
-  await expect(g.getByRole("button", { name: "Pedra natural (1)" })).toBeVisible() // contador do grupo
-  await g.getByRole("button", { name: "Pérola", exact: true }).click()
+  await expect(g.getByRole("radio", { name: "Naturais 1" })).toBeVisible() // contador do grupo
+  await g.getByRole("radio", { name: /^Pérolas/ }).click()
   await g.getByRole("button", { name: "Pérola natural", exact: true }).click()
   await expect(g.getByLabel("Código de Ônix")).toHaveValue("ON")
   await g.getByLabel("Código de Pérola natural").fill("px") // a etiqueta tem sigla própria
@@ -307,7 +321,7 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   await gp.getByRole("button", { name: "Pronto (2)" }).click()
   await expect(page.getByRole("group", { name: "Variação Formato" })).toContainText("Gota")
   // Detalhes: como varia por pedra, o campo Pedras não aparece; brinco não tem fecho.
-  await expect(page.getByRole("button", { name: /^Pedra natural/ })).toHaveCount(0)
+  await expect(page.getByRole("radio", { name: /^Naturais/ })).toHaveCount(0)
   await expect(page.getByRole("radiogroup", { name: "Fecho" })).toHaveCount(0)
   await expect(page.getByText("Pedra: vem da variação.")).toBeVisible()
   await expect(page.getByRole("tablist", { name: "Medida" })).toHaveCount(0) // pedra e personalizada não dividem as medidas

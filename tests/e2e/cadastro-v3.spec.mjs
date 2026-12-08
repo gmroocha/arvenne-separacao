@@ -126,15 +126,22 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   await gaveta(page, "Espessura").getByRole("button", { name: "1mm", exact: true }).click()
   await gaveta(page, "Espessura").getByRole("button", { name: "Pronto (1)" }).click()
 
-  await page.getByRole("radiogroup", { name: "Gaveteiro" }).getByRole("radio", { name: "O", exact: true }).click()
-  await page.getByRole("radiogroup", { name: "Gaveta" }).getByRole("radio", { name: "12", exact: true }).click()
+  await page.getByRole("slider", { name: "Gaveteiro" }).focus()
+  await page.keyboard.press("End")
+  await page.getByRole("slider", { name: "Gaveta" }).focus()
+  await page.keyboard.press("End")
 
-  await page.getByRole("button", { name: /^Pedra natural/ }).click()
+  await page.getByRole("radio", { name: /^Naturais/ }).click()
   await page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
-  await page.getByRole("button", { name: /^Pérola/ }).click()
+  await page.getByRole("radio", { name: /^Pérolas/ }).click()
   await page.getByRole("toolbar", { name: "Pérola" }).getByRole("button", { name: "Pérola barroca", exact: true }).click()
+  await expect(page.getByRole("radio", { name: "Naturais 1" })).toBeVisible() // contadores por grupo
+  await expect(page.getByRole("radio", { name: "Pérolas 1" })).toBeVisible()
+  await expect(page.getByRole("toolbar", { name: "Pedra natural" })).toHaveCount(0) // só a lista do grupo escolhido
+  await page.getByRole("radio", { name: /^Naturais/ }).click()
+  await expect(page.getByRole("toolbar", { name: "Pérola" })).toHaveCount(0)
   // Zircônia, moissanite e vidro ficam no grupo Sintéticas; bolinha nas pedras.
-  await expect(page.getByRole("button", { name: /^Sintéticas/ })).toBeVisible()
+  await expect(page.getByRole("radio", { name: /^Sintéticas/ })).toBeVisible()
   await expect(page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "#7B4BA8")
   const tipos = page.getByRole("radiogroup", { name: "Tipo de piercing" })
   await expect(tipos.getByRole("radio")).toHaveText(["Nostril", "Argola", "Fake"])
@@ -157,7 +164,7 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   await page.getByLabel("Diâmetro interno", { exact: true }).fill("8")
   await page.getByLabel("Espessura da haste", { exact: true }).fill("1")
   await page.getByLabel("Peso aproximado", { exact: true }).fill("0,8")
-  await page.getByRole("toolbar", { name: "Pedra natural" }).scrollIntoViewIfNeeded()
+  await page.getByRole("radio", { name: /^Naturais/ }).scrollIntoViewIfNeeded()
   await cap(page, "detalhes-piercing", info)
 
   // Piercing não tem guia "Como medir".
@@ -186,18 +193,18 @@ test("variação Pedra: Zircônia, moissanite e vidro aparecem no grupo Sintéti
   await page.getByRole("button", { name: "Adicionar variação" }).click()
   await gaveta(page, "Que variação?").getByRole("button", { name: /^Pedra/ }).click()
   const gp = gaveta(page, "Pedras")
-  await expect(gp.getByRole("button", { name: /^Pedra natural/ })).toBeVisible()
-  await expect(gp.getByRole("button", { name: /^Pérola/ })).toBeVisible()
-  await expect(gp.getByRole("button", { name: /^Sintéticas/ })).toBeVisible()
+  await expect(gp.getByRole("radio", { name: /^Naturais/ })).toBeVisible()
+  await expect(gp.getByRole("radio", { name: /^Pérolas/ })).toBeVisible()
+  await expect(gp.getByRole("radio", { name: /^Sintéticas/ })).toBeVisible()
   await expect(gp.getByRole("button", { name: /^Sintética ou reconstituída/ })).toHaveCount(0) // o nome antigo saiu
   await expect(gp.getByRole("button", { name: /^Zircônia, moissanite e vidro/ })).toHaveCount(0) // não é mais um bloco à parte
-  await gp.getByRole("button", { name: /^Sintéticas/ }).click()
+  await gp.getByRole("radio", { name: /^Sintéticas/ }).click()
   const sinteticas = gp.getByRole("toolbar", { name: "Sintéticas" })
   for (const n of ["Zircônia", "Moissanite", "Vidro", "Opalina"]) await expect(sinteticas.getByRole("button", { name: n, exact: true })).toBeVisible()
   await sinteticas.getByRole("button", { name: "Zircônia", exact: true }).click()
   await expect(sinteticas.getByRole("button", { name: "Zircônia", exact: true })).toHaveAttribute("aria-pressed", "true")
   await sinteticas.getByRole("button", { name: "Zircônia", exact: true }).click() // desmarca: a variação fica só com a Ametista e a nova
-  await gp.getByRole("button", { name: /^Pedra natural/ }).click()
+  await gp.getByRole("radio", { name: /^Naturais/ }).click()
   await gp.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
   await expect(gp.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).locator("[data-bolinha]")).toHaveAttribute("data-bolinha", "#7B4BA8")
   await gp.getByLabel("Nova pedra").fill("turmalina rosa")
@@ -274,7 +281,7 @@ test("pingente P/M/G com alturas diferentes: uma aba por tamanho; as cores repet
   await gt.getByRole("button", { name: "Pronto (3)" }).click()
   const abas = page.getByRole("tablist", { name: "Medida" })
   await expect(abas.getByRole("tab")).toHaveText(["P", "M", "G"])
-  await page.getByRole("button", { name: /^Pedra natural/ }).click()
+  await page.getByRole("radio", { name: /^Naturais/ }).click()
   await page.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
   await expect(page.getByLabel("Altura", { exact: true })).toHaveValue("9") // a altura digitada antes vale para a aba que ninguém mexeu
   await page.getByLabel("Altura", { exact: true }).fill("10")
@@ -334,14 +341,14 @@ test("anel não tem peso; variação por pedra grava a pedra em cada variação 
   await page.getByRole("button", { name: "Adicionar variação" }).click()
   await gaveta(page, "Que variação?").getByRole("button", { name: /^Pedra/ }).click()
   const gp = gaveta(page, "Pedras")
-  await gp.getByRole("button", { name: /^Pedra natural/ }).click()
+  await gp.getByRole("radio", { name: /^Naturais/ }).click()
   await gp.getByRole("toolbar", { name: "Pedra natural" }).getByRole("button", { name: "Ametista", exact: true }).click()
-  await gp.getByRole("button", { name: /^Sintéticas/ }).click()
+  await gp.getByRole("radio", { name: /^Sintéticas/ }).click()
   await gp.getByRole("toolbar", { name: "Sintéticas" }).getByRole("button", { name: "Zircônia", exact: true }).click()
   await gp.getByRole("button", { name: "Pronto (2)" }).click()
   // O campo Pedras sai do produto: a pedra vem da variação.
   await expect(page.getByText("Pedra: vem da variação.")).toBeVisible()
-  await expect(page.getByRole("button", { name: /^Pedra natural/ })).toHaveCount(0)
+  await expect(page.getByRole("radio", { name: /^Naturais/ })).toHaveCount(0)
   await page.getByLabel("Largura do aro").fill("2")
   await page.getByRole("switch", { name: "Ajustável" }).click()
   await page.getByRole("button", { name: "Salvar produto" }).click()
