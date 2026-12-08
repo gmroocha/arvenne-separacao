@@ -52,7 +52,7 @@ export default function AppSidebar() {
     { gestor: true, to: "/catalogo", nome: "Catálogo", icone: BookOpen, ativo: pathname === "/catalogo" },
     { gestor: true, to: "/clube", nome: "Clube", icone: Gem, ativo: pathname === "/clube" },
     { to: "/live", nome: "Live", icone: Video, ativo: pathname === "/live" },
-    { to: "/cadastro", nome: "Cadastro", icone: PackagePlus, ativo: pathname === "/cadastro" },
+    { to: "/cadastro", nome: "Cadastro", icone: PackagePlus, ativo: pathname.startsWith("/cadastro") },
     { gestor: true, to: "/arquivo", nome: "Arquivo", icone: Archive, ativo: pathname === "/arquivo" },
     { gestor: true, to: "/pdv-lr", nome: "PDV LR", icone: Store, ativo: pathname === "/pdv-lr" },
     { gestor: true, to: "/indicadores", nome: "Indicadores", icone: ChartNoAxesColumn, ativo: pathname === "/indicadores" },

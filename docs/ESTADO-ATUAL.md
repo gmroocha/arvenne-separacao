@@ -1,5 +1,16 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro v2, tela (09/12/2026) — migration NÃO aplicada (`20261209090000_cadastro_v2.sql`); a tela só funciona depois dela
+
+- **Lista** (`/cadastro`, `ListaCadastros.tsx`): busca por código ou nome, filtro de situação (chips), itens por dia (Hoje, Ontem, dd/mm) com miniatura da 1ª foto de referência, 30 por vez ("Ver mais"). Celular: botão "Cadastrar produto" fixo no rodapé; PC: no topo. Peça de outra pessoa abre só para ver (campos desligados, sem Salvar).
+- **Formulário** (`/cadastro/novo`, `/cadastro/:id`, `FormularioCadastro.tsx`), ordem: 1 Fotos, 2 Código (busca no Bling e preenche nome e multiplicador se a pessoa ainda não mexeu), 3 Tipo de peça, 4 Variações, 5 Nome, 6 Multiplicador, 7 Confira as variações (só com variação), 8 Detalhes técnicos, 9 Observação. Sair com mudanças pergunta; ao salvar volta à lista com toast "Cadastrar outro".
+- **Câmera do app** (`CameraTresFotos.tsx`): traseira, `ImageCapture.takePhoto()` se existir, senão quadro do vídeo em JPEG 0,95; até 3 fotos; sem câmera cai em "Abrir câmera do celular" e galeria. Fotos sobem sem compressão para o bucket `referencias`.
+- **Variações** (`VariacoesEditor.tsx`, regras em `src/lib/cadastro.ts`): gaveta em 2 passos; no máximo 1 de cor (Cor ou Pedra, lista `cadastro_cores`, código sugerido pelo banco e editável) e 1 de medida (Tamanho, Comprimento, Espessura, Criança, Personalizada), só os que a categoria permite. Produtos da versão anterior abrem (grade reconstruída por `nome_grade`/`grade_cor`; conjunto antigo vira Personalizada "CORRENTE"). `preco_venda_proprio` não é mais enviado (salvar de novo limpa esse preço legado).
+- **Revisão** (`RevisaoVariacoes.tsx`): código (de `cadastro_previa`, debounce 350 ms) e "× multiplicador" por variação; toque abre gaveta para multiplicador próprio ou tirar. **Detalhes** (`DetalhesTecnicos.tsx`, `src/lib/cadastroDetalhes.ts`): campos por categoria.
+- Números digitados (`lerDecimal`): só 9, 9,4 ou 9,41; "1,234" é recusado.
+- Testes: `tests/e2e/cadastro.spec.mjs` (7, celular e PC; câmera falsa do Chromium), `tests/unidade/cadastroGrade.test.ts` (13). Capturas em `capturas/` (ignorada pelo git).
+- Pendências: foto de IA na miniatura (Fase 2); kits de conjunto em lote.
+
 ## Cadastro v2, parte do banco (09/12/2026) — migration NÃO aplicada (`20261209090000_cadastro_v2.sql`)
 
 - **Tela ainda não feita** (próximo passo, outro agente; plano em `~/.claude/plans/optimized-stirring-mountain-of-*.md`). Esta entrega é só o banco.

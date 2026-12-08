@@ -1,24 +1,28 @@
-import { useRef } from "react"
-import { Camera, RefreshCw } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Camera, Images, RefreshCw, Trash2 } from "lucide-react"
 import { toast } from "sonner"
+import CameraTresFotos from "@/components/cadastro/CameraTresFotos"
+import RespDialog from "@/components/RespDialog"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { enviarReferencia } from "@/lib/cadastro"
 
 export type FotoRef = { url: string; caminho: string | null; enviando: boolean }
 
-// 3 quadros que abrem a câmera de trás. A foto sobe sozinha (sem compressão) para o bucket "referencias"; "Refazer"
+// 3 quadros 3:4. "Tirar fotos" abre a câmera do app (até 3 seguidas); "Escolher da galeria" aceita várias de uma vez. Tocar numa
+// foto abre a grande, com "Refazer" e "Excluir". A foto sobe sozinha (sem compressão) para o bucket "referencias"; refazer
 // manda um arquivo novo (o bucket não aceita sobrescrever).
 export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produtoId: string; fotos: (FotoRef | null)[]; aoMudar: (fotos: (FotoRef | null)[]) => void }) {
   const lista = useRef(fotos)
-  lista.current = fotos
+  useEffect(() => { lista.current = fotos }, [fotos])
+  const [camera, setCamera] = useState(false)
+  const [aberta, setAberta] = useState<number | null>(null)
   const trocar = (i: number, f: FotoRef | null) => {
     lista.current = lista.current.map((x, n) => (n === i ? f : x))
     aoMudar(lista.current)
   }
 
-  async function escolher(i: number, arquivo: File | undefined) {
-    if (!arquivo) return
+  async function enviar(i: number, arquivo: File) {
     const anterior = lista.current[i]
     if (anterior?.url.startsWith("blob:")) URL.revokeObjectURL(anterior.url)
     const url = URL.createObjectURL(arquivo)
@@ -31,52 +35,84 @@ export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produto
       toast.error(`Não consegui enviar a foto ${i + 1}: ${e instanceof Error ? e.message : "erro desconhecido"}`)
     }
   }
+  // Preenche as vagas vazias, na ordem; o que passar de 3 fica de fora.
+  function adicionar(arquivos: File[]) {
+    const vagas = lista.current.flatMap((f, i) => (f ? [] : [i]))
+    arquivos.slice(0, vagas.length).forEach((a, k) => void enviar(vagas[k], a))
+    if (arquivos.length > vagas.length) toast.info("A peça leva no máximo 3 fotos.")
+  }
+
+  const vazias = fotos.filter((f) => !f).length
+  const grande = aberta != null ? fotos[aberta] : null
 
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {fotos.map((f, i) => (
-        <Quadro key={i} n={i + 1} foto={f} aoEscolher={(a) => escolher(i, a)} />
-      ))}
-    </div>
-  )
-}
-
-function Quadro({ n, foto, aoEscolher }: { n: number; foto: FotoRef | null; aoEscolher: (a: File | undefined) => void }) {
-  const campo = useRef<HTMLInputElement>(null)
-  const abrir = () => campo.current?.click()
-  return (
-    <div className="relative aspect-3/4 overflow-hidden rounded-lg border border-dashed bg-muted/40">
-      <input
-        ref={campo}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label={`Arquivo da foto ${n}`}
-        onChange={(e) => {
-          aoEscolher(e.target.files?.[0])
-          e.target.value = ""
-        }}
-      />
-      {foto ? (
-        <>
-          <img src={foto.url} alt={`Foto ${n} de referência`} className="size-full object-cover" />
-          {foto.enviando && (
-            <div className="absolute inset-0 flex items-center justify-center bg-background/60" role="status" aria-label={`Enviando a foto ${n}`}>
-              <Spinner className="size-5" />
-            </div>
-          )}
-          <Button type="button" variant="secondary" size="xs" className="absolute right-1 bottom-1 left-1" aria-label={`Refazer foto ${n}`} disabled={foto.enviando} onClick={abrir}>
-            <RefreshCw /> Refazer
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-3 gap-2">
+        {fotos.map((f, i) => (
+          <div key={i} className="relative aspect-3/4 overflow-hidden rounded-lg border bg-muted/40">
+            {f ? (
+              <>
+                <button type="button" className="size-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`Abrir foto ${i + 1}`} onClick={() => setAberta(i)}>
+                  <img src={f.url} alt={`Foto ${i + 1} de referência`} className="size-full object-cover" />
+                </button>
+                {f.enviando && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-background/60" role="status" aria-label={`Enviando a foto ${i + 1}`}>
+                    <Spinner className="size-5" />
+                  </div>
+                )}
+              </>
+            ) : (
+              <button type="button" className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`Foto ${i + 1} vazia`} onClick={() => setCamera(true)}>
+                <Camera className="size-5" />
+                <span className="text-xs tabular-nums">Foto {i + 1}</span>
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {vazias > 0 ? (
+        <div className="flex flex-col items-center gap-2">
+          <Button type="button" size="xl" className="w-full" onClick={() => setCamera(true)}>
+            <Camera /> Tirar fotos
           </Button>
-        </>
+          <Button type="button" variant="link" size="toque" asChild>
+            <label className="cursor-pointer text-muted-foreground">
+              <Images /> Escolher da galeria
+              <input type="file" accept="image/*" multiple className="sr-only" aria-label="Escolher fotos da galeria" onChange={(e) => { adicionar([...(e.target.files ?? [])]); e.target.value = "" }} />
+            </label>
+          </Button>
+        </div>
       ) : (
-        <button type="button" className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`Tirar foto ${n}`} onClick={abrir}>
-          <Camera className="size-6" />
-          <span className="text-xs">Foto {n}</span>
-        </button>
+        <p className="text-center text-xs text-muted-foreground">As 3 fotos estão prontas. Toque numa para refazer ou excluir.</p>
       )}
+
+      {camera && (
+        <CameraTresFotos
+          aberto
+          vagas={vazias}
+          aoFechar={() => setCamera(false)}
+          aoUsar={(arquivos) => { setCamera(false); adicionar(arquivos) }}
+        />
+      )}
+
+      <RespDialog aberto={aberta != null && !!grande} aoMudar={(a) => !a && setAberta(null)} titulo={`Foto ${(aberta ?? 0) + 1}`} descricao="Foto de referência da peça">
+        {grande && aberta != null && (
+          <div className="flex flex-col gap-3">
+            <img src={grande.url} alt={`Foto ${aberta + 1} em tamanho grande`} className="max-h-[60svh] w-full rounded-lg bg-muted object-contain" />
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" size="xl" className="flex-1" asChild disabled={grande.enviando}>
+                <label className="cursor-pointer">
+                  <RefreshCw /> Refazer
+                  <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Arquivo para refazer a foto" onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) { void enviar(aberta, a); setAberta(null) } }} />
+                </label>
+              </Button>
+              <Button type="button" variant="outline" size="xl" className="flex-1 text-destructive" disabled={grande.enviando} onClick={() => { trocar(aberta, null); setAberta(null) }}>
+                <Trash2 /> Excluir
+              </Button>
+            </div>
+          </div>
+        )}
+      </RespDialog>
     </div>
   )
 }

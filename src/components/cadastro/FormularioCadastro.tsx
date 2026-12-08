@@ -1,10 +1,14 @@
-import { useMemo, useRef, useState } from "react"
-import { Plus, Trash2, TriangleAlert, X } from "lucide-react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
+import { useNavigate } from "react-router"
+import { Check, ChevronLeft, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
+import { Chips } from "@/components/cadastro/Chips"
+import DetalhesTecnicos from "@/components/cadastro/DetalhesTecnicos"
 import FotosReferencia, { type FotoRef } from "@/components/cadastro/FotosReferencia"
-import { TituloSecao } from "@/components/comum/TituloSecao"
+import RevisaoVariacoes from "@/components/cadastro/RevisaoVariacoes"
+import VariacoesEditor from "@/components/cadastro/VariacoesEditor"
 import RespDialog from "@/components/RespDialog"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,95 +17,91 @@ import { Textarea } from "@/components/ui/textarea"
 import { useMeuMembro, useSouGestor } from "@/lib/api"
 import { blingBuscarProduto } from "@/lib/bling"
 import {
-  CATEGORIAS, alternarTamanho, chaveVariacao, codigoJaCadastrado, ehKit, faltaSemCorrente, gradeDeVariacoes, gradeVazia, linhasDaGrade,
-  modoDe, modosDe, podeExcluirProduto, tamanhosOrdenados, trocarModo, useExcluirCadastro, usePrecoPrevia, useSalvarCadastro,
-  type Grade, type ModoGrade, type ProdutoAberto,
+  CATEGORIAS, codigoJaCadastrado, faltaNaGrade, lerDecimal, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao, linhasDaGrade, nomeGradeDe, ordemDaMedida,
+  podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia, useSalvarCadastro,
+  type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
-import { lerNumero, numeroParaTexto, reais, reaisTexto } from "@/lib/formato"
+import { detalhesParaEnvio, detalhesParaTela, type DetalhesTexto } from "@/lib/cadastroDetalhes"
+import { numeroParaTexto } from "@/lib/formato"
 import { nomePadrao } from "@/lib/nomeProduto"
 import { useDebounce } from "@/lib/useDebounce"
 
 const CAMPO = "h-11 lg:h-9"
 type Bling = "parado" | "buscando" | "achou" | "nao" | "falhou"
 
-// Formulário de uma peça: fotos, código e nome, grade (tamanhos x cores), preço e variações. Quem monta passa `inicial` para
-// editar um produto salvo e troca a `key` para limpar e começar uma peça nova.
-export default function FormularioCadastro({ inicial, aoTerminar, aoCancelar }: { inicial?: ProdutoAberto; aoTerminar: () => void; aoCancelar: () => void }) {
+function Secao({ n, titulo, contagem, children }: { n: number; titulo: string; contagem?: number; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium tabular-nums" aria-hidden>{n}</span>
+        {titulo}
+        {contagem != null && <span className="font-normal text-muted-foreground tabular-nums">({contagem})</span>}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+// Formulário de um produto (novo ou salvo), na ordem do trabalho: fotos, código, tipo, variações, nome, multiplicador, conferência
+// das variações, detalhes técnicos e observação. Preço e código vêm do banco; aqui só se digita o multiplicador.
+export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAberto }) {
+  const navegar = useNavigate()
   const gestor = useSouGestor() ?? false
   const eu = useMeuMembro()
   const salvar = useSalvarCadastro()
   const excluir = useExcluirCadastro()
+  const cores = useCores()
   const [id] = useState(() => inicial?.produto.id ?? crypto.randomUUID())
   const editando = !!inicial
+  const somenteVer = !!inicial && !podeEditarProduto(inicial.produto, gestor, eu?.id)
 
-  const [fotos, setFotos] = useState<(FotoRef | null)[]>(() => [0, 1, 2].map((i) => inicial?.referencias[i] ? { url: inicial.referencias[i].url, caminho: inicial.referencias[i].caminho, enviando: false } : null))
+  const [fotos, setFotos] = useState<(FotoRef | null)[]>(() => [0, 1, 2].map((i) => (inicial?.referencias[i] ? { url: inicial.referencias[i].url, caminho: inicial.referencias[i].caminho, enviando: false } : null)))
   const [codigo, setCodigo] = useState(inicial?.produto.codigo ?? "")
   const [nome, setNome] = useState(inicial?.produto.nome ?? "")
   const nomeEditado = useRef(editando)
+  const multEditado = useRef(editando)
   const [categoria, setCategoria] = useState(inicial?.produto.categoria ?? "")
   const [observacao, setObservacao] = useState(inicial?.produto.observacao ?? "")
-  const [nomeGrade, setNomeGrade] = useState<string>(inicial?.produto.nome_grade ?? "Tamanho")
-  const [grade, setGrade] = useState<Grade>(() =>
-    inicial ? gradeDeVariacoes(inicial.variacoes, modoDe(inicial.produto.categoria, inicial.produto.nome_grade).todos) : gradeVazia())
-  const [maisAberto, setMaisAberto] = useState(false)
-  const [outroAberto, setOutroAberto] = useState(false)
-  const [outro, setOutro] = useState("")
+  const [grade, setGrade] = useState<Grade>(() => (inicial ? gradeDeVariacoes(inicial.variacoes, inicial.produto) : gradeVazia()))
   const [mult, setMult] = useState(inicial ? numeroParaTexto(inicial.produto.multiplicador) : "")
-  const [precos, setPrecos] = useState<Record<string, string>>(() =>
-    Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.preco_proprio).map((v) => [chaveVariacao(v.cor ?? "", v.codigo_cor ?? "", v.tamanho ?? ""), v.preco_venda != null ? reaisTexto(v.preco_venda) : ""])))
-  const codigosSalvos = useMemo(
-    () => Object.fromEntries((inicial?.variacoes ?? []).map((v) => [chaveVariacao(v.cor ?? "", v.codigo_cor ?? "", v.tamanho ?? ""), v.codigo])),
-    [inicial],
-  )
+  const [proprios, setProprios] = useState<Record<string, string>>(() =>
+    Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.multiplicador_proprio != null).map((v) => [idVariacao(v.cor ?? "", v.codigo_cor ?? "", v.tamanho ?? ""), numeroParaTexto(v.multiplicador_proprio)])))
+  const [detalhes, setDetalhes] = useState<DetalhesTexto>(() => detalhesParaTela(inicial?.produto.detalhes))
   const [repetido, setRepetido] = useState<string | null>(null)
   const [bling, setBling] = useState<Bling>("parado")
+  const [nomeDoBling, setNomeDoBling] = useState(false)
   const verificado = useRef(inicial?.produto.codigo ?? "")
   const [erro, setErro] = useState<string | null>(null)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
+  const [confirmarSaida, setConfirmarSaida] = useState(false)
 
-  const modos = modosDe(categoria)
-  const modo = modoDe(categoria, nomeGrade)
-  const linhas = useMemo(() => linhasDaGrade(grade, modo.todos), [grade, modo])
-  // O que o banco já guardou de cada variação (o preço do kit vem somado da view; a tela não soma).
-  const salvas = useMemo(
-    () => Object.fromEntries((inicial?.variacoes ?? []).map((v) => [chaveVariacao(v.cor ?? "", v.codigo_cor ?? "", v.tamanho ?? ""), v])),
-    [inicial],
+  const ordem = ordemDaMedida(categoria, grade.medida)
+  const linhas = useMemo(() => linhasDaGrade(grade, ordem), [grade, ordem])
+  const tiradas = useMemo(
+    () => linhasDaGrade({ ...grade, removidas: [] }, ordem).filter((l) => grade.removidas.includes(l.id)).map((l) => ({ id: l.id, rotulo: rotuloVariacao(l) })),
+    [grade, ordem],
   )
-  const multNumero = mult.trim() ? lerNumero(mult) : null
-  const previa = usePrecoPrevia(useDebounce(multNumero, 350))
+  const multNumero = mult.trim() ? lerDecimal(mult) : null
   const multInvalido = !!mult.trim() && (multNumero == null || multNumero <= 0)
   const enviando = fotos.some((f) => f?.enviando)
 
-  const mudarGrade = (f: (g: Grade) => Grade) => setGrade((g) => f(g))
-  const marcarTamanho = (t: string) => mudarGrade((g) => alternarTamanho(g, modo, t))
-  const tamanhosLivres = tamanhosOrdenados(grade.tamanhos, modo.todos).filter((t) => !modo.todos.includes(t))
-  const escolherTipo = (valor: string) => {
-    if (valor === categoria) return
-    const novo = modoDe(valor)
+  // Prévia dos códigos (debounce de 350 ms sobre o conteúdo, não sobre o objeto).
+  const corpo = JSON.stringify({ codigo: codigo.trim().toUpperCase(), categoria, variacoes: linhas.map((l) => ({ cor: l.cor, codigo_cor: l.codigo_cor, tamanho: l.tamanho })) })
+  const corpoAtrasado = useDebounce(corpo, 350)
+  const entrada = useMemo(() => JSON.parse(corpoAtrasado), [corpoAtrasado])
+  const previa = usePrevia(entrada)
+  const previaPronta = corpoAtrasado === corpo && previa.atual
+
+  const mudarGrade = (g: Grade) => setGrade(g)
+  const escolherCategoria = (valor: string) => {
+    if (!valor || valor === categoria) return
     setCategoria(valor)
-    setNomeGrade(novo.nome_grade)
-    setMaisAberto(false)
-    mudarGrade((g) => trocarModo(g, novo))
+    setGrade((g) => trocarCategoria(g, valor))
   }
-  const escolherModo = (m: ModoGrade) => {
-    setNomeGrade(m.nome_grade)
-    setMaisAberto(false)
-    mudarGrade((g) => trocarModo(g, m))
-  }
-  const maisTamanhos = modo.todos.filter((t) => !modo.destaque.includes(t))
-  const verMais = maisAberto || maisTamanhos.some((t) => grade.tamanhos.includes(t))
-  function adicionarOutro() {
-    const t = outro.trim()
-    if (!t) return
-    mudarGrade((g) => ({ ...g, semTamanho: false, tamanhos: g.tamanhos.includes(t) ? g.tamanhos : [...g.tamanhos, t] }))
-    setOutro("")
-  }
-  const tirarLinha = (chave: string) =>
-    mudarGrade((g) => ({
-      ...g,
-      removidas: [...g.removidas, chave],
-      extras: g.extras.filter((e) => chaveVariacao(e.cor, e.codigo_cor, e.tamanho) !== chave),
-    }))
+  const tirarLinha = (idv: string) => setGrade((g) => ({ ...g, removidas: [...g.removidas, idv] }))
+  const voltarLinha = (idv: string) => setGrade((g) => ({ ...g, removidas: g.removidas.filter((x) => x !== idv) }))
+  const mudarProprio = (idv: string, texto: string | null) =>
+    setProprios((p) => (texto === null ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== idv)) : { ...p, [idv]: texto }))
 
   async function aoSairDoCodigo() {
     const c = codigo.trim().toUpperCase()
@@ -110,13 +110,14 @@ export default function FormularioCadastro({ inicial, aoTerminar, aoCancelar }: 
     verificado.current = c
     setRepetido(null)
     codigoJaCadastrado(c, id).then((p) => c === verificado.current && setRepetido(p?.nome ?? null)).catch(() => {})
-    // O Bling só ajuda a preencher o nome: se falhar, a pessoa escreve e o cadastro segue.
+    // O Bling só ajuda a preencher nome e multiplicador: se falhar, a pessoa escreve e o cadastro segue.
     setBling("buscando")
     try {
       const r = await blingBuscarProduto(c)
       if (c !== verificado.current) return
-      if (r.encontrado && r.nome) {
-        if (!nomeEditado.current) setNome(nomePadrao(r.nome))
+      if (r.encontrado) {
+        if (r.nome && !nomeEditado.current) { setNome(nomePadrao(r.nome)); setNomeDoBling(true) }
+        if (r.preco != null && r.preco > 0 && !multEditado.current) setMult(numeroParaTexto(Math.round(r.preco * 100) / 100))
         setBling("achou")
       } else setBling("nao")
     } catch {
@@ -124,269 +125,171 @@ export default function FormularioCadastro({ inicial, aoTerminar, aoCancelar }: 
     }
   }
 
-  const falta = !codigo.trim() ? "Informe o código." : !nome.trim() ? "Informe o nome." : !categoria ? "Escolha o tipo de peça." : multNumero == null || multNumero <= 0 ? "Informe o multiplicador." : linhas.length === 0 ? "Marque os tamanhos (ou \"Sem tamanho\")." : faltaSemCorrente(grade, modo) ? "Para vender com corrente, marque também \"Sem corrente\"." : null
-  const precoRuim = linhas.find((l) => precos[l.chave] !== undefined && (lerNumero(precos[l.chave]) ?? 0) <= 0)
+  // Cada cor precisa de um código: o que a pessoa escreveu ou o sugerido pelo banco.
+  const codigoDaCor = (c: { cor: string; codigo_cor: string }) => c.codigo_cor.trim() || previa.sugerido(c.cor) || ""
+  const corSemCodigo = linhas.find((l) => l.cor && !codigoDaCor(l))
+  const det = detalhesParaEnvio(categoria, gradeCorDe(grade) === "Pedra" && !!grade.cor, detalhes)
+  const propriosRuins = linhas.some((l) => proprios[l.id]?.trim() && (lerDecimal(proprios[l.id]) ?? 0) <= 0)
+  const falta = !codigo.trim() ? "Informe o código."
+    : !nome.trim() ? "Informe o nome."
+    : !categoria ? "Escolha o tipo de peça."
+    : multNumero == null || multNumero <= 0 ? "Informe o multiplicador."
+    : faltaNaGrade(grade)
+    ?? (linhas.length === 0 ? "Deixe ao menos uma variação." : null)
+    ?? (corSemCodigo ? `Dê um código à cor "${corSemCodigo.cor}".` : null)
+    ?? (propriosRuins ? "Confira o multiplicador das variações: número maior que zero." : null)
+    ?? det.erro
+    ?? (enviando ? "Enviando as fotos…" : null)
+    ?? (previa.isError ? "Não consegui montar os códigos das variações. Confira a internet." : null)
+    ?? (!previaPronta ? "Montando os códigos das variações…" : null)
+
+  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), codigo, nome, categoria, observacao, grade, mult, proprios, detalhes])
+  const [inicialSnap] = useState(instantaneo)
+  const sujo = instantaneo !== inicialSnap
 
   function gravar() {
     setErro(null)
-    if (falta || precoRuim || multNumero == null) return
+    if (falta || multNumero == null) return
+    const cod = codigo.trim().toUpperCase()
     salvar.mutate(
       {
         id,
-        codigo: codigo.trim().toUpperCase(),
+        codigo: cod,
         nome: nome.trim(),
         categoria,
-        nome_grade: modo.nome_grade,
+        nome_grade: nomeGradeDe(grade),
+        grade_cor: gradeCorDe(grade),
         multiplicador: multNumero,
         observacao: observacao.trim(),
+        detalhes: det.envio,
         variacoes: linhas.map((l) => ({
-          cor: l.cor || null, codigo_cor: l.codigo_cor || null, tamanho: l.tamanho || null,
-          preco_venda_proprio: precos[l.chave] !== undefined ? lerNumero(precos[l.chave]) : null,
+          cor: l.cor || null,
+          codigo_cor: (l.cor ? codigoDaCor(l) : l.codigo_cor) || null,
+          tamanho: l.tamanho || null,
+          multiplicador_proprio: proprios[l.id]?.trim() ? lerDecimal(proprios[l.id]) : null,
         })),
         referencias: fotos.flatMap((f) => (f?.caminho ? [f.caminho] : [])),
       },
       {
         onSuccess: () => {
-          toast.success(`${codigo.trim().toUpperCase()} salvo com ${linhas.length} ${linhas.length === 1 ? "variação" : "variações"}`)
-          aoTerminar()
+          toast.success(`${cod} salvo`, { action: { label: "Cadastrar outro", onClick: () => navegar("/cadastro/novo") } })
+          navegar("/cadastro")
         },
         onError: (e) => setErro(e.message),
       },
     )
   }
 
+  const sair = () => (sujo && !somenteVer ? setConfirmarSaida(true) : navegar("/cadastro"))
   const produto = inicial?.produto
+  const variaPorPedra = gradeCorDe(grade) === "Pedra" && !!grade.cor
+
   return (
-    <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); gravar() }} noValidate>
-      {produto && (
+    <form className="mx-auto flex w-full max-w-2xl flex-col gap-8" onSubmit={(e) => { e.preventDefault(); gravar() }} noValidate>
+      <div className="flex items-center gap-1">
+        <Button type="button" variant="ghost" size="icon-toque" aria-label="Voltar para a lista" onClick={sair}><ChevronLeft /></Button>
+        <h2 className="min-w-0 flex-1 truncate font-heading text-lg font-semibold">{produto ? <span className="font-mono">{produto.codigo}</span> : "Novo produto"}</h2>
+        {produto && podeExcluirProduto(produto, gestor, eu?.id) && (
+          <Button type="button" variant="ghost" size="icon-toque" className="text-destructive hover:text-destructive" aria-label="Excluir peça" onClick={() => setConfirmarExclusao(true)}><Trash2 /></Button>
+        )}
+      </div>
+      {somenteVer && (
         <Alert>
-          <AlertTitle>Editando {produto.codigo}</AlertTitle>
-          <AlertDescription className="flex flex-wrap gap-2 pt-1">
-            <Button type="button" variant="outline" size="toque" onClick={aoCancelar}>
-              <X /> Cancelar edição
-            </Button>
-            {podeExcluirProduto(produto, gestor, eu?.id) && (
-              <Button type="button" variant="outline" size="toque" className="text-destructive" onClick={() => setConfirmarExclusao(true)}>
-                <Trash2 /> Excluir peça
-              </Button>
-            )}
-          </AlertDescription>
+          <AlertDescription>Você está só vendo: quem cadastrou (antes de aprovar) ou o gestor edita.</AlertDescription>
         </Alert>
       )}
 
-      <section className="flex flex-col gap-3" aria-label="Fotos">
-        <TituloSecao>Fotos de referência</TituloSecao>
-        <FotosReferencia produtoId={id} fotos={fotos} aoMudar={setFotos} />
-      </section>
+      <fieldset disabled={somenteVer} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
+        <Secao n={1} titulo="Fotos">
+          <FotosReferencia produtoId={id} fotos={fotos} aoMudar={setFotos} />
+        </Secao>
 
-      <section className="flex flex-col gap-3" aria-label="Dados da peça">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cad-codigo">Código</Label>
-          <Input id="cad-codigo" className={`${CAMPO} uppercase`} autoFocus autoCapitalize="characters" autoComplete="off" value={codigo} onChange={(e) => setCodigo(e.target.value)} onBlur={aoSairDoCodigo} />
-          {repetido && (
-            <p className="flex items-start gap-1.5 text-sm text-warning" role="status">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" /> Este código já está cadastrado no app: {repetido}.
-            </p>
-          )}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cad-nome">Nome</Label>
-          <Input id="cad-nome" className={CAMPO} autoComplete="off" value={nome} onChange={(e) => { nomeEditado.current = true; setNome(e.target.value) }} />
-          {bling !== "parado" && (
-            <p className="text-xs text-muted-foreground" role="status">
-              {bling === "buscando" && "Procurando no Bling…"}
-              {bling === "achou" && "Nome trazido do Bling. Confira e ajuste se precisar."}
-              {bling === "nao" && "Este código não está no Bling. Escreva o nome."}
-              {bling === "falhou" && "Não consegui falar com o Bling agora. Escreva o nome."}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium" id="cad-tipo">Tipo de peça</span>
-          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="cad-tipo">
-            {CATEGORIAS.map(([valor, texto]) => (
-              <Button key={valor} type="button" size="toque" variant={categoria === valor ? "default" : "outline"} aria-pressed={categoria === valor} onClick={() => escolherTipo(valor)}>
-                {texto}
-              </Button>
-            ))}
-          </div>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cad-obs">Observação (opcional)</Label>
-          <Textarea id="cad-obs" rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3" aria-label="Tamanhos">
-        <TituloSecao>{modo.rotulo}</TituloSecao>
-        {modos.length > 1 && (
+        <Secao n={2} titulo="Código">
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium" id="cad-variar">Variar por</span>
-            <div className="flex flex-wrap gap-2" role="group" aria-labelledby="cad-variar">
-              {modos.map((m) => (
-                <Button key={m.nome_grade} type="button" size="toque" variant={m === modo ? "default" : "outline"} aria-pressed={m === modo} onClick={() => escolherModo(m)}>
-                  {m.rotulo}
-                </Button>
-              ))}
-            </div>
-          </div>
-        )}
-        <div className="flex flex-wrap gap-2" role="group" aria-label={`${modo.rotulo} da peça`}>
-          {[...modo.destaque, ...(verMais ? maisTamanhos : [])].map((t) => (
-            <Button key={t} type="button" size="toque" variant={grade.tamanhos.includes(t) ? "default" : "outline"} aria-pressed={grade.tamanhos.includes(t)} aria-label={modo.texto?.[t] ?? t} onClick={() => marcarTamanho(t)}>
-              {modo.texto?.[t] ?? t}
-            </Button>
-          ))}
-          {maisTamanhos.length > 0 && !verMais && (
-            <Button type="button" size="toque" variant="outline" onClick={() => setMaisAberto(true)}>
-              Mais tamanhos
-            </Button>
-          )}
-          {tamanhosLivres.map((t) => (
-            <Button key={t} type="button" size="toque" variant="default" aria-pressed aria-label={`Tamanho ${t}`} onClick={() => marcarTamanho(t)}>
-              {t} <X />
-            </Button>
-          ))}
-          <Button type="button" size="toque" variant={outroAberto ? "secondary" : "outline"} aria-pressed={outroAberto} onClick={() => setOutroAberto((a) => !a)}>
-            Outro
-          </Button>
-          <Button type="button" size="toque" variant={grade.semTamanho ? "default" : "outline"} aria-pressed={grade.semTamanho} onClick={() => mudarGrade((g) => ({ ...g, semTamanho: !g.semTamanho, tamanhos: [] }))}>
-            Sem tamanho
-          </Button>
-        </div>
-        {outroAberto && (
-          <div className="flex gap-2">
-            <Input className={CAMPO} aria-label="Outro tamanho" placeholder="Ex.: 12 ao 14, P, 45 cm" value={outro} onChange={(e) => setOutro(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); adicionarOutro() } }} />
-            <Button type="button" size="toque" variant="secondary" onClick={adicionarOutro}>Adicionar</Button>
-          </div>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-3" aria-label="Cores">
-        <TituloSecao>Cores</TituloSecao>
-        {grade.cores.length === 0 && <p className="text-sm text-muted-foreground">Sem cor: toque em &quot;+ Cor&quot; para separar a peça por cor. Cada cor repete a grade de tamanhos.</p>}
-        {grade.cores.map((c, i) => (
-          <div key={i} className="flex items-end gap-2">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Label htmlFor={`cad-cor-${i}`} className="text-xs text-muted-foreground">Cor</Label>
-              <Input id={`cad-cor-${i}`} className={CAMPO} aria-label={`Cor ${i + 1}`} autoComplete="off" value={c.cor} onChange={(e) => mudarGrade((g) => ({ ...g, cores: g.cores.map((x, n) => (n === i ? { ...x, cor: e.target.value } : x)) }))} />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Label htmlFor={`cad-cc-${i}`} className="text-xs text-muted-foreground">Código da cor</Label>
-              <Input id={`cad-cc-${i}`} className={`${CAMPO} uppercase`} aria-label={`Código da cor ${i + 1}`} autoComplete="off" value={c.codigo_cor} onChange={(e) => mudarGrade((g) => ({ ...g, cores: g.cores.map((x, n) => (n === i ? { ...x, codigo_cor: e.target.value } : x)) }))} />
-            </div>
-            <Button type="button" variant="ghost" size="icon-toque" aria-label={`Tirar cor ${i + 1}`} onClick={() => mudarGrade((g) => ({ ...g, cores: g.cores.filter((_, n) => n !== i) }))}>
-              <X />
-            </Button>
-          </div>
-        ))}
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="toque" onClick={() => mudarGrade((g) => ({ ...g, cores: [...g.cores, { cor: "", codigo_cor: "" }] }))}>
-            <Plus /> Cor
-          </Button>
-          <Button type="button" variant="outline" size="toque" onClick={() => mudarGrade((g) => ({ ...g, extras: [...g.extras, { cor: "", codigo_cor: "", tamanho: "" }] }))}>
-            <Plus /> Variação personalizada
-          </Button>
-        </div>
-        {grade.extras.map((e, i) => (
-          <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
-            <Input className={CAMPO} aria-label={`Tamanho da variação personalizada ${i + 1}`} placeholder="Tamanho" value={e.tamanho} onChange={(ev) => mudarGrade((g) => ({ ...g, extras: g.extras.map((x, n) => (n === i ? { ...x, tamanho: ev.target.value } : x)) }))} />
-            <Input className={CAMPO} aria-label={`Cor da variação personalizada ${i + 1}`} placeholder="Cor" value={e.cor} onChange={(ev) => mudarGrade((g) => ({ ...g, extras: g.extras.map((x, n) => (n === i ? { ...x, cor: ev.target.value } : x)) }))} />
-            <Input className={`${CAMPO} uppercase`} aria-label={`Código da cor da variação personalizada ${i + 1}`} placeholder="Cód. cor" value={e.codigo_cor} onChange={(ev) => mudarGrade((g) => ({ ...g, extras: g.extras.map((x, n) => (n === i ? { ...x, codigo_cor: ev.target.value } : x)) }))} />
-            <Button type="button" variant="ghost" size="icon-toque" aria-label={`Tirar variação personalizada ${i + 1}`} onClick={() => mudarGrade((g) => ({ ...g, extras: g.extras.filter((_, n) => n !== i) }))}>
-              <X />
-            </Button>
-          </div>
-        ))}
-      </section>
-
-      <section className="flex flex-col gap-3" aria-label="Preço">
-        <TituloSecao>Preço</TituloSecao>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cad-mult">Multiplicador</Label>
-          <Input id="cad-mult" className={CAMPO} inputMode="decimal" autoComplete="off" placeholder="Ex.: 2 ou 1,5" aria-invalid={multInvalido} value={mult} onChange={(e) => setMult(e.target.value)} />
-          {multInvalido ? (
-            <p className="text-sm text-destructive">Digite um número maior que zero, com até 2 casas (ex.: 2 ou 1,5).</p>
-          ) : (
-            previa.data && (
-              <p className="text-sm text-muted-foreground" aria-label="Prévia do preço">
-                Venda <span className="font-semibold text-foreground tabular-nums">{reais(previa.data.venda)}</span> · Custo <span className="font-semibold text-foreground tabular-nums">{reais(previa.data.custo)}</span>
+            <Input id="cad-codigo" aria-label="Código" className={`${CAMPO} font-mono uppercase`} autoFocus={!editando} autoCapitalize="characters" autoComplete="off" value={codigo} onChange={(e) => setCodigo(e.target.value)} onBlur={aoSairDoCodigo} />
+            {bling !== "parado" && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+                {bling === "buscando" && <><Spinner className="size-3.5" /> Buscando no Bling…</>}
+                {bling === "achou" && <><Check className="size-3.5 text-success" /> Achado no Bling</>}
+                {bling === "nao" && "Não está no Bling: escreva nome e multiplicador."}
+                {bling === "falhou" && "Não consegui falar com o Bling agora: escreva nome e multiplicador."}
               </p>
-            )
-          )}
-        </div>
-      </section>
+            )}
+            {repetido && (
+              <p className="flex items-start gap-1.5 text-sm text-warning" role="status">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" /> Este código já está cadastrado no app: {repetido}.
+              </p>
+            )}
+          </div>
+        </Secao>
 
-      <section className="flex flex-col gap-3" aria-label="Variações">
-        <TituloSecao contagem={linhas.length}>Variações</TituloSecao>
-        {linhas.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Marque os tamanhos acima (ou &quot;Sem tamanho&quot;) para ver as variações.</p>
-        ) : (
-          <ul className="flex flex-col divide-y rounded-lg border">
-            {linhas.map((l) => {
-              const rotulo = [l.cor || l.codigo_cor, l.tamanho].filter(Boolean).join(" · ") || "Única"
-              const proprio = precos[l.chave]
-              const salva = salvas[l.chave]
-              const kit = ehKit(categoria, l.tamanho)
-              // Kit: o preço é a soma (sem corrente + corrente), feita pelo banco. Só dá para mostrar o que já foi salvo.
-              const somaSalva = kit && salva?.kit && multNumero === inicial?.produto.multiplicador && salva.preco_venda != null
-              return (
-                <li key={l.chave} className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 p-2" aria-label={`Variação ${rotulo}`}>
-                  <div className="flex min-w-0 flex-col">
-                    <span className="truncate text-sm font-medium">{rotulo}</span>
-                    {codigosSalvos[l.chave] && <span className="truncate font-mono text-xs text-muted-foreground">{codigosSalvos[l.chave]}</span>}
-                  </div>
-                  <Button type="button" variant="ghost" size="icon-toque" aria-label={`Tirar variação ${rotulo}`} onClick={() => tirarLinha(l.chave)}>
-                    <X />
-                  </Button>
-                  <div className="col-span-2 flex items-center gap-2">
-                    {proprio === undefined ? (
-                      <>
-                        {kit && !somaSalva ? (
-                          <span className="min-w-20 text-sm text-muted-foreground">Kit: soma ao salvar</span>
-                        ) : (
-                          <span className="min-w-20 text-sm tabular-nums">
-                            {somaSalva ? reais(salva.preco_venda!) : previa.data ? reais(previa.data.venda) : "—"}
-                            {kit && <span className="ml-1.5 text-xs text-muted-foreground">kit</span>}
-                          </span>
-                        )}
-                        <Button type="button" variant="outline" size="toque" onClick={() => setPrecos((p) => ({ ...p, [l.chave]: (somaSalva ? salva.preco_venda : previa.data?.venda) != null ? reaisTexto((somaSalva ? salva.preco_venda : previa.data?.venda)!) : "" }))}>
-                          Mudar preço
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <Input className={`${CAMPO} w-28`} inputMode="decimal" aria-label={`Preço de ${rotulo}`} value={proprio} onChange={(e) => setPrecos((p) => ({ ...p, [l.chave]: e.target.value }))} />
-                        <Button type="button" variant="ghost" size="toque" onClick={() => setPrecos((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== l.chave)))}>
-                          Preço padrão
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
+        <Secao n={3} titulo="Tipo de peça">
+          <Chips rotulo="Tipo de peça" colunas={3} opcoes={CATEGORIAS.map(([valor, rotulo]) => ({ valor, rotulo }))} valor={categoria} aoMudar={(v) => escolherCategoria(v as string)} />
+        </Secao>
 
-      {(erro || precoRuim) && (
+        <Secao n={4} titulo="Variações">
+          <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido} />
+        </Secao>
+
+        <Secao n={5} titulo="Nome">
+          <div className="flex flex-col gap-1.5">
+            <Input id="cad-nome" aria-label="Nome" className={CAMPO} autoComplete="off" value={nome} onChange={(e) => { nomeEditado.current = true; setNomeDoBling(false); setNome(e.target.value) }} />
+            {nomeDoBling && <p className="text-xs text-muted-foreground">Veio do Bling. Confira.</p>}
+          </div>
+        </Secao>
+
+        <Secao n={6} titulo="Multiplicador">
+          <div className="flex flex-col gap-1.5">
+            <Input id="cad-mult" aria-label="Multiplicador" className="h-14 text-2xl tabular-nums md:h-12" inputMode="decimal" autoComplete="off" placeholder="0,00" aria-invalid={multInvalido} value={mult} onChange={(e) => { multEditado.current = true; setMult(e.target.value) }} />
+            {multInvalido ? (
+              <p className="text-sm text-destructive">Digite um número maior que zero, com até 2 casas (ex.: 2 ou 9,41).</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Confira com a etiqueta.</p>
+            )}
+          </div>
+        </Secao>
+
+        {(linhas.length > 0 && (grade.cor || grade.medida || grade.extras.length > 0)) || tiradas.length > 0 ? (
+          <Secao n={7} titulo="Confira as variações" contagem={linhas.length}>
+            <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha} />
+          </Secao>
+        ) : null}
+
+        <Secao n={8} titulo="Detalhes técnicos">
+          <DetalhesTecnicos categoria={categoria} variaPorPedra={variaPorPedra} valor={detalhes} aoMudar={setDetalhes} />
+        </Secao>
+
+        <Secao n={9} titulo="Observação">
+          <Label htmlFor="cad-obs" className="sr-only">Observação (opcional)</Label>
+          <Textarea id="cad-obs" rows={2} placeholder="Opcional" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+        </Secao>
+      </fieldset>
+
+      {erro && (
         <Alert variant="destructive" role="alert">
           <TriangleAlert />
-          <AlertDescription>{erro ?? "Confira o preço próprio das variações: precisa ser maior que zero."}</AlertDescription>
+          <AlertDescription>{erro}</AlertDescription>
         </Alert>
       )}
-      <div className="flex flex-col gap-2">
-        <Button type="submit" size="xl" disabled={salvar.isPending || enviando || !!falta || !!precoRuim}>
-          {(salvar.isPending || enviando) && <Spinner />} {enviando ? "Enviando fotos…" : editando ? "Salvar alterações" : "Salvar peça"}
-        </Button>
-        {falta && <p className="text-center text-xs text-muted-foreground">{falta}</p>}
-      </div>
+      {!somenteVer && (
+        <div className="sticky bottom-0 z-10 -mx-3 -mb-3 flex flex-col gap-2 border-t bg-background px-3 py-3 sm:-mx-4 sm:-mb-4 sm:px-4">
+          {falta && <p className="text-center text-xs text-muted-foreground">{falta}</p>}
+          <Button type="submit" size="xl" disabled={salvar.isPending || !!falta}>
+            {salvar.isPending && <Spinner />} {editando ? "Salvar alterações" : "Salvar produto"}
+          </Button>
+        </div>
+      )}
 
+      <RespDialog aberto={confirmarSaida} aoMudar={setConfirmarSaida} titulo="Sair sem salvar?" descricao="O que você preencheu nesta tela será perdido.">
+        <div className="flex flex-col gap-2 pt-2 sm:flex-row-reverse sm:justify-start">
+          <Button type="button" variant="destructive" size="toque" onClick={() => navegar("/cadastro")}>Sair sem salvar</Button>
+          <Button type="button" variant="outline" size="toque" onClick={() => setConfirmarSaida(false)}>Continuar editando</Button>
+        </div>
+      </RespDialog>
       <RespDialog aberto={confirmarExclusao} aoMudar={setConfirmarExclusao} titulo={`Excluir ${produto?.codigo ?? "peça"}?`} descricao="A peça sai da lista e do cadastro. Os dados continuam guardados no banco.">
         <div className="flex flex-col gap-2 pt-2 sm:flex-row-reverse sm:justify-start">
           <Button type="button" variant="destructive" size="toque" disabled={excluir.isPending} onClick={() => produto && excluir.mutate(produto.id, {
-            onSuccess: () => { setConfirmarExclusao(false); toast.success(`${produto.codigo} excluída`); aoTerminar() },
+            onSuccess: () => { setConfirmarExclusao(false); toast.success(`${produto.codigo} excluída`); navegar("/cadastro") },
             onError: (e) => { setConfirmarExclusao(false); setErro(e.message) },
           })}>
             {excluir.isPending && <Spinner />} Excluir

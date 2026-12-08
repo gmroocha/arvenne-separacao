@@ -1,0 +1,82 @@
+import { lerDecimal } from "@/lib/cadastro"
+import { numeroParaTexto } from "@/lib/formato"
+
+// Detalhes técnicos do produto (opcionais). As chaves são as que `cadastro_salvar` aceita (cadastro_detalhes_limpar);
+// os campos que aparecem dependem do tipo de peça. Medidas e peso: número maior que zero, até 2 casas. A tela guarda tudo
+// como texto e só converte ao salvar.
+
+export type Campo =
+  | { chave: string; rotulo: string; tipo: "numero"; sufixo: "mm" | "cm" | "g" }
+  | { chave: string; rotulo: string; tipo: "escolha"; opcoes: string[] }
+  | { chave: string; rotulo: string; tipo: "sim_nao" }
+
+export const PEDRAS = [
+  "Sem pedra", "Zircônia", "Moissanite", "Cristal", "Madrepérola", "Abalone", "Ônix", "Pérola", "Turquesa", "Esmeralda", "Safira",
+  "Rubi", "Ametista", "Citrino", "Malaquita", "Quartzo rosa", "Pedra natural",
+]
+export const MODELOS = ["Veneziana", "Cartier", "Groumet", "Piastrine", "Cordão baiano", "Singapura", "Rabo de rato", "Bolinha", "Elo português"]
+const FECHO_BRINCO = ["Tarraxa", "Argola/click", "Gancho", "Pressão", "Ear cuff"]
+const FECHO_CORRENTE = ["Lagosta", "Boia", "Gaveta"]
+
+const n = (chave: string, rotulo: string, sufixo: "mm" | "cm" | "g"): Campo => ({ chave, rotulo, tipo: "numero", sufixo })
+const esc = (chave: string, rotulo: string, opcoes: string[]): Campo => ({ chave, rotulo, tipo: "escolha", opcoes })
+const PEDRA = esc("pedra", "Pedra", PEDRAS)
+const PESO = n("peso_g", "Peso", "g")
+
+const POR_CATEGORIA: Record<string, Campo[]> = {
+  ANEL: [n("tamanho_pedra_mm", "Tamanho da pedra", "mm"), n("largura_aro_mm", "Largura do aro", "mm"), { chave: "ajustavel", rotulo: "Ajustável", tipo: "sim_nao" }],
+  BRINCO: [n("altura_mm", "Altura", "mm"), n("largura_mm", "Largura", "mm"), n("tamanho_pedra_mm", "Tamanho da pedra", "mm"), esc("fecho", "Fecho", FECHO_BRINCO)],
+  COLAR: [
+    n("comprimento_cm", "Comprimento", "cm"), n("extensor_cm", "Extensor", "cm"), n("pingente_altura_mm", "Pingente: altura", "mm"),
+    n("pingente_largura_mm", "Pingente: largura", "mm"), esc("fecho", "Fecho", FECHO_CORRENTE),
+  ],
+  CORRENTE: [n("comprimento_cm", "Comprimento", "cm"), n("espessura_mm", "Espessura", "mm"), esc("modelo", "Modelo", MODELOS), esc("fecho", "Fecho", FECHO_CORRENTE)],
+  PULSEIRA: [
+    n("comprimento_cm", "Comprimento", "cm"), n("extensor_cm", "Extensor", "cm"), n("espessura_mm", "Espessura", "mm"),
+    esc("modelo", "Modelo", MODELOS), esc("fecho", "Fecho", FECHO_CORRENTE),
+  ],
+  PINGENTE: [n("altura_mm", "Altura", "mm"), n("largura_mm", "Largura", "mm"), n("espessura_mm", "Espessura", "mm"), n("passante_mm", "Passante", "mm")],
+  CONJUNTO: [
+    n("pingente_altura_mm", "Pingente: altura", "mm"), n("pingente_largura_mm", "Pingente: largura", "mm"), n("brinco_altura_mm", "Brinco: altura", "mm"),
+    n("brinco_largura_mm", "Brinco: largura", "mm"), n("tamanho_pedra_mm", "Tamanho da pedra", "mm"),
+  ],
+  OUTRO: [n("altura_mm", "Altura", "mm"), n("largura_mm", "Largura", "mm"), n("espessura_mm", "Espessura", "mm")],
+}
+POR_CATEGORIA.TORNOZELEIRA = POR_CATEGORIA.PULSEIRA
+
+// Todas as peças têm Pedra (some quando a peça varia por pedra) e Peso. Sem tipo escolhido ainda, sem campos.
+export function camposDe(categoria: string, variaPorPedra: boolean): Campo[] {
+  const proprios = POR_CATEGORIA[categoria]
+  if (!proprios) return []
+  return [...(variaPorPedra ? [] : [PEDRA]), ...proprios, PESO]
+}
+
+export type DetalhesTexto = Record<string, string> // número como texto; "sim" no booleano
+
+// Detalhes de um produto salvo -> texto da tela.
+export function detalhesParaTela(salvo: Record<string, unknown> | null | undefined): DetalhesTexto {
+  const saida: DetalhesTexto = {}
+  for (const [k, v] of Object.entries(salvo ?? {})) {
+    if (typeof v === "number") saida[k] = numeroParaTexto(v)
+    else if (typeof v === "boolean") saida[k] = v ? "sim" : ""
+    else if (typeof v === "string" && v.trim()) saida[k] = v
+  }
+  return saida
+}
+
+// Texto da tela -> o que vai para o banco (só os campos que valem para a categoria; vazio fica de fora).
+export function detalhesParaEnvio(categoria: string, variaPorPedra: boolean, texto: DetalhesTexto): { envio: Record<string, string | number | boolean>; erro: string | null } {
+  const envio: Record<string, string | number | boolean> = {}
+  let erro: string | null = null
+  for (const c of camposDe(categoria, variaPorPedra)) {
+    const v = (texto[c.chave] ?? "").trim()
+    if (!v) continue
+    if (c.tipo === "numero") {
+      const x = lerDecimal(v)
+      if (x == null || x <= 0) erro ??= `Confira ${c.rotulo.toLowerCase()}: número maior que zero, até 2 casas.`
+      else envio[c.chave] = x
+    } else if (c.tipo === "sim_nao") envio[c.chave] = true
+    else envio[c.chave] = v
+  }
+  return { envio, erro }
+}

@@ -1,89 +1,161 @@
 import { expect, test } from 'vitest'
-import { alternarTamanho, ehKit, faltaSemCorrente, gradeDeVariacoes, gradeVazia, linhasDaGrade, modoDe, modosDe, tamanhosOrdenados, trocarModo } from '../../src/lib/cadastro'
+import {
+  alternarValor, faltaNaGrade, gradeDeVariacoes, gradeVazia, linhasDaGrade, nomeGradeDe, opcoesDe, ordemDaMedida, tiposDeCor, tiposDeMedida,
+  tiposQueCabem, trocarCategoria, valoresOrdenados, type Grade,
+} from '../../src/lib/cadastro'
+import { camposDe, detalhesParaEnvio, detalhesParaTela } from '../../src/lib/cadastroDetalhes'
 
-// A grade da tela (tamanhos x cores + personalizadas - as tiradas) vira a lista de variações que vai para o banco;
-// ao abrir um produto salvo o caminho de volta tem de dar a mesma lista. Código e preço não são calculados aqui.
-const ANEL = modoDe('ANEL').todos
-const rotulos = (g: ReturnType<typeof gradeVazia>, ordem = ANEL) => linhasDaGrade(g, ordem).map((l) => [l.cor, l.codigo_cor, l.tamanho].filter(Boolean).join('/'))
+// A grade da tela tem até dois grupos (cor ou pedra + uma medida); as variações são o cruzamento dos dois menos as tiradas.
+// Ao abrir um produto salvo o caminho de volta tem de dar a mesma lista. Código e preço não são calculados aqui.
+const ANEL = opcoesDe('ANEL', 'Tamanho').todos
+const rotulos = (g: Grade, ordem = ANEL) => linhasDaGrade(g, ordem).map((l) => [l.cor, l.codigo_cor, l.tamanho].filter(Boolean).join('/'))
+const cores = (...c: [string, string][]) => ({ tipo: 'Cor' as const, itens: c.map(([cor, codigo_cor]) => ({ cor, codigo_cor })) })
+const medida = (valores: string[], tipo: 'Tamanho' | 'Comprimento' | 'Espessura' | 'Criança' | 'Personalizada' = 'Tamanho', nome = '') => ({ tipo, nome, valores })
 
-test('tamanhos saem na ordem da lista do tipo e os livres depois', () => {
-  expect(tamanhosOrdenados(['N°16', 'Único', 'N°12', ' N°14 ', 'N°12'], ANEL)).toEqual(['N°12', 'N°14', 'N°16', 'Único'])
-  expect(tamanhosOrdenados(['70cm', '40cm', '50 cm', '45cm'], modoDe('COLAR').todos)).toEqual(['40cm', '45cm', '70cm', '50 cm'])
-  expect(tamanhosOrdenados(['V12 45CM', 'Sem Corrente', 'V12 40CM'], modoDe('CONJUNTO').todos)).toEqual(['Sem Corrente', 'V12 40CM', 'V12 45CM'])
+test('cada categoria oferece só os tipos que fazem sentido', () => {
+  expect(tiposDeMedida('ANEL')).toEqual(['Tamanho', 'Personalizada'])
+  expect(tiposDeMedida('COLAR')).toEqual(['Comprimento', 'Personalizada'])
+  expect(tiposDeMedida('CORRENTE')).toEqual(['Comprimento', 'Espessura', 'Personalizada'])
+  expect(tiposDeMedida('PULSEIRA')).toEqual(['Espessura', 'Personalizada'])
+  expect(tiposDeMedida('PINGENTE')).toEqual(['Tamanho', 'Criança', 'Personalizada'])
+  expect(tiposDeMedida('CONJUNTO')).toEqual(['Personalizada']) // sem corrente/kit na tela
+  expect(tiposDeMedida('OUTRO')).toEqual(['Tamanho', 'Comprimento', 'Espessura', 'Criança', 'Personalizada'])
+  expect(tiposDeCor('ANEL')).toEqual(['Cor', 'Pedra'])
+  expect(tiposDeCor('CORRENTE')).toEqual([]) // corrente não varia por cor nem pedra
+  expect(tiposDeMedida('')).toEqual([]) // tipo de peça ainda não escolhido
 })
 
-test('cada tipo tem os botões aprovados (anel com Mais tamanhos, brinco sem 6x12/8x14, corrente e pingente com dois modos)', () => {
-  const a = modoDe('ANEL')
+test('opções de cada tipo: anel com Mais tamanhos, brinco em mm, colar em cm, pingente P/M/G ou Menino/Menina', () => {
+  const a = opcoesDe('ANEL', 'Tamanho')
   expect(a.destaque).toEqual(['N°14', 'N°16', 'N°18', 'N°20', 'N°22'])
   expect(a.todos.filter((t) => !a.destaque.includes(t))).toEqual(['N°10', 'N°11', 'N°12', 'N°13', 'N°15', 'N°17', 'N°19', 'N°21', 'N°23', 'N°24'])
-  expect(modoDe('BRINCO').todos).toEqual(['4mm', '6mm', '8mm', '10mm', '12mm'])
-  expect(modoDe('COLAR')).toMatchObject({ nome_grade: 'Tamanho', rotulo: 'Comprimento', todos: ['40cm', '45cm', '50cm', '60cm', '70cm'] })
-  expect(modosDe('CORRENTE').map((m) => m.nome_grade)).toEqual(['Tamanho', 'Espessura'])
-  expect(modoDe('CORRENTE', 'Espessura').todos).toEqual(['1mm', '2mm', '3mm', '4mm', '5mm', '6mm', '8mm'])
-  expect(modoDe('PULSEIRA')).toMatchObject({ nome_grade: 'Espessura', todos: ['1mm', '2mm', '3mm', '4mm', '5mm', '6mm', '8mm'] })
-  expect(modosDe('PINGENTE').map((m) => m.todos)).toEqual([['P', 'M', 'G'], ['Menino', 'Menina']])
-  expect(modoDe('CONJUNTO')).toMatchObject({ nome_grade: 'CORRENTE', todos: ['Sem Corrente', 'V12 40CM', 'V12 45CM'] })
-  expect(modoDe('TORNOZELEIRA').todos).toEqual([])
-  expect(modoDe('OUTRO').todos).toEqual([])
-  expect(modoDe('').todos).toEqual([]) // nenhum tipo escolhido ainda
-  expect(modoDe('PINGENTE', 'nome_que_nao_existe').nome_grade).toBe('Tamanho') // cai no primeiro modo
+  expect(opcoesDe('BRINCO', 'Tamanho').todos).toEqual(['4mm', '6mm', '8mm', '10mm', '12mm'])
+  expect(opcoesDe('COLAR', 'Comprimento').todos).toEqual(['40cm', '45cm', '50cm', '60cm', '70cm'])
+  expect(opcoesDe('CORRENTE', 'Espessura').todos).toEqual(['1mm', '2mm', '3mm', '4mm', '5mm', '6mm', '8mm'])
+  expect(opcoesDe('PINGENTE', 'Tamanho').todos).toEqual(['P', 'M', 'G'])
+  expect(opcoesDe('PINGENTE', 'Criança').todos).toEqual(['Menino', 'Menina'])
+  expect(opcoesDe('OUTRO', 'Tamanho').todos).toEqual([]) // livre
 })
 
-test('trocar o tipo tira os botões fixos que não existem no novo e mantém os escritos à mão', () => {
-  const g = { ...gradeVazia(), tamanhos: ['N°14', '40cm', '45 cm', 'Único', '4mm'] }
-  expect(trocarModo(g, modoDe('COLAR')).tamanhos).toEqual(['40cm', '45 cm', 'Único']) // anel e brinco saem; livres ficam
-  expect(trocarModo(g, modoDe('BRINCO')).tamanhos).toEqual(['45 cm', 'Único', '4mm'])
-  expect(trocarModo({ ...gradeVazia(), tamanhos: ['3mm', '8mm'] }, modoDe('CORRENTE', 'Espessura')).tamanhos).toEqual(['3mm', '8mm']) // existe nos dois
-  expect(trocarModo({ ...gradeVazia(), semTamanho: true }, modoDe('ANEL')).semTamanho).toBe(true)
+test('no máximo um tipo de cada grupo: o que já está na grade sai da lista de "Adicionar variação"', () => {
+  const g = gradeVazia()
+  expect(tiposQueCabem('ANEL', g)).toEqual(['Cor', 'Pedra', 'Tamanho', 'Personalizada'])
+  expect(tiposQueCabem('ANEL', { ...g, cor: cores(['Azul', '']) })).toEqual(['Tamanho', 'Personalizada'])
+  expect(tiposQueCabem('ANEL', { ...g, cor: { tipo: 'Pedra', itens: [] }, medida: medida(['N°14']) })).toEqual([])
+  expect(tiposQueCabem('CORRENTE', g)).toEqual(['Comprimento', 'Espessura', 'Personalizada'])
+  expect(tiposQueCabem('', g)).toEqual([])
 })
 
-test('conjunto: marcar uma opção com corrente marca "Sem corrente" junto; sem ela a tela avisa', () => {
-  const m = modoDe('CONJUNTO')
-  const a = alternarTamanho(gradeVazia(), m, 'V12 40CM')
-  expect(a.tamanhos).toEqual(['Sem Corrente', 'V12 40CM'])
-  expect(alternarTamanho(a, m, 'V12 45CM').tamanhos).toEqual(['Sem Corrente', 'V12 40CM', 'V12 45CM'])
-  expect(alternarTamanho(gradeVazia(), m, 'Sem Corrente').tamanhos).toEqual(['Sem Corrente'])
-  const sem = alternarTamanho(a, m, 'Sem Corrente') // desmarcou a base, ficou a corrente
-  expect(sem.tamanhos).toEqual(['V12 40CM'])
-  expect(faltaSemCorrente(sem, m)).toBe(true)
-  expect(faltaSemCorrente(a, m)).toBe(false)
-  expect(alternarTamanho(a, m, 'V12 40CM').tamanhos).toEqual(['Sem Corrente']) // desmarcar a corrente não mexe na base
-  // Em outro tipo nada é marcado junto.
-  expect(alternarTamanho(gradeVazia(), modoDe('COLAR'), '45cm').tamanhos).toEqual(['45cm'])
-  expect(ehKit('CONJUNTO', 'V12 45CM')).toBe(true)
-  expect(ehKit('CONJUNTO', 'Sem Corrente')).toBe(false)
-  expect(ehKit('COLAR', '45cm')).toBe(false)
+test('valores saem na ordem da lista do tipo e os livres depois', () => {
+  expect(valoresOrdenados(['N°16', 'Único', 'N°12', ' N°14 ', 'N°12'], ANEL)).toEqual(['N°12', 'N°14', 'N°16', 'Único'])
+  expect(valoresOrdenados(['70cm', '40cm', '50 cm', '45cm'], opcoesDe('COLAR', 'Comprimento').todos)).toEqual(['40cm', '45cm', '70cm', '50 cm'])
+  expect(alternarValor(['a'], 'b')).toEqual(['a', 'b'])
+  expect(alternarValor(['a', 'b'], 'a')).toEqual(['b'])
 })
 
-test('cada cor repete a grade; sem cor, uma só linha por tamanho', () => {
-  const g = { ...gradeVazia(), tamanhos: ['N°14', 'N°12'], cores: [{ cor: 'Prata', codigo_cor: 'LR-PR' }, { cor: 'Dourado', codigo_cor: 'LR-DO' }] }
-  expect(rotulos(g)).toEqual(['Prata/LR-PR/N°12', 'Prata/LR-PR/N°14', 'Dourado/LR-DO/N°12', 'Dourado/LR-DO/N°14'])
-  expect(rotulos({ ...g, cores: [] })).toEqual(['N°12', 'N°14'])
+test('trocar o tipo de peça tira o grupo que não existe e os botões fixos de outro tipo; os escritos à mão ficam', () => {
+  const g: Grade = { ...gradeVazia(), cor: cores(['Azul', '']), medida: medida(['N°14', 'Único']) }
+  const colar = trocarCategoria(g, 'COLAR') // colar não tem "Tamanho"
+  expect(colar.medida).toBeNull()
+  expect(colar.cor?.itens).toHaveLength(1)
+  expect(trocarCategoria(g, 'CORRENTE').cor).toBeNull() // corrente não varia por cor
+  expect(trocarCategoria(g, 'OUTRO').medida?.valores).toEqual(['Único']) // N°14 é fixo do anel; "Único" foi escrito à mão
+  expect(trocarCategoria({ ...gradeVazia(), medida: medida(['3mm', '8mm'], 'Espessura') }, 'PULSEIRA').medida?.valores).toEqual(['3mm', '8mm'])
+  expect(trocarCategoria({ ...gradeVazia(), medida: medida(['Formato A'], 'Personalizada', 'Formato') }, 'COLAR').medida?.nome).toBe('Formato') // personalizada vale em todas
+  expect(trocarCategoria(g, 'ANEL')).toEqual(g)
 })
 
-test('sem tamanho: uma variação por cor (ou uma só); linha em branco de cor é ignorada', () => {
-  expect(rotulos({ ...gradeVazia(), semTamanho: true })).toEqual([''])
-  expect(rotulos({ ...gradeVazia(), semTamanho: true, cores: [{ cor: 'Rosa', codigo_cor: 'LR-RS' }, { cor: '', codigo_cor: '' }] })).toEqual(['Rosa/LR-RS'])
-  expect(linhasDaGrade(gradeVazia())).toEqual([])
-  expect(rotulos({ ...gradeVazia(), tamanhos: ['V12 45CM', 'Sem Corrente'], cores: [{ cor: 'Prata', codigo_cor: 'TS-PR' }] }, modoDe('CONJUNTO').todos)).toEqual(['Prata/TS-PR/Sem Corrente', 'Prata/TS-PR/V12 45CM'])
+test('cada cor repete a grade; sem cor, uma só linha por valor; sem nada, uma variação única', () => {
+  const g: Grade = { ...gradeVazia(), cor: cores(['Prata', 'AN1-PR'], ['Dourado', 'AN1-DO']), medida: medida(['N°14', 'N°12']) }
+  expect(rotulos(g)).toEqual(['Prata/AN1-PR/N°12', 'Prata/AN1-PR/N°14', 'Dourado/AN1-DO/N°12', 'Dourado/AN1-DO/N°14'])
+  expect(rotulos({ ...g, cor: null })).toEqual(['N°12', 'N°14'])
+  expect(rotulos({ ...g, medida: null })).toEqual(['Prata/AN1-PR', 'Dourado/AN1-DO'])
+  expect(linhasDaGrade(gradeVazia())).toHaveLength(1) // peça única
+  expect(rotulos(gradeVazia())).toEqual([''])
 })
 
-test('variação tirada some; personalizada entra no fim e não repete', () => {
-  const g = { ...gradeVazia(), tamanhos: ['N°12', 'N°14'], extras: [{ cor: '', codigo_cor: '', tamanho: '45 cm' }, { cor: '', codigo_cor: '', tamanho: 'N°12' }] }
+test('a chave da prévia usa o código digitado (vazio = o sugerido pelo banco) e o id não muda quando o código muda', () => {
+  const g: Grade = { ...gradeVazia(), cor: cores(['Azul', '']), medida: medida(['N°14']) }
+  const [l] = linhasDaGrade(g, ANEL)
+  expect(l.chave).toBe('azul||n°14')
+  expect(l.id).toBe('azul|n°14')
+  const [m] = linhasDaGrade({ ...g, cor: cores(['Azul', 'AN1-AZ']) }, ANEL)
+  expect(m.chave).toBe('azul|an1-az|n°14')
+  expect(m.id).toBe(l.id) // tirar/multiplicador próprio seguem valendo depois de mudar o código
+})
+
+test('variação tirada some; as outras ficam', () => {
+  const g: Grade = { ...gradeVazia(), cor: cores(['Prata', 'X-PR']), medida: medida(['N°12', 'N°14']) }
   const base = linhasDaGrade(g, ANEL)
-  expect(base.map((l) => l.tamanho)).toEqual(['N°12', 'N°14', '45 cm'])
-  expect(rotulos({ ...g, removidas: [base[1].chave] })).toEqual(['N°12', '45 cm'])
+  expect(rotulos({ ...g, removidas: [base[1].id] })).toEqual(['Prata/X-PR/N°12'])
 })
 
-test('abrir um produto salvo reconstrói a mesma lista', () => {
+test('a grade só vale com valores e, na personalizada, com nome', () => {
+  expect(faltaNaGrade(gradeVazia())).toBeNull()
+  expect(faltaNaGrade({ ...gradeVazia(), cor: { tipo: 'Cor', itens: [] } })).toMatch(/uma cor/)
+  expect(faltaNaGrade({ ...gradeVazia(), cor: { tipo: 'Pedra', itens: [] } })).toMatch(/uma pedra/)
+  expect(faltaNaGrade({ ...gradeVazia(), medida: medida([], 'Personalizada', '') })).toMatch(/nome/)
+  expect(faltaNaGrade({ ...gradeVazia(), medida: medida([], 'Tamanho') })).toMatch(/Tamanho/)
+  expect(faltaNaGrade({ ...gradeVazia(), medida: medida(['A'], 'Personalizada', 'Formato') })).toBeNull()
+})
+
+test('nome_grade: o tipo, ou o nome livre da personalizada; sem medida fica Tamanho', () => {
+  expect(nomeGradeDe(gradeVazia())).toBe('Tamanho')
+  expect(nomeGradeDe({ ...gradeVazia(), medida: medida(['40cm'], 'Comprimento') })).toBe('Comprimento')
+  expect(nomeGradeDe({ ...gradeVazia(), medida: medida(['Redondo'], 'Personalizada', ' Formato ') })).toBe('Formato')
+  expect(ordemDaMedida('ANEL', medida([], 'Tamanho'))).toEqual(ANEL)
+  expect(ordemDaMedida('ANEL', medida([], 'Personalizada', 'X'))).toEqual([])
+})
+
+test('abrir um produto salvo reconstrói a mesma lista (cor, pedra, medida, personalizada e as tiradas)', () => {
   const salvas = [
     { cor: 'Prata', codigo_cor: 'LR-PR', tamanho: 'N°12' }, { cor: 'Prata', codigo_cor: 'LR-PR', tamanho: 'N°14' },
-    { cor: 'Dourado', codigo_cor: 'LR-DO', tamanho: 'N°12' }, { cor: null, codigo_cor: null, tamanho: '45 cm' },
+    { cor: 'Dourado', codigo_cor: 'LR-DO', tamanho: 'N°12' }, // Dourado N°14 foi tirada
   ]
-  const g = gradeDeVariacoes(salvas, ANEL)
-  expect(g.cores).toHaveLength(2)
-  expect(g.removidas).toHaveLength(1) // Dourado N°14 nunca existiu
+  const g = gradeDeVariacoes(salvas, { categoria: 'ANEL', nome_grade: 'Tamanho', grade_cor: 'Cor' })
+  expect(g.cor).toEqual({ tipo: 'Cor', itens: [{ cor: 'Prata', codigo_cor: 'LR-PR' }, { cor: 'Dourado', codigo_cor: 'LR-DO' }] })
+  expect(g.medida).toEqual({ tipo: 'Tamanho', nome: '', valores: ['N°12', 'N°14'] })
+  expect(g.removidas).toHaveLength(1)
+  expect(rotulos(g).sort()).toEqual(['Dourado/LR-DO/N°12', 'Prata/LR-PR/N°12', 'Prata/LR-PR/N°14'])
+  // Pedra e personalizada voltam pelo grade_cor e pelo nome_grade.
+  const p = gradeDeVariacoes([{ cor: 'Ônix', codigo_cor: 'X-ON', tamanho: 'Redondo' }], { categoria: 'BRINCO', nome_grade: 'Formato', grade_cor: 'Pedra' })
+  expect(p.cor?.tipo).toBe('Pedra')
+  expect(p.medida).toEqual({ tipo: 'Personalizada', nome: 'Formato', valores: ['Redondo'] })
+  expect(nomeGradeDe(p)).toBe('Formato')
+  // Sem cor nem medida: peça única.
+  const u = gradeDeVariacoes([{ cor: null, codigo_cor: null, tamanho: null }], { categoria: 'ANEL' })
+  expect(u.cor).toBeNull()
+  expect(u.medida).toBeNull()
+  expect(linhasDaGrade(u)).toHaveLength(1)
+})
+
+test('produto salvo na versão anterior continua abrindo (variação sem cor ao lado de variações com cor vira extra e é mantida)', () => {
+  const salvas = [
+    { cor: 'Prata', codigo_cor: 'LR-PR', tamanho: 'N°12' }, { cor: null, codigo_cor: null, tamanho: '45 cm' },
+  ]
+  const g = gradeDeVariacoes(salvas, { categoria: 'ANEL', nome_grade: 'Tamanho', grade_cor: 'Cor' })
   expect(g.extras).toEqual([{ cor: '', codigo_cor: '', tamanho: '45 cm' }])
-  expect(rotulos(g).sort()).toEqual(['45 cm', 'Dourado/LR-DO/N°12', 'Prata/LR-PR/N°12', 'Prata/LR-PR/N°14'].sort())
-  expect(gradeDeVariacoes([{ cor: null, codigo_cor: null, tamanho: null }]).semTamanho).toBe(true)
+  expect(rotulos(g).sort()).toEqual(['45 cm', 'Prata/LR-PR/N°12'])
+  // Conjunto antigo (nome_grade CORRENTE): vira personalizada com o mesmo nome.
+  const c = gradeDeVariacoes([{ cor: null, codigo_cor: null, tamanho: 'Sem Corrente' }, { cor: null, codigo_cor: null, tamanho: 'V12 40CM' }], { categoria: 'CONJUNTO', nome_grade: 'CORRENTE', grade_cor: 'Cor' })
+  expect(c.medida).toEqual({ tipo: 'Personalizada', nome: 'CORRENTE', valores: ['Sem Corrente', 'V12 40CM'] })
+})
+
+test('detalhes técnicos: campos por categoria; pedra some quando a peça varia por pedra; só números válidos vão para o banco', () => {
+  const chaves = (c: string, pedra = false) => camposDe(c, pedra).map((x) => x.chave)
+  expect(chaves('ANEL')).toEqual(['pedra', 'tamanho_pedra_mm', 'largura_aro_mm', 'ajustavel', 'peso_g'])
+  expect(chaves('ANEL', true)).toEqual(['tamanho_pedra_mm', 'largura_aro_mm', 'ajustavel', 'peso_g'])
+  expect(chaves('BRINCO')).toContain('fecho')
+  expect(chaves('COLAR')).toEqual(expect.arrayContaining(['comprimento_cm', 'extensor_cm', 'pingente_altura_mm', 'pingente_largura_mm']))
+  expect(chaves('CORRENTE')).toEqual(expect.arrayContaining(['modelo', 'espessura_mm', 'fecho']))
+  expect(chaves('TORNOZELEIRA')).toEqual(chaves('PULSEIRA'))
+  expect(chaves('PINGENTE')).toEqual(expect.arrayContaining(['passante_mm']))
+  expect(chaves('CONJUNTO')).toEqual(expect.arrayContaining(['brinco_altura_mm', 'brinco_largura_mm']))
+  expect(chaves('')).toEqual([])
+  const ok = detalhesParaEnvio('ANEL', false, { pedra: 'Ônix', largura_aro_mm: '3,5', peso_g: '', ajustavel: 'sim', altura_mm: '9' })
+  expect(ok).toEqual({ envio: { pedra: 'Ônix', largura_aro_mm: 3.5, ajustavel: true }, erro: null }) // altura_mm não é do anel: fica de fora
+  expect(detalhesParaEnvio('ANEL', true, { pedra: 'Ônix' }).envio).toEqual({}) // varia por pedra: a pedra não vai nos detalhes
+  expect(detalhesParaEnvio('ANEL', false, { peso_g: '0' }).erro).toMatch(/peso/i)
+  expect(detalhesParaEnvio('ANEL', false, { peso_g: '1,234' }).erro).toMatch(/peso/i) // 3 casas
+  expect(detalhesParaTela({ peso_g: 2.5, pedra: 'Ônix', ajustavel: true, fecho: '  ' })).toEqual({ peso_g: '2,5', pedra: 'Ônix', ajustavel: 'sim' })
 })

@@ -24,6 +24,7 @@ const Repetidas = lazy(() => import("@/pages/Repetidas"))
 const Clube = lazy(() => import("@/pages/Clube"))
 const Live = lazy(() => import("@/pages/Live"))
 const Cadastro = lazy(() => import("@/pages/Cadastro"))
+const CadastroProduto = lazy(() => import("@/pages/CadastroProduto"))
 const Catalogo = lazy(() => import("@/pages/Catalogo"))
 const Feedbacks = lazy(() => import("@/pages/Feedbacks"))
 const Time = lazy(() => import("@/pages/Time"))
@@ -62,6 +63,8 @@ export default function App() {
           <Route path="live" element={<Live />} />
           {/* Cadastro de produtos: todos cadastram; quem cadastrou edita até aprovar, o gestor sempre. */}
           <Route path="cadastro" element={<Cadastro />} />
+          <Route path="cadastro/novo" element={<CadastroProduto />} />
+          <Route path="cadastro/:id" element={<CadastroProduto />} />
           {/* Só o gestor: a funcionária vê a Expedição e o pedido que está com ela. */}
           <Route element={<SoGestor />}>
             <Route path="vendas" element={<Vendas />} />
