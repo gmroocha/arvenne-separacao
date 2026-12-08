@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { supabase } from "@/lib/supabase"
 import { msgBanco } from "@/lib/api"
+import { fotoLeve } from "@/lib/fotoReducao"
+import { enviarOriginal, type ResultadoOriginal } from "@/lib/originais"
 import type { Json } from "@/lib/gerado/database.types"
 
 // Cadastro de produtos (/cadastro). A tela não calcula dinheiro nem código: venda e custo vêm do banco (cadastro_preco,
@@ -474,13 +476,17 @@ export function usePrevia(entrada: EntradaPrevia) {
   }
 }
 
-// Envio próprio, sem compressão (o bucket "referencias" aceita 20 MB). Não dá para sobrescrever: refazer = arquivo novo.
-export async function enviarReferencia(produtoId: string, arquivo: File): Promise<string> {
-  const ext = (arquivo.type.split("/")[1] ?? "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5).toLowerCase() || "jpg"
+// Envio da foto de referência. A versão leve (até 2000 px, JPEG 0,85) vai para o bucket "referencias" do Supabase; a original
+// (arquivo intacto) vai em paralelo, com o mesmo caminho, para o R2 pelo Worker (src/lib/originais.ts). Falha do R2 não perde
+// a foto: `original` resolve "falhou" e a tela oferece "Tentar de novo". Não dá para sobrescrever: refazer = arquivo novo.
+export async function enviarReferencia(produtoId: string, arquivo: File): Promise<{ caminho: string; original: Promise<ResultadoOriginal> }> {
+  const leve = await fotoLeve(arquivo)
+  const ext = (leve.type.split("/")[1] ?? "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5).toLowerCase() || "jpg"
   const caminho = `cadastro/${produtoId}/${crypto.randomUUID()}.${ext}`
-  const { error } = await supabase.storage.from("referencias").upload(caminho, arquivo, { contentType: arquivo.type || "image/jpeg", upsert: false })
+  const original = enviarOriginal(caminho, arquivo)
+  const { error } = await supabase.storage.from("referencias").upload(caminho, leve, { contentType: leve.type || "image/jpeg", upsert: false })
   if (error) throw new Error(error.message)
-  return caminho
+  return { caminho, original }
 }
 
 // O que `cadastro_salvar` recebe. Cada variação manda seus `atributos` na ordem do código; `codigo` vazio = o banco usa o da lista

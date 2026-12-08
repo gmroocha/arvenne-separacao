@@ -2,6 +2,7 @@ import { criarBanco } from "../../tests/banco/suporte.mjs"
 import { instalarRedeSemGravacao } from "./rede.mjs"
 import { criarEstadoBling, responderBling } from "./bling.mjs"
 import { criarEstadoStorage, responderStorage } from "./storage.mjs"
+import { responderOriginais } from "./originais.mjs"
 
 export const SUPABASE_FICTICIO = "https://simulacao.supabase.test"
 export const CHAVE_FICTICIA = "chave-publica-ficticia-sem-acesso"
@@ -71,6 +72,9 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
   bling.papel = papel
   // Função Edge `olist` de mentira (só conferir códigos): `produtos` = { CODIGO: { nome, situacao, tipo } }; `falhar` = a Olist fora do ar.
   const olist = { produtos: {}, falhar: false, chamadas: [], pedidos: [] } // `pedidos`: o corpo de cada chamada (ex.: ao_vivo no salvar)
+  // Worker /api/originais (fotos originais no R2) de mentira: guarda em memória (`objetos`: caminho -> tipo e tamanho) e registra as
+  // chamadas; `falhar` = quantos PUT seguintes dão erro 500. Nada sai da máquina.
+  const originais = { objetos: new Map(), chamadas: [], falhar: 0 }
   const storage = criarEstadoStorage() // bucket `referencias` de mentira (scripts/simulacao/storage.mjs)
   const senhas = new Map(Object.entries(logins ?? { [user.email]: "senha-ficticia" }))
   const exp = Math.floor(Date.now() / 1000) + 3600
@@ -111,6 +115,7 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
     const url = new URL(req.url())
     // Descoberta Zebra fictícia: nenhuma impressora é consultada nem recebe etiquetas.
     if (req.method() === "GET" && url.href === "http://localhost:9100/default?type=printer") return { status: 200, json: {}, headers }
+    if (url.pathname.startsWith("/api/originais/")) return responderOriginais(req, url, { estado: originais, autenticado: req.headers().authorization === `Bearer ${jwt}`, headers })
     if (url.origin !== SUPABASE_FICTICIO) return null
     requisicoes.push({ path: url.pathname, metodo: req.method() })
     // Função Edge equipe-acesso (criar login): só registra o pedido e responde de mentira; nenhuma Edge é acionada.
@@ -232,7 +237,7 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
     }
   }
   return {
-    pedido: p, item: i, troca: t, vendaSomada, banco, one, requisicoes, bloqueadas, tentativasLogin, chamadasAcesso, bling, olist, storage, ocioso: () => fila,
+    pedido: p, item: i, troca: t, vendaSomada, banco, one, requisicoes, bloqueadas, tentativasLogin, chamadasAcesso, bling, olist, storage, originais, ocioso: () => fila,
     falharProximaEscolha: () => { falharEscolha = true },
     fechar: () => banco.close(),
     async instalar(context, baseUrl, { logado = true } = {}) {
