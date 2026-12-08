@@ -42,39 +42,88 @@ const Guia = ({ x1, y1, x2, y2 }: { x1: number; y1: number; x2: number; y2: numb
   <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeWidth={0.5} strokeDasharray="2 3" opacity={0.35} />
 )
 
-// Granitos (bolinhas de cravação) em cima de uma lista de pontos.
-function Granitos({ pts, r = 1.4 }: { pts: Pt[]; r?: number }) {
-  return <>{pts.map(([x, y], i) => <circle key={i} cx={r1(x)} cy={r1(y)} r={r} strokeWidth={0.75} />)}</>
+// Pedrinha de cravação: círculo com um pontinho de faceta no meio.
+const Gema = ({ x, y, r }: { x: number; y: number; r: number }) => (
+  <>
+    <circle cx={r1(x)} cy={r1(y)} r={r1(r)} strokeWidth={0.75} />
+    {r >= 1.4 && <circle cx={r1(x)} cy={r1(y)} r={0.45} strokeWidth={0.5} className="fill-current" />}
+  </>
+)
+// Fileira reta de pedrinhas encostadas (centros de x0 a x1, mesmo y): é a cravação do aro do anel.
+function Fileira({ x0, x1, y, r }: { x0: number; x1: number; y: number; r: number }) {
+  const n = Math.round(Math.abs(x1 - x0) / (2 * r)) + 1
+  return <>{Array.from({ length: n }, (_, i) => <Gema key={i} x={x0 + ((x1 - x0) * i) / (n - 1)} y={y} r={r - 0.3} />)}</>
 }
-const arco = (cx: number, cy: number, r: number, a0: number, a1: number, n: number): Pt[] =>
-  Array.from({ length: n }, (_, i) => { const a = ((a0 + ((a1 - a0) * i) / (n - 1)) * Math.PI) / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)] })
-const reta = (x1: number, y1: number, x2: number, y2: number, n: number): Pt[] =>
-  Array.from({ length: n }, (_, i) => [x1 + ((x2 - x1) * i) / (n - 1), y1 + ((y2 - y1) * i) / (n - 1)])
 
-// Pedra em gota (ponta para cima) com mesa e facetas da coroa, e halo de granitos. Coordenadas locais da gota: topo -24, base 20.
+// Pedra em gota (ponta para cima) com mesa e facetas da coroa e a cravação real: uma faixa de metal que contorna a pedra
+// (contorno da pedra + linha paralela a BANDA px) com pedrinhas encostadas dentro. Coordenadas locais da gota: topo -24, base 20.
+const BANDA = 4.8
 const GOTA_FACETAS: Pt[] = [[0, -24], [14, 6], [-14, 6], [0, 20], [9.9, 15.9], [-9.9, 15.9], [4.7, -15.6], [-4.7, -15.6]]
-const HALO_LADO: Pt[] = [[19, 6], [18, -3], [15, -10], [11, -17], [6, -24]]
+const bez = (p0: Pt, p1: Pt, p2: Pt, p3: Pt, n: number): Pt[] =>
+  Array.from({ length: n }, (_, i) => {
+    const t = i / n, u = 1 - t
+    return [u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]
+  })
+// Contorno da gota em pontos (sentido horário na tela), já na escala s, sem repetir o primeiro.
+function contornoGota(s: number): Pt[] {
+  const arc: Pt[] = Array.from({ length: 24 }, (_, i) => { const a = (Math.PI * i) / 24; return [14 * Math.cos(a), 6 + 14 * Math.sin(a)] })
+  return [...bez([0, -24], [6, -12], [14, -4], [14, 6], 18), ...arc, ...bez([-14, 6], [-14, -4], [-6, -12], [0, -24], 18)].map(([x, y]): Pt => [x * s, y * s])
+}
+// Curva paralela por fora a `d` px (junta redonda na ponta da gota).
+function paralela(P: Pt[], d: number): Pt[] {
+  const n = P.length, out: Pt[] = []
+  const nor = (a: Pt, b: Pt): number => Math.atan2(-(b[0] - a[0]), b[1] - a[1]) // ângulo da normal de fora (percurso horário)
+  for (let i = 0; i < n; i++) {
+    const a0 = nor(P[(i + n - 1) % n], P[i]), a1 = nor(P[i], P[(i + 1) % n])
+    let da = a1 - a0
+    while (da > Math.PI) da -= 2 * Math.PI
+    while (da < -Math.PI) da += 2 * Math.PI
+    const k = Math.abs(da) > 0.25 ? Math.ceil(Math.abs(da) / 0.2) : 1
+    for (let j = 0; j <= (k > 1 ? k : 0); j++) {
+      const a = k > 1 ? a0 + (da * j) / k : a0 + da / 2
+      out.push([P[i][0] + d * Math.cos(a), P[i][1] + d * Math.sin(a)])
+    }
+  }
+  return out
+}
+const poli = (P: Pt[]) => `M${P.map(([x, y]) => `${r1(x)} ${r1(y)}`).join(" L")} Z`
+// Pontos igualmente espaçados (por comprimento) numa polilinha fechada.
+function amostrar(P: Pt[], n: number): Pt[] {
+  const seg = P.map((p, i) => Math.hypot(P[(i + 1) % P.length][0] - p[0], P[(i + 1) % P.length][1] - p[1]))
+  const L = seg.reduce((x, y) => x + y, 0), passo = L / n, res: Pt[] = []
+  let i = 0, acc = 0
+  for (let k = 0; k < n; k++) {
+    const alvo = k * passo
+    while (acc + seg[i] < alvo) { acc += seg[i]; i++ }
+    const f = seg[i] ? (alvo - acc) / seg[i] : 0, q = P[(i + 1) % P.length]
+    res.push([P[i][0] + (q[0] - P[i][0]) * f, P[i][1] + (q[1] - P[i][1]) * f])
+  }
+  return res
+}
 function PedraGota({ cx, cy, s }: { cx: number; cy: number; s: number }) {
   const T = (x: number, y: number, f = 1): Pt => [r1(cx + x * f * s), r1(cy + (2 + (y - 2) * f) * s)]
   const contorno = (f: number) => {
     const t = (x: number, y: number) => T(x, y, f).join(" ")
     return `M${t(0, -24)} C${t(6, -12)} ${t(14, -4)} ${t(14, 6)} A${r1(14 * f * s)} ${r1(14 * f * s)} 0 0 1 ${t(-14, 6)} C${t(-14, -4)} ${t(-6, -12)} ${t(0, -24)} Z`
   }
-  const lado = HALO_LADO.map(([x, y]): Pt => [cx + x * s, cy + y * s])
-  const lado2 = HALO_LADO.map(([x, y]): Pt => [cx - x * s, cy + y * s])
+  const base = contornoGota(s)
+  const fora = paralela(base, BANDA).map(([x, y]): Pt => [cx + x, cy + y])
+  const meio = paralela(base, BANDA / 2).map(([x, y]): Pt => [cx + x, cy + y])
+  const comp = meio.reduce((t, p, i) => t + Math.hypot(meio[(i + 1) % meio.length][0] - p[0], meio[(i + 1) % meio.length][1] - p[1]), 0)
+  const n = Math.round(comp / BANDA)
   return (
     <g>
       <path d={contorno(1)} /><path d={contorno(0.5)} strokeWidth={0.75} />
       <g strokeWidth={0.75}>{GOTA_FACETAS.map((p, i) => { const a = T(p[0], p[1]), b = T(p[0], p[1], 0.5); return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} /> })}</g>
-      <Granitos pts={arco(cx, cy + 6 * s, 19 * s, 0, 180, 9)} />
-      <Granitos pts={[...lado, ...lado2, [cx, cy - 30 * s]]} />
+      <path d={poli(fora)} />
+      {amostrar(meio, n).map(([x, y], i) => <Gema key={i} x={x} y={y} r={comp / n / 2 - 0.3} />)}
     </g>
   )
 }
-const topoGota = (cy: number, s: number) => cy - 30 * s
-const baseGota = (cy: number, s: number) => r1(cy + 25 * s + 1.4)
+const topoGota = (cy: number, s: number) => r1(cy - 24 * s - BANDA)
+const baseGota = (cy: number, s: number) => r1(cy + 20 * s + BANDA)
 const meioGota = (cy: number, s: number) => r1(cy + 6 * s)
-const ladoGota = (s: number) => r1(19 * s + 1.4)
+const ladoGota = (s: number) => r1(14 * s + BANDA)
 
 // Pingente de frente: passante (argola com furo) no alto e gota com halo.
 const centroPassante = (cy: number, s: number) => r1(topoGota(cy, s) - 14)
@@ -83,7 +132,7 @@ function PingenteFrente({ cx, cy, s }: { cx: number; cy: number; s: number }) {
   return (
     <>
       <ellipse cx={cx} cy={py} rx={9} ry={8} /><ellipse cx={cx} cy={py} rx={4.5} ry={3.5} strokeWidth={0.75} />
-      <line x1={cx} y1={py + 8} x2={cx} y2={topoGota(cy, s) - 1.4} strokeWidth={0.75} />
+      <line x1={cx} y1={py + 8} x2={cx} y2={topoGota(cy, s)} strokeWidth={0.75} />
       <PedraGota cx={cx} cy={cy} s={s} />
     </>
   )
@@ -112,7 +161,7 @@ function BrincoFrente({ cx, cy, s }: { cx: number; cy: number; s: number }) {
     <>
       <path d={`M${cx} ${ay - 5.5} V${t + 8} C${cx} ${t + 2} ${cx + 6} ${t} ${cx + 11} ${t + 3}`} />
       <circle cx={cx} cy={ay} r={5.5} />
-      <line x1={cx} y1={ay + 5.5} x2={cx} y2={topoGota(cy, s) - 1.4} strokeWidth={0.75} />
+      <line x1={cx} y1={ay + 5.5} x2={cx} y2={topoGota(cy, s)} strokeWidth={0.75} />
       <PedraGota cx={cx} cy={cy} s={s} />
     </>
   )
@@ -131,18 +180,18 @@ function BrincoPerfil({ cx, cy, s, t }: { cx: number; cy: number; s: number; t: 
 
 function Anel({ m }: P) {
   const cx = 160, cy = 72, s = 2, ay = 75, by = 93, oy = 270
-  const faixa = (x0: number, x1: number, quebra: number) => (
+  const faixa = (x0: number, x1: number, quebra: number, g0: number, g1: number) => (
     <g>
       <line x1={x0} y1={ay} x2={x1} y2={ay} /><line x1={x0} y1={by} x2={x1} y2={by} />
       <path d={`M${quebra} ${ay} L${quebra + 4} ${ay + 6} L${quebra - 4} ${by - 6} L${quebra} ${by}`} />
-      <Granitos pts={reta(Math.min(x0, x1) + 12, 84, Math.max(x0, x1) - 12, 84, 7)} />
+      <Fileira x0={g0} x1={g1} y={84} r={4} />
     </g>
   )
   return (
     <>
       {/* de cima: pedra gota com halo e a faixa do aro saindo para os lados (cortada com linha de ruptura) */}
       <PedraGota cx={cx} cy={cy} s={s} />
-      {faixa(40, 116, 40)}{faixa(204, 280, 280)}
+      {faixa(40, 126, 40, 54, 118)}{faixa(194, 280, 280, 202, 266)}
       {/* A: largura do aro = distância entre as duas linhas da faixa */}
       <Guia x1={44} y1={ay} x2={14} y2={ay} /><Guia x1={44} y1={by} x2={14} y2={by} />
       <Cota m={m} x1={22} y1={ay} x2={22} y2={by} fora /><Marca x={22} y={122} l="A" />
@@ -210,19 +259,37 @@ function Paquimetro({ x, y, visor }: { x: number; y: number; visor: string }) {
   )
 }
 
-// Trecho de corrente na horizontal (elos largos alternando com elos de lado, levemente inclinados), com fecho e argola final.
-function CorrenteLinha({ y, ext }: { y: number; ext?: boolean }) {
+// Fecho lagosta (gota com gatilho) e extensor: correntinha curta de elos redondos bem menores (cerca de 1/3 dos da corrente) que
+// termina numa plaquinha pendurada. Começa em x=201 e termina em x=296.
+function FechoExtensor({ y }: { y: number }) {
   return (
     <>
-      <path d={`M10 ${y} C10 ${y - 8} 24 ${y - 8} 28 ${y} C24 ${y + 8} 10 ${y + 8} 10 ${y} Z`} /><circle cx={17} cy={y} r={1.6} strokeWidth={0.75} />
-      {Array.from({ length: 13 }, (_, i) => {
-        const peq = ext && i >= 9
-        const x = 44 + i * 19, rx = peq ? 9.5 : 11
+      <path d={`M201 ${y} C201 ${y - 8} 212 ${y - 9} 224 ${y - 5} C232 ${y - 2} 233 ${y + 2} 224 ${y + 5} C212 ${y + 9} 201 ${y + 8} 201 ${y} Z`} />
+      <path d={`M206 ${y - 8.3} L208 ${y - 12.5} H216 L218 ${y - 7.6}`} />
+      <path d={`M209 ${y + 1} H226`} strokeWidth={0.75} /><circle cx={206} cy={y + 1} r={1.3} strokeWidth={0.75} />
+      <circle cx={234.5} cy={y} r={2.6} />
+      {Array.from({ length: 6 }, (_, i) => <circle key={i} cx={240.5 + i * 4.8} cy={y} r={2.7} strokeWidth={0.9} />)}
+      <rect x={268} y={y - 7} width={28} height={14} rx={7} /><circle cx={273.5} cy={y} r={1.7} strokeWidth={0.75} />
+    </>
+  )
+}
+
+// Trecho de corrente na horizontal (elos largos alternando com elos de lado, levemente inclinados), com fecho e argola final.
+// Com `ext`: argola na esquerda, corrente até o fecho lagosta e, depois dele, o extensor.
+function CorrenteLinha({ y, ext }: { y: number; ext?: boolean }) {
+  const n = ext ? 9 : 13, passo = ext ? 18 : 19
+  return (
+    <>
+      {ext
+        ? <><circle cx={17} cy={y} r={6} /><circle cx={17} cy={y} r={3.4} strokeWidth={0.75} /></>
+        : <><path d={`M10 ${y} C10 ${y - 8} 24 ${y - 8} 28 ${y} C24 ${y + 8} 10 ${y + 8} 10 ${y} Z`} /><circle cx={17} cy={y} r={1.6} strokeWidth={0.75} /></>}
+      {Array.from({ length: n }, (_, i) => {
+        const x = 44 + i * passo
         return i % 2 === 0
-          ? <Elo key={i} cx={x} cy={y} rx={rx} ry={peq ? 5.5 : 6.5} rot={i % 4 === 0 ? -6 : 6} />
-          : <Elo key={i} cx={x} cy={y} rx={rx} ry={peq ? 2.6 : 3} rot={i % 4 === 1 ? 6 : -6} fino />
+          ? <Elo key={i} cx={x} cy={y} rx={11} ry={6.5} rot={i % 4 === 0 ? -6 : 6} />
+          : <Elo key={i} cx={x} cy={y} rx={11} ry={3} rot={i % 4 === 1 ? 6 : -6} fino />
       })}
-      <circle cx={291} cy={y} r={6} /><circle cx={291} cy={y} r={3.4} strokeWidth={0.75} />
+      {ext ? <FechoExtensor y={y} /> : <><circle cx={291} cy={y} r={6} /><circle cx={291} cy={y} r={3.4} strokeWidth={0.75} /></>}
     </>
   )
 }
@@ -241,8 +308,8 @@ function Corrente({ m, ext }: P & { ext?: boolean }) {
       <Cota m={m} x1={10} y1={238} x2={297} y2={238} /><Marca x={153} y={238} l="A" />
       {ext && (
         <>
-          <Guia x1={198} y1={200} x2={198} y2={186} /><Guia x1={297} y1={200} x2={297} y2={186} />
-          <Cota m={m} x1={198} y1={190} x2={297} y2={190} /><Marca x={247} y={190} l="C" />
+          <Guia x1={201} y1={199} x2={201} y2={180} /><Guia x1={297} y1={200} x2={297} y2={180} />
+          <Cota m={m} x1={201} y1={184} x2={297} y2={184} /><Marca x={249} y={184} l="C" />
         </>
       )}
     </>
@@ -257,8 +324,8 @@ function Colar({ m }: P) {
       <CorrenteLinha y={42} ext />
       <Guia x1={10} y1={34} x2={10} y2={14} /><Guia x1={297} y1={34} x2={297} y2={14} />
       <Cota m={m} x1={10} y1={18} x2={297} y2={18} /><Marca x={80} y={18} l="A" />
-      <Guia x1={198} y1={50} x2={198} y2={66} /><Guia x1={297} y1={50} x2={297} y2={66} />
-      <Cota m={m} x1={198} y1={62} x2={297} y2={62} /><Marca x={247} y={62} l="B" />
+      <Guia x1={201} y1={52} x2={201} y2={66} /><Guia x1={297} y1={50} x2={297} y2={66} />
+      <Cota m={m} x1={201} y1={62} x2={297} y2={62} /><Marca x={249} y={62} l="B" />
       <Guia x1={cx} y1={50} x2={cx} y2={top} />
       <PingenteFrente cx={cx} cy={cy} s={s} /><PingentePerfil cx={px} cy={cy} s={s} t={14} />
       <Guia x1={cx + 12} y1={top} x2={px - 10} y2={top} /><Guia x1={cx + 6} y1={base} x2={px - 8} y2={base} />
