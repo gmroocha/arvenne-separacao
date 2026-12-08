@@ -26,7 +26,7 @@ import { blingBuscarProduto } from "@/lib/bling"
 import { conferirNaOlist, guardarDaCopia, useConferenciaOlist } from "@/lib/olist"
 import { consultarCodigoInfo, copiaFresca, useCodigoInfo, VALIDADE_COPIA_BLING } from "@/lib/codigoInfo"
 import { codigoBase } from "@/lib/codigoBase"
-import { gradeDeIrmaos } from "@/lib/irmaosBling"
+import { coresDoBling } from "@/lib/irmaosBling"
 import {
   atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
@@ -160,6 +160,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
       if (c !== verificado.current) return
       if (info) guardarDaCopia(info.olist, [c], [c])
       setCodigoConferido(c) // a conferência da Olist começa depois, já com a cópia na memória (sem repetir a pergunta ao banco)
+      if (/-PAI$/.test(c)) { setBling("parado"); return } // código de pai montado pelo app (BASE-PAI): no Bling só existem as cores
       const copia = info?.bling && copiaFresca(info.bling_sincronizado_em, VALIDADE_COPIA_BLING) ? info.bling : null
       const r = copia
         ? { encontrado: true, nome: copia.nome, preco: copia.preco }
@@ -233,14 +234,18 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const baseDoCodigo = codigoBase(codigoAtual)
   const infoIrmaos = useCodigoInfo(blingCodigo, !editando && !somenteVer)
   const irmaos = blingCodigo === codigoAtual ? (infoIrmaos.data?.irmaos_bling ?? []) : []
-  const gradeDosIrmaos = irmaos.length ? gradeDeIrmaos(irmaos, codigoAtual, (cores.data ?? []).filter((c) => !c.pedra).map((c) => c.nome)) : null
+  const gradeDosIrmaos = irmaos.length && blingCodigo === codigoAtual
+    ? coresDoBling(codigoAtual, infoIrmaos.data?.bling ?? (blingAtual === "achou" ? { nome: "" } : null), irmaos, (cores.data ?? []).filter((c) => !c.pedra).map((c) => c.nome))
+    : null
   const mostrarIrmaos = !editando && !somenteVer && !!codigoAtual && blingCodigo === codigoAtual && cardFechado !== codigoAtual && (irmaos.length > 0 || baseDoCodigo !== codigoAtual)
   const usarBase = () => { setCodigo(baseDoCodigo); void conferirCodigo(baseDoCodigo, true) }
   const criarCores = () => {
     if (!gradeDosIrmaos) return
     setGrade(gradeDosIrmaos.grade)
     setCodigosProprios(gradeDosIrmaos.codigos)
-    setCardFechado(codigoAtual)
+    setCardFechado(gradeDosIrmaos.pai)
+    // O produto passa a ter o código da base (ou BASE-PAI quando a base também é uma cor): confere de novo na Olist.
+    if (gradeDosIrmaos.pai !== codigoAtual) void conferirCodigo(gradeDosIrmaos.pai, true)
   }
   const chavesMedida = useMemo(() => chavesDeMedida(linhas), [linhas])
   const det = detalhesDaPeca({ categoria, linhas, variaPorPedra: porPedra, variaPorTamanhoPedra: porTamanhoPedra, geral: detalhes, porMedida })
@@ -344,7 +349,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
             </div>
             {avisosDoCodigo}
             {mostrarIrmaos && (
-              <IrmaosBling base={baseDoCodigo} irmaos={irmaos} aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={gradeDosIrmaos ? criarCores : undefined} />
+              <IrmaosBling base={baseDoCodigo} irmaos={irmaos} aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={gradeDosIrmaos ? criarCores : undefined} paiNovo={gradeDosIrmaos?.pai.endsWith("-PAI") ? gradeDosIrmaos.pai : undefined} />
             )}
             <LeitorCodigo aberto={leitorAberto} aoFechar={() => setLeitorAberto(false)} aoUsar={(c) => { setLeitorAberto(false); void conferirCodigo(c, true) }} />
             {repetido && (

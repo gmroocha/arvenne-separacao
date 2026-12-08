@@ -684,6 +684,39 @@ test("irmãos no Bling: card, usar a base, criar as cores com o código de cada 
   await expect(linha("Rubi").getByLabel("Código próprio")).toHaveCount(0)
 })
 
+// Opção A (08/12/2026): a base também é uma cor no Bling (BRP0093 = Cristal). "Criar as cores" põe a base como variação com o próprio código
+// e o produto passa a BRP0093-PAI (padrão da Olist), sem aviso de "não existe no Bling".
+test("irmãos no Bling: base que é uma cor entra como variação e o produto fica BASE-PAI", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  await sim.banco.query("update bling_sincronizacao set ultima_em = now(), total = 3")
+  await sim.banco.query(`insert into bling_produtos (codigo, codigo_original, nome, preco, situacao, id_bling) values
+    ('BRP0093', 'BRP0093', 'BRINCO GOTA - CRISTAL', 10, 'A', '11'), ('BRP0093A', 'BRP0093A', 'BRINCO GOTA - SAFIRA', 10, 'A', '12'),
+    ('BRP0093R', 'BRP0093R', 'BRINCO GOTA - RUBI', 10, 'A', '13')`)
+  await tipo(page, "Brinco")
+  await codigo(page).fill("brp0093a")
+  await codigo(page).press("Enter")
+  const card = page.getByRole("group", { name: "Este código parece ser de uma cor" })
+  await expect(card).toBeVisible()
+  await expect(card).toContainText("BRP0093 entra como cor e o produto fica com o código BRP0093-PAI")
+  await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await cap(page, "irmaos-card-pai", info)
+  await card.getByRole("button", { name: "Criar as cores como variações" }).click()
+  await expect(codigo(page)).toHaveValue("BRP0093-PAI")
+  await expect(page.getByRole("status").filter({ hasText: /Conferindo/ })).toHaveCount(0)
+  await expect(page.getByText(/não existe no Bling/)).toHaveCount(0)
+  await expect(page.getByRole("group", { name: /Este código parece|O Bling tem outras cores/ })).toHaveCount(0)
+  const linha = (cor) => page.getByRole("button", { name: new RegExp(`^${cor}`) })
+  await expect(linha("Safira")).toContainText("BRP0093A")
+  await expect(linha("Cristal")).toContainText("BRP0093")
+  await expect(linha("Rubi")).toContainText("BRP0093R")
+  await page.getByRole("button", { name: "Salvar produto" }).click()
+  await expect(toast(page, "BRP0093-PAI salvo")).toBeVisible({ timeout: 15_000 })
+  const lidas = (await sim.banco.query("select codigo, cor from cadastro_variacoes where excluido_em is null order by codigo")).rows
+  expect(lidas).toEqual([{ codigo: "BRP0093", cor: "Cristal" }, { codigo: "BRP0093A", cor: "Safira" }, { codigo: "BRP0093R", cor: "Rubi" }])
+  expect(sim.bloqueadas).toEqual([])
+})
+
 test("código completo na gaveta de cores: prévia pai-SIGLA editável quando a cor é a única variação; com mais de uma variação aponta para a Confira", async ({ page, context, baseURL }, info) => {
   test.setTimeout(120_000)
   await abrirNovo(page, context, baseURL)

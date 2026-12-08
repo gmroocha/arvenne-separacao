@@ -78,3 +78,25 @@ export function gradeDeIrmaos(irmaos: IrmaoBling[], pai: string, cores: string[]
   }
   return { grade: { grupos: [grupo], removidas: [] }, codigos }
 }
+
+// O nome do Bling traz uma cor: uma da lista ou um " - COR" no fim ("BRINCO GOTA - AMARELO"). "BRINCO GOTA" sozinho é o produto, sem cor.
+export function nomeTemCor(nome: string, cores: string[]): boolean {
+  return corDoNomeBling(nome, cores) !== null || fimDoNome(nome) !== nome.trim()
+}
+
+export type CoresDoBling = GradeDeIrmaos & { pai: string }
+
+// "Criar as cores como variações" (decisão do Gustavo, 08/12/2026, opção A): junta o código digitado (se ele existe no Bling) e os
+// irmãos; o produto passa a ter o código da BASE. Quando a base também é uma cor no Bling (BRP0091 = "BRINCO GOTA - CRISTAL"), ela
+// entra como variação com o próprio código e o produto ganha BASE-PAI, o mesmo padrão da Olist. Base sem cor no nome continua sendo
+// o código do produto. `blingDoCodigo` = o produto do Bling com o código digitado (null quando não existe).
+export function coresDoBling(codigo: string, blingDoCodigo: { nome: string } | null, irmaos: IrmaoBling[], cores: string[]): CoresDoBling | null {
+  const digitado = codigo.trim().toUpperCase()
+  const base = codigoBase(digitado)
+  if (!base) return null
+  const familia = [...(blingDoCodigo ? [{ codigo: digitado, nome: blingDoCodigo.nome ?? "" }] : []), ...irmaos]
+  const daBase = familia.find((i) => i.codigo.trim().toUpperCase() === base)
+  const pai = daBase && nomeTemCor(daBase.nome ?? "", cores) ? `${base}-PAI` : base
+  const r = gradeDeIrmaos(familia.filter((i) => i.codigo.trim().toUpperCase() !== `${base}-PAI`), pai, cores)
+  return r ? { ...r, pai } : null
+}

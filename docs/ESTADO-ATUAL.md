@@ -1,5 +1,12 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro: base que é uma cor vira variação e o produto fica BASE-PAI (08/12/2026, opção A do Gustavo) — no ar (sem migration)
+
+- "Criar as cores como variações" junta o código digitado (se está no Bling) e os irmãos; o produto passa ao código da base. Se a base
+  também é uma cor no Bling (nome com cor da lista ou " - COR" no fim, ex. BRP0091 = "BRINCO GOTA - CRISTAL"), ela entra como variação com
+  o próprio código e o produto fica `BASE-PAI` (padrão da Olist). Regra em `coresDoBling` (`src/lib/irmaosBling.ts`); o card avisa antes.
+  Código terminado em `-PAI` não é procurado no Bling nem gera "não existe no Bling".
+
 ## Cadastro: código próprio por variação e irmãos do Bling (08/12/2026) — no ar (migration `20261212100000_cadastro_codigo_proprio.sql` aplicada)
 
 - `cadastro_variacoes.codigo_proprio`; `cadastro_salvar` aceita `codigo` por variação (2–40 [A-Z0-9-], diferente do pai, único).

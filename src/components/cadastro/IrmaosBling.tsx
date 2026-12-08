@@ -8,11 +8,12 @@ const MAX_LISTA = 6
 // Card discreto logo abaixo do campo Código: o código digitado parece ser de uma cor (BRP0091A) e o Bling tem outros códigos da mesma
 // peça. Duas saídas, as duas opcionais: usar a base como código do produto, ou montar as cores como variações com o código de cada irmão.
 // Ignorar o card não muda nada.
-export default function IrmaosBling({ base, irmaos, aoUsarBase, aoCriarCores }: {
+export default function IrmaosBling({ base, irmaos, aoUsarBase, aoCriarCores, paiNovo }: {
   base: string
   irmaos: IrmaoBling[]
   aoUsarBase?: () => void // some quando o código já é a base
   aoCriarCores?: () => void // some quando não há irmão para montar
+  paiNovo?: string // a base também é uma cor no Bling: criar as cores troca o código do produto para BASE-PAI
 }) {
   const titulo = aoUsarBase ? "Este código parece ser de uma cor" : "O Bling tem outras cores desta peça"
   return (
@@ -35,6 +36,9 @@ export default function IrmaosBling({ base, irmaos, aoUsarBase, aoCriarCores }: 
           </>
         ) : (
           <p>A peça parece ser <span className="font-mono font-semibold text-foreground">{base}</span>; o Bling não tem outros códigos dela.</p>
+        )}
+        {aoCriarCores && paiNovo && (
+          <p className="text-xs">Ao criar as cores, <span className="font-mono font-semibold text-foreground">{base}</span> entra como cor e o produto fica com o código <span className="font-mono font-semibold text-foreground">{paiNovo}</span>.</p>
         )}
         {(aoUsarBase || aoCriarCores) && (
           <div className="flex flex-col gap-2 sm:flex-row">
