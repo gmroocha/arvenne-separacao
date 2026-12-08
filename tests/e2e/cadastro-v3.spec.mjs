@@ -4,6 +4,9 @@ import { capturarTemas } from "./auxiliar.mjs"
 
 // Cadastro v3: variações em até 4 grupos (cor + personalizada salva + tamanho), cor nova escrita na hora, máscara do multiplicador,
 // piercing com detalhes, pedras em grupos e guia "Como medir". Banco em memória; códigos vêm de cadastro_previa / cadastro_salvar.
+// O leitor de código de barras usa a câmera falsa do Chromium (nada de câmera real).
+test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }, permissions: ["camera"] })
+
 let sim
 test.afterEach(async () => { await sim?.fechar(); sim = null })
 
@@ -248,8 +251,7 @@ test("Olist: código do produto, da família (XXX-PAI, XXX-COR) ou de variação
   // 1) O código do produto já existe (inativo): aviso vermelho e nada salva.
   await codigo(page).fill("an3543")
   await page.getByLabel("Nome", { exact: true }).fill("Anel Teste")
-  await expect(page.getByRole("alert").filter({ hasText: "já existe na Olist" })).toContainText("AN3543")
-  await expect(page.getByRole("alert").filter({ hasText: "já existe na Olist" })).toContainText("(inativo)")
+  await expect(page.getByRole("alert").filter({ hasText: "já está na Olist" })).toHaveText("AN3543 já está na Olist")
   await cap(page, "olist-ja-existe", info)
   await tipo(page, "Anel")
   await page.getByLabel("Multiplicador", { exact: true }).fill("3")
@@ -261,9 +263,8 @@ test("Olist: código do produto, da família (XXX-PAI, XXX-COR) ou de variação
   sim.olist.produtos["BRP0094-AMA"] = { nome: "Brinco Pedra Dupla - Amarelo", tipo: "V" }
   await codigo(page).fill("brp0094")
   await page.getByLabel("Nome", { exact: true }).click()
-  const alertaFamilia = page.getByRole("alert").filter({ hasText: "já existe na Olist" })
-  await expect(alertaFamilia).toContainText("BRP0094 já existe na Olist: Brinco Pedra Dupla")
-  await expect(alertaFamilia).toContainText("BRP0094-PAI, BRP0094-AMA")
+  const alertaFamilia = page.getByRole("alert").filter({ hasText: "já está na Olist" })
+  await expect(alertaFamilia).toHaveText("BRP0094 já está na Olist") // sem nome, sem lista de códigos
   await cap(page, "olist-familia", info)
   await expect(page.getByText("BRP0094 já existe na Olist. Não cadastre de novo.")).toBeVisible()
   await expect(salvarBtn).toBeDisabled()
@@ -271,13 +272,12 @@ test("Olist: código do produto, da família (XXX-PAI, XXX-COR) ou de variação
   // 2) Código novo, mas uma variação (AN500-SF) já existe: a família AN500 está na Olist, bloqueia dizendo qual.
   await codigo(page).fill("an500")
   await page.getByLabel("Nome", { exact: true }).click()
-  await expect(alertaFamilia).toContainText("AN500 já existe na Olist: Anel Safira")
-  await expect(alertaFamilia).toContainText("AN500-SF")
+  await expect(alertaFamilia).toHaveText("AN500 já está na Olist")
   await expect(salvarBtn).toBeDisabled()
   // Outro código: não existe; as variações (Safira e Rubi) também são conferidas.
   await codigo(page).fill("an502")
   await page.getByLabel("Nome", { exact: true }).click()
-  await expect(page.getByText("Não existe na Olist")).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: /^\s*(Bling\s*·\s*)?Olist\s*$/ })).toBeVisible()
   await page.getByRole("button", { name: "Adicionar variação" }).click()
   await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
   await gaveta(page, "Cores").getByRole("button", { name: "Safira", exact: true }).click()
@@ -296,14 +296,110 @@ test("Olist: código do produto, da família (XXX-PAI, XXX-COR) ou de variação
   await expect(page.getByRole("button", { name: "Conferir de novo" })).toBeVisible()
   await expect(salvarBtn).toBeDisabled()
   expect((await sim.one("select count(*)::int n from cadastro_produtos")).n).toBe(0)
+  // Espera a consulta dos códigos das variações (a prévia chega depois do pai) falhar também; só então a Olist "volta".
+  await expect.poll(() => sim.olist.chamadas.flat().includes("AN501-SA")).toBe(true)
+  await expect(page.getByRole("button", { name: "Conferir de novo" })).toBeVisible()
   sim.olist.falhar = false
   await page.getByRole("button", { name: "Conferir de novo" }).click()
-  await expect(page.getByText("Não existe na Olist")).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: /^\s*(Bling\s*·\s*)?Olist\s*$/ })).toBeVisible()
   await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
   await salvarBtn.click()
   await expect(toast(page, "AN501 salvo")).toBeVisible({ timeout: 15_000 })
   // Tudo que foi gravado foi conferido antes: o pai e as duas variações.
   const conferidos = new Set(sim.olist.chamadas.flat())
   for (const c of ["AN501", "AN501-SA", "AN501-RU"]) expect(conferidos.has(c)).toBe(true)
+  expect(sim.bloqueadas).toEqual([])
+})
+
+// Código do produto: botão Enviar e Enter conferem na hora (sem sair do campo); Bling é só ajuda (não bloqueia); aviso curto e vermelho.
+test("Enviar e Enter conferem Bling e Olist sem sair do campo; Bling sem o código ou fora do ar avisa e não trava o salvar", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  sim.olist.produtos = { AN3543: { nome: "Anel 2 Corações", tipo: "P" } }
+  sim.bling.produtos = { AN903: { nome: "ANEL LISO", preco: 8 } }
+  const salvarBtn = page.getByRole("button", { name: "Salvar produto" })
+  const avisoBling = page.getByRole("alert").filter({ hasText: "Bling" })
+
+  // Enviar: confere sem blur; o Bling não tem o código, avisa; a Olist (sem o código) fica com o visto.
+  await codigo(page).fill("an900")
+  await page.getByRole("button", { name: "Enviar código" }).click()
+  await expect(avisoBling).toHaveText("AN900 não existe no Bling")
+  await expect(page.getByRole("status").filter({ hasText: /^\s*Olist\s*$/ })).toBeVisible()
+  expect(sim.olist.chamadas.flat()).toContain("AN900")
+  await cap(page, "aviso-bling", info)
+  // Não bloqueia: nome, tipo e multiplicador à mão e o Salvar libera.
+  await page.getByLabel("Nome", { exact: true }).fill("Anel Teste")
+  await tipo(page, "Anel")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("3")
+  await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
+
+  // Enter faz o mesmo e o foco continua no campo.
+  await codigo(page).fill("an901")
+  await codigo(page).press("Enter")
+  await expect(avisoBling).toHaveText("AN901 não existe no Bling")
+  await expect(codigo(page)).toBeFocused()
+  expect(sim.olist.chamadas.flat()).toContain("AN901")
+
+  // Código que o Bling tem: visto nos dois.
+  await codigo(page).fill("an903")
+  await codigo(page).press("Enter")
+  await expect(page.getByRole("status").filter({ hasText: /Bling\s*·\s*Olist/ })).toBeVisible()
+  await expect(avisoBling).toHaveCount(0)
+
+  // Bling fora do ar: avisa com "Tentar de novo", não trava; voltou, tenta e some.
+  sim.bling.erro = { status: 502, mensagem: "O Bling não respondeu." }
+  await codigo(page).fill("an904")
+  await page.getByRole("button", { name: "Enviar código" }).click()
+  await expect(avisoBling).toContainText("Não consegui falar com o Bling")
+  await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
+  sim.bling.erro = null
+  sim.bling.produtos.AN904 = { nome: "ANEL FINO", preco: 5 }
+  await avisoBling.getByRole("button", { name: "Tentar de novo" }).click()
+  await expect(avisoBling).toHaveCount(0)
+  await expect(page.getByRole("status").filter({ hasText: /Bling\s*·\s*Olist/ })).toBeVisible()
+
+  // Olist: aviso curto, sem nome nem lista.
+  await codigo(page).fill("an3543")
+  await codigo(page).press("Enter")
+  await expect(page.getByRole("alert").filter({ hasText: "Olist" })).toHaveText("AN3543 já está na Olist")
+  await cap(page, "aviso-olist", info)
+  await expect(salvarBtn).toBeDisabled()
+  expect(sim.bloqueadas).toEqual([])
+})
+
+// Leitor de código de barras: detector falso (o real é o do navegador ou o zxing-wasm) devolve o código no terceiro quadro.
+test("leitor de código de barras: lê, mostra o código grande, Usar preenche e confere; fechar desliga a câmera", async ({ page, context, baseURL }, info) => {
+  await page.addInitScript(() => {
+    let quadros = 0
+    window.__detectorFalso = { detect: async () => (++quadros > 2 ? [{ rawValue: "an777" }] : []) }
+    window.__fluxos = []
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async (c) => { const f = await original(c); window.__fluxos.push(f); window.__pedido = c; return f }
+  })
+  await abrirNovo(page, context, baseURL)
+  sim.bling.produtos = { AN777: { nome: "ANEL TESTE", preco: 12 } }
+  const parada = () => page.evaluate(() => window.__fluxos.length > 0 && window.__fluxos.every((f) => f.getTracks().every((t) => t.readyState === "ended")))
+
+  await page.getByRole("button", { name: "Ler código de barras" }).click()
+  const leitor = page.getByRole("dialog", { name: "Ler código de barras" })
+  await expect(leitor.getByTestId("leitor-codigo")).toHaveText("AN777")
+  expect(await page.evaluate(() => window.__pedido.video.facingMode)).toEqual({ ideal: "environment" })
+  await expect.poll(parada).toBe(true) // leu: a câmera já parou
+  await cap(page, "leitor-lido", info)
+  await leitor.getByRole("button", { name: "Usar código" }).click()
+  await expect(leitor).toBeHidden()
+  await expect(codigo(page)).toHaveValue("AN777")
+  await expect(page.getByRole("status").filter({ hasText: /Bling\s*·\s*Olist/ })).toBeVisible()
+  expect(sim.olist.chamadas.flat()).toContain("AN777")
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Anel Teste")
+
+  // Sem leitura: o leitor fica aberto olhando; fechar desliga a câmera.
+  await page.evaluate(() => { window.__detectorFalso = { detect: async () => [] }; window.__fluxos = [] })
+  await page.getByRole("button", { name: "Ler código de barras" }).click()
+  await expect(leitor.getByText("Aponte para o código de barras")).toBeVisible()
+  await cap(page, "leitor-aberto", info)
+  await leitor.getByRole("button", { name: "Fechar leitor" }).click()
+  await expect(leitor).toBeHidden()
+  await expect.poll(parada).toBe(true)
   expect(sim.bloqueadas).toEqual([])
 })

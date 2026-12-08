@@ -107,7 +107,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   // 2 Código: o Bling achou, o nome vem pelo padrão e o multiplicador é o preço do Bling.
   await codigo(page).fill("an-100")
   await page.getByLabel("Nome", { exact: true }).click()
-  await expect(page.getByText("Achado no Bling")).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: /^\s*Bling/ })).toBeVisible()
   await expect(codigo(page)).toHaveValue("AN-100")
   await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Anel Liso de Prata 925")
   await expect(page.getByText("Veio do Bling. Confira.")).toBeVisible()
@@ -347,12 +347,12 @@ test("sair com mudanças pergunta; código repetido e Bling fora do ar não trav
   await page.getByRole("button", { name: "Continuar editando" }).click()
   await expect(codigo(page)).toHaveValue("ZZ-1")
   // Bling fora do ar: avisa e segue; nome editado à mão não é trocado depois.
-  await expect(page.getByText("Não consegui falar com o Bling agora")).toBeVisible()
+  await expect(page.getByText("Não consegui falar com o Bling")).toBeVisible()
   await page.getByLabel("Nome", { exact: true }).fill("Meu nome")
   sim.bling.erro = null
   await codigo(page).fill("an-100")
   await page.getByLabel("Nome", { exact: true }).click()
-  await expect(page.getByText("Achado no Bling")).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: /^\s*Bling/ })).toBeVisible()
   await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Meu nome")
   await expect(page.getByLabel("Multiplicador", { exact: true })).toHaveValue("10") // este ainda não tinha sido mexido
   await expect(page.getByText("Veio do Bling")).toHaveCount(0)
