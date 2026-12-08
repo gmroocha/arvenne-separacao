@@ -313,6 +313,7 @@ export type VariacaoCadastro = {
   multiplicador: number
   multiplicador_proprio: number | null
   detalhes: Record<string, unknown> | null // medidas desta variação e, na peça por pedra, a pedra (`pedras`)
+  referencias: string[] // fotos desta variação (caminhos no bucket "referencias"); vazio = vale a foto do produto
   codigo_proprio: boolean // o código completo foi escrito pela pessoa (o fornecedor não tem variante: cada cor é um código)
 }
 
@@ -371,7 +372,7 @@ export function useMiniaturas(ids: string[]) {
   })
 }
 
-export type ProdutoAberto = { produto: ProdutoCadastro; variacoes: VariacaoCadastro[]; referencias: { caminho: string; url: string }[] }
+export type ProdutoAberto = { produto: ProdutoCadastro; variacoes: VariacaoCadastro[]; referencias: { caminho: string; url: string }[]; urls: Record<string, string> }
 
 export function useProdutoAberto(id: string | null) {
   return useQuery({
@@ -388,8 +389,9 @@ export function useProdutoAberto(id: string | null) {
       const produto = (p.data ?? [])[0] as unknown as ProdutoCadastro | undefined
       if (!produto) throw new Error("Produto não encontrado.")
       const caminhos = (f.data ?? []).map((x) => x.caminho)
-      const urls = await assinar(caminhos)
-      return { produto, variacoes: (v.data ?? []) as unknown as VariacaoCadastro[], referencias: caminhos.map((caminho) => ({ caminho, url: urls[caminho] ?? "" })) }
+      const variacoes = (v.data ?? []) as unknown as VariacaoCadastro[]
+      const urls = await assinar([...new Set([...caminhos, ...variacoes.flatMap((x) => x.referencias ?? [])])])
+      return { produto, variacoes, referencias: caminhos.map((caminho) => ({ caminho, url: urls[caminho] ?? "" })), urls }
     },
   })
 }
@@ -522,7 +524,7 @@ export type DadosSalvar = {
   localizacao: string
   observacao: string
   detalhes: Record<string, string | number | boolean | string[]>
-  variacoes: { atributos: AtributoEnvio[]; codigo?: string; multiplicador_proprio: number | null; detalhes: Record<string, string | number | boolean | string[]> }[]
+  variacoes: { atributos: AtributoEnvio[]; codigo?: string; multiplicador_proprio: number | null; detalhes: Record<string, string | number | boolean | string[]>; referencias?: string[] }[]
   referencias: string[]
 }
 

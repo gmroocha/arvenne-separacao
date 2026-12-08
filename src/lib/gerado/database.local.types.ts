@@ -425,6 +425,7 @@ type Adicoes = {
         atributos: Json
         detalhes: Json
         codigo_proprio: boolean
+        referencias: (string)[]
       }
       Insert: {
         id?: string
@@ -441,6 +442,7 @@ type Adicoes = {
         atributos?: Json
         detalhes?: Json
         codigo_proprio?: boolean
+        referencias?: (string)[]
       }
       Update: {
         id?: string
@@ -457,6 +459,7 @@ type Adicoes = {
         atributos?: Json
         detalhes?: Json
         codigo_proprio?: boolean
+        referencias?: (string)[]
       }
       Relationships: []
     }
@@ -1093,6 +1096,7 @@ type Adicoes = {
         atributos: Json | null
         detalhes: Json | null
         codigo_proprio: boolean | null
+        referencias: (string)[] | null
       }
       Relationships: []
     }
