@@ -173,8 +173,9 @@ grant execute on function public.cadastro_detalhes_limpar(jsonb) to authenticate
 --   * codigo_sugerido = código do pai + "-" + sigla da cor (sem diferenciar maiúsculas/acentos no nome); cor fora da lista ou
 --     sem código do pai: null.
 --   * chave = cor|codigo_cor|tamanho em minúsculas, sem espaço nas pontas (a mesma de chaveVariacao em src/lib/cadastro.ts).
---   * codigo = o que cadastro_salvar gravaria (cadastro_codigo_variacao). Se a variação tem cor mas o código da cor veio vazio,
---     usa o sugerido; sem sugestão (cor fora da lista) ou sem código do pai e da cor, fica null.
+--   * codigo = cadastro_codigo_variacao, a mesma regra de cadastro_salvar. Se a variação tem cor mas o código da cor veio vazio,
+--     a prévia usa o sugerido (a tela manda esse sugerido ao salvar; cadastro_salvar recusa cor sem código); sem sugestão (cor
+--     fora da lista) ou sem código do pai e da cor, fica null.
 -- Security invoker: vale a RLS de quem chama (a equipe lê cadastro_cores).
 -- ---------------------------------------------------------------------------
 create or replace function public.cadastro_previa(dados jsonb) returns jsonb
@@ -458,7 +459,7 @@ begin
     if found then
       update public.cadastro_variacoes
          set cor = nullif(btrim(coalesce(e.v ->> 'cor', '')), ''), codigo_cor = nullif(upper(btrim(coalesce(e.v ->> 'codigo_cor', ''))), ''),
-             tamanho = nullif(btrim(coalesce(e.v ->> 'tamanho', '')), ''), preco_venda_proprio = v_preco, multiplicador_proprio = v_mp, ordem = (e.n - 1)::int,
+             tamanho = nullif(btrim(coalesce(e.v ->> 'tamanho', '')), ''), preco_venda_proprio = case when e.v ? 'preco_venda_proprio' then v_preco else preco_venda_proprio end, multiplicador_proprio = v_mp, ordem = (e.n - 1)::int,
              corrente_kit_id = v_kid
        where id = v_vid;
     else

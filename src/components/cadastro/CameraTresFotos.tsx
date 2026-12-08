@@ -27,6 +27,8 @@ function Camera3({ vagas, aoFechar, aoUsar }: { vagas: number; aoFechar: () => v
   const [tiradas, setTiradas] = useState<Tirada[]>([])
   const [disparando, setDisparando] = useState(false)
   const lista = useRef<Tirada[]>([])
+  // Falso depois que a câmera fecha: foto que termina depois disso é descartada (sem URL órfã nem estado em componente desmontado).
+  const montada = useRef(true)
   useEffect(() => { lista.current = tiradas }, [tiradas])
   const total = Math.max(1, Math.min(3, vagas))
 
@@ -37,6 +39,7 @@ function Camera3({ vagas, aoFechar, aoUsar }: { vagas: number; aoFechar: () => v
 
   useEffect(() => {
     let vivo = true
+    montada.current = true
     async function abrir() {
       if (!navigator.mediaDevices?.getUserMedia) return setSemCamera("Este aparelho não deixou o app abrir a câmera.")
       try {
@@ -55,6 +58,7 @@ function Camera3({ vagas, aoFechar, aoUsar }: { vagas: number; aoFechar: () => v
     abrir()
     return () => {
       vivo = false
+      montada.current = false
       parar()
       lista.current.forEach((t) => URL.revokeObjectURL(t.url))
     }
@@ -76,12 +80,12 @@ function Camera3({ vagas, aoFechar, aoUsar }: { vagas: number; aoFechar: () => v
         c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height)
         blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.95))
       }
-      if (blob) {
+      if (blob && montada.current) {
         const arquivo = new File([blob], `foto-${Date.now()}.jpg`, { type: blob.type || "image/jpeg" })
         setTiradas((t) => [...t, { id: crypto.randomUUID(), arquivo, url: URL.createObjectURL(arquivo) }])
       }
     } finally {
-      setDisparando(false)
+      if (montada.current) setDisparando(false)
     }
   }
 

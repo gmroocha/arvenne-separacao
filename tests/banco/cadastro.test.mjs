@@ -523,6 +523,15 @@ test('multiplicador próprio: a variação com o dela muda venda e custo; as out
   await recusa(() => salvar(produto({ id, variacoes: [{}, { multiplicador_proprio: 9.999 }] })), /multiplicador da variação 2.*2 casas/)
 })
 
+test('editar pela tela nova (sem mandar preco_venda_proprio) não apaga o preço próprio antigo da variação', async () => {
+  await ana()
+  const id = await salvar(produto({ multiplicador: 10, variacoes: [{ cor: 'Prata', codigo_cor: 'PR', tamanho: 'N°14', preco_venda_proprio: 99 }] }))
+  await salvar(produto({ id, multiplicador: 10, variacoes: [{ cor: 'Prata', codigo_cor: 'PR', tamanho: 'N°14' }] }))
+  expect((await vendas(id)).map((x) => [x.codigo, x.venda, x.preco_proprio])).toEqual([['PR-14', '99.00', true]])
+  await salvar(produto({ id, multiplicador: 10, variacoes: [{ cor: 'Prata', codigo_cor: 'PR', tamanho: 'N°14', preco_venda_proprio: null }] }))
+  expect((await vendas(id)).map((x) => [x.codigo, x.venda, x.preco_proprio])).toEqual([['PR-14', '47.50', false]])
+})
+
 test('multiplicador próprio no kit: a Sem Corrente com multiplicador próprio é a base do preço do kit da mesma cor', async () => {
   await ana()
   const id = await salvar(conjunto({ multiplicador: 10, variacoes: [{ tamanho: 'Sem Corrente', multiplicador_proprio: 20 }, { tamanho: 'V12 40CM' }] }))

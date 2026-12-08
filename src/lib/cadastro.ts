@@ -7,11 +7,11 @@ import type { Json } from "@/lib/gerado/database.types"
 // v_cadastro_variacoes) e o código de cada variação vem da prévia (cadastro_previa). Aqui ficam só as regras da grade
 // (quais variações a pessoa marcou), o envio das fotos de referência e as consultas.
 
-// Número digitado (multiplicador, medida, peso): só "9", "9,4" ou "9,41" (vírgula ou ponto). Nada de milhar: "1,234" é recusado,
+// Número digitado (multiplicador, medida, peso): só "9", "9,4" ou "9,41" (até 6 dígitos antes da vírgula, o limite do banco) (vírgula ou ponto). Nada de milhar: "1,234" é recusado,
 // em vez de virar mil duzentos e trinta e quatro sem a pessoa perceber.
 export function lerDecimal(t: string): number | null {
   const x = t.trim()
-  if (!/^\d{1,8}([.,]\d{1,2})?$/.test(x)) return null
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(x)) return null
   return Number(x.replace(",", "."))
 }
 
