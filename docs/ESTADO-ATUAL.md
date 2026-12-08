@@ -1,5 +1,15 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro v2, parte do banco (09/12/2026) — migration NÃO aplicada (`20261209090000_cadastro_v2.sql`)
+
+- **Tela ainda não feita** (próximo passo, outro agente; plano em `~/.claude/plans/optimized-stirring-mountain-of-*.md`). Esta entrega é só o banco.
+- **`cadastro_cores`** (nome único sem acento/maiúscula, `sigla` 2 letras única, `pedra`, `ordem`, `ativo`; 16 pedras + 15 cores de partida; equipe lê, gestor escreve, sem DELETE). Sugestão de código da cor = código do pai + "-" + sigla (AN3543-VM; com tamanho AN3543-VM-14).
+- **`cadastro_produtos`**: `grade_cor` ('Cor'/'Pedra'), `nome_grade` livre (1 a 30 caracteres), `detalhes jsonb` (chaves permitidas validadas em `cadastro_detalhes_limpar`). **`cadastro_variacoes.multiplicador_proprio`**: venda e custo da variação usam esse multiplicador; `preco_venda_proprio` (legado) ainda vale por cima na venda.
+- **Views** (colunas novas no fim): `v_cadastro_variacoes` + `multiplicador` (efetivo), `multiplicador_proprio`; `v_cadastro_produtos` + `grade_cor`, `detalhes`.
+- **`cadastro_salvar`** aceita `grade_cor`, `detalhes`, `multiplicador_proprio` por variação (sem o campo, editar mantém o que está salvo). **`cadastro_previa(dados)`** (stable, security invoker, só equipe) devolve `{ cores: [{cor, codigo_sugerido}], variacoes: [{chave, codigo}] }` sem gravar.
+- Testes: `tests/banco/cadastro.test.mjs` (37). Barreira do simulador (`scripts/simulacao/rede.mjs`) libera a leitura `cadastro_previa` e a tabela `cadastro_cores`.
+- **Passo do Gustavo:** com o "sim", `db push` (dry-run antes).
+
 ## Cadastro: grade por tipo de peça e conjunto com corrente como kit (08/12/2026) — migration aplicada (`20261208100000_cadastro_grade_kit.sql`)
 
 - **Tela:** os botões de tamanho seguem o tipo de peça (tabela aprovada em 07/12, a que a Olist já usa): anel N°14 a 22 + "Mais tamanhos", brinco 4 a 12 mm, colar 40 a 70 cm, corrente (comprimento ou espessura), pulseira (espessura), pingente (P/M/G ou Menino/Menina), conjunto (Sem corrente, Com V12 40 cm, Com V12 45 cm), tornozeleira e outro só "Outro"/"Sem tamanho". Tipos com dois modos têm "Variar por"; trocar de tipo limpa os botões fixos e mantém os escritos à mão; no conjunto, marcar uma corrente marca "Sem corrente" junto. Regras em `GRADES`/`trocarModo`/`alternarTamanho` (`src/lib/cadastro.ts`).

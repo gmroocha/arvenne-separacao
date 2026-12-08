@@ -124,6 +124,33 @@ type Adicoes = {
       }
       Relationships: []
     }
+    cadastro_cores: {
+      Row: {
+        id: string
+        nome: string
+        sigla: string
+        pedra: boolean
+        ordem: number
+        ativo: boolean
+      }
+      Insert: {
+        id?: string
+        nome: string
+        sigla: string
+        pedra?: boolean
+        ordem?: number
+        ativo?: boolean
+      }
+      Update: {
+        id?: string
+        nome?: string
+        sigla?: string
+        pedra?: boolean
+        ordem?: number
+        ativo?: boolean
+      }
+      Relationships: []
+    }
     cadastro_correntes_kit: {
       Row: {
         id: string
@@ -215,6 +242,8 @@ type Adicoes = {
         erro: string | null
         observacao: string | null
         nome_grade: string
+        grade_cor: string
+        detalhes: Json
       }
       Insert: {
         id?: string
@@ -231,6 +260,8 @@ type Adicoes = {
         erro?: string | null
         observacao?: string | null
         nome_grade?: string
+        grade_cor?: string
+        detalhes?: Json
       }
       Update: {
         id?: string
@@ -247,6 +278,8 @@ type Adicoes = {
         erro?: string | null
         observacao?: string | null
         nome_grade?: string
+        grade_cor?: string
+        detalhes?: Json
       }
       Relationships: []
     }
@@ -262,6 +295,7 @@ type Adicoes = {
         ordem: number
         excluido_em: string | null
         corrente_kit_id: string | null
+        multiplicador_proprio: number | null
       }
       Insert: {
         id?: string
@@ -274,6 +308,7 @@ type Adicoes = {
         ordem?: number
         excluido_em?: string | null
         corrente_kit_id?: string | null
+        multiplicador_proprio?: number | null
       }
       Update: {
         id?: string
@@ -286,6 +321,7 @@ type Adicoes = {
         ordem?: number
         excluido_em?: string | null
         corrente_kit_id?: string | null
+        multiplicador_proprio?: number | null
       }
       Relationships: []
     }
@@ -843,6 +879,8 @@ type Adicoes = {
         preco_venda: number | null
         preco_custo: number | null
         nome_grade: string | null
+        grade_cor: string | null
+        detalhes: Json | null
       }
       Relationships: []
     }
@@ -860,6 +898,8 @@ type Adicoes = {
         preco_proprio: boolean | null
         kit: boolean | null
         corrente_codigo: string | null
+        multiplicador: number | null
+        multiplicador_proprio: number | null
       }
       Relationships: []
     }
@@ -1063,9 +1103,12 @@ type Adicoes = {
     bling_situacao: { Args: Record<PropertyKey, never>; Returns: { conectado: boolean | null; contato_definido: boolean | null; contato_nome: string | null; expira_em: string | null }[] }
     cadastro_codigo_filho: { Args: { codigo_pai: string | null; codigo_cor: string | null; tamanho: string | null }; Returns: string | null }
     cadastro_codigo_variacao: { Args: { codigo_pai: string | null; codigo_cor: string | null; tamanho: string | null; categoria: string | null }; Returns: string | null }
+    cadastro_detalhes_limpar: { Args: { d: Json | null }; Returns: Json | null }
     cadastro_excluir: { Args: { p_id: string | null }; Returns: undefined | null }
     cadastro_preco: { Args: { multiplicador: number | null }; Returns: { venda: number | null; custo: number | null }[] }
+    cadastro_previa: { Args: { dados: Json | null }; Returns: Json | null }
     cadastro_salvar: { Args: { dados: Json | null }; Returns: string | null }
+    cadastro_sem_acento: { Args: { t: string | null }; Returns: string | null }
     decisao_troca: { Args: { p_pedido: string | null; p_status: string | null }; Returns: Json | null }
     desfazer_soma: { Args: { p_pedido: string | null }; Returns: undefined | null }
     etapa_da_esteira: { Args: { p_status: string | null; p_antes: string | null }; Returns: string | null }

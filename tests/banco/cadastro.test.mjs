@@ -389,7 +389,10 @@ test('nome_grade: sem ele o banco deduz pela categoria (conjunto = CORRENTE, pul
   expect(await nome(id)).toBe('Tamanho')
   const pg = await salvar(produto({ codigo: 'PG1', categoria: 'PINGENTE', nome_grade: 'Criança', variacoes: [{ tamanho: 'Menino' }, { tamanho: 'Menina' }] }))
   expect(await nome(pg)).toBe('Criança')
-  await recusa(() => salvar(produto({ codigo: 'X1', nome_grade: 'Cor', variacoes: [{}] })), /como a peça varia/)
+  // Desde a v2 o nome da variação é livre (Comprimento, o nome da personalizada...), de 1 a 30 caracteres.
+  const livre = await salvar(produto({ codigo: 'L1', categoria: 'COLAR', nome_grade: 'Comprimento', variacoes: [{ tamanho: '45cm' }] }))
+  expect(await nome(livre)).toBe('Comprimento')
+  await recusa(() => salvar(produto({ codigo: 'X1', nome_grade: 'x'.repeat(31), variacoes: [{}] })), /no máximo 30 caracteres/)
 })
 
 test('conjunto: Sem Corrente, V12 40CM e V12 45CM saem com -S, -40 e -45; os outros tipos continuam como eram', async () => {
@@ -490,4 +493,225 @@ test('correntes do kit: código e id da Olist não se repetem', async () => {
   await recusa(() => one("insert into cadastro_correntes_kit(tamanho,codigo,olist_id,preco_venda,preco_custo) values ('V12 50CM','cor-v12-40cm','9',1,1)"), /duplicate key/)
   await recusa(() => one("insert into cadastro_correntes_kit(tamanho,codigo,olist_id,preco_venda,preco_custo) values ('V12 50CM','Z','352363335',1,1)"), /duplicate key/)
   await db.exec('reset role')
+})
+
+
+// ---------------------------------------------------------------------------
+// Cadastro v2 (migration 20261209090000): multiplicador por variação, cores com sigla, prévia dos códigos, detalhes técnicos
+// ---------------------------------------------------------------------------
+const previa = async (dados) => (await one('select cadastro_previa($1::jsonb) as p', [JSON.stringify(dados)])).p
+const vendas = async (id) => (await db.query('select codigo, multiplicador::text as m, multiplicador_proprio::text as mp, preco_venda::text as venda, preco_custo::text as custo, preco_proprio from v_cadastro_variacoes where produto_id=$1 order by ordem', [id])).rows
+
+test('multiplicador próprio: a variação com o dela muda venda e custo; as outras seguem o do produto; o preço próprio antigo ainda vale por cima', async () => {
+  await ana()
+  const id = await salvar(produto({ multiplicador: 10, variacoes: [
+    { cor: 'Prata', codigo_cor: 'PR', tamanho: 'N°14' },
+    { cor: 'Prata', codigo_cor: 'PR', tamanho: 'N°16', multiplicador_proprio: 9.41 },
+    { cor: 'Prata', codigo_cor: 'PR', tamanho: 'N°18', multiplicador_proprio: '12', preco_venda_proprio: 99 },
+  ] }))
+  expect(await vendas(id)).toEqual([
+    { codigo: 'PR-14', m: '10.00', mp: null, venda: '47.50', custo: '21.52', preco_proprio: false },
+    { codigo: 'PR-16', m: '9.41', mp: '9.41', venda: '44.70', custo: '20.25', preco_proprio: false },   // 9,41 x 4,75 e 9,41 x 4,52 / 2,1
+    { codigo: 'PR-18', m: '12.00', mp: '12.00', venda: '99.00', custo: '25.83', preco_proprio: true },  // legado vence na venda; o custo usa o multiplicador
+  ])
+  // Editar tirando o multiplicador próprio volta ao do produto; mudar o do produto acompanha quem não tem próprio.
+  await salvar(produto({ id, multiplicador: 8, variacoes: [{ cor: 'Prata', codigo_cor: 'PR', tamanho: 'N°14' }, { cor: 'Prata', codigo_cor: 'PR', tamanho: 'N°16' }] }))
+  expect((await vendas(id)).map((x) => [x.codigo, x.m, x.mp, x.venda])).toEqual([['PR-14', '8.00', null, '38.00'], ['PR-16', '8.00', null, '38.00']])
+  await recusa(() => salvar(produto({ id, variacoes: [{ multiplicador_proprio: 0 }] })), /multiplicador da variação 1/)
+  await recusa(() => salvar(produto({ id, variacoes: [{ multiplicador_proprio: -1 }] })), /multiplicador da variação 1/)
+  await recusa(() => salvar(produto({ id, variacoes: [{ multiplicador_proprio: 'abc' }] })), /multiplicador da variação 1/)
+  await recusa(() => salvar(produto({ id, variacoes: [{}, { multiplicador_proprio: 9.999 }] })), /multiplicador da variação 2.*2 casas/)
+})
+
+test('multiplicador próprio no kit: a Sem Corrente com multiplicador próprio é a base do preço do kit da mesma cor', async () => {
+  await ana()
+  const id = await salvar(conjunto({ multiplicador: 10, variacoes: [{ tamanho: 'Sem Corrente', multiplicador_proprio: 20 }, { tamanho: 'V12 40CM' }] }))
+  // 20 x 4,75 = 95,00 + 36,90 = 131,90; custo 20 x 4,52 / 2,1 = 43,05 + 23,06 = 66,11
+  expect((await vendas(id)).map((x) => [x.codigo, x.venda, x.custo])).toEqual([['TS2659-S', '95.00', '43.05'], ['TS2659-40', '131.90', '66.11']])
+})
+
+test('v2: as views ganham as colunas novas no fim e o produto salvo antes continua abrindo (cor, sem detalhes, multiplicador do produto)', async () => {
+  await ana()
+  // Um produto "da época da v1": sem grade_cor, detalhes nem multiplicador_proprio.
+  const id = await salvar(produto())
+  const p = await one('select nome_grade, grade_cor, detalhes from v_cadastro_produtos where id=$1', [id])
+  expect(p).toEqual({ nome_grade: 'Tamanho', grade_cor: 'Cor', detalhes: {} })
+  const v = await vendas(id)
+  expect(v).toHaveLength(6)
+  expect(v.every((x) => x.mp === null && x.m === '10.00' && x.venda === '47.50')).toBe(true)
+  // Editar sem mandar grade_cor/detalhes mantém o que está salvo; mandar troca.
+  await salvar(produto({ id, grade_cor: 'Pedra', detalhes: { pedra: 'Zircônia', peso_g: 2.5 } }))
+  await salvar(produto({ id, nome: 'Só o nome mudou' }))
+  expect(await one('select grade_cor, detalhes from v_cadastro_produtos where id=$1', [id])).toEqual({ grade_cor: 'Pedra', detalhes: { pedra: 'Zircônia', peso_g: 2.5 } })
+  await salvar(produto({ id, grade_cor: 'Cor', detalhes: {} }))
+  expect(await one('select grade_cor, detalhes from v_cadastro_produtos where id=$1', [id])).toEqual({ grade_cor: 'Cor', detalhes: {} })
+  await recusa(() => salvar(produto({ id, grade_cor: 'Material' })), /por cor ou por pedra/)
+  // As duas views terminam com as colunas novas (create or replace não reordena as antigas).
+  const cols = async (v) => (await db.query("select column_name from information_schema.columns where table_schema='public' and table_name=$1 order by ordinal_position", [v])).rows.map((r) => r.column_name)
+  expect((await cols('v_cadastro_produtos')).slice(-3)).toEqual(['nome_grade', 'grade_cor', 'detalhes'])
+  expect((await cols('v_cadastro_variacoes')).slice(-2)).toEqual(['multiplicador', 'multiplicador_proprio'])
+})
+
+test('detalhes técnicos: aceita os válidos (limpa vazios, vírgula e espaços) e recusa chave estranha, número ruim e texto grande', async () => {
+  await ana()
+  const com = (detalhes) => salvar(produto({ codigo: 'D' + randomUUID().slice(0, 6), detalhes, variacoes: [{}] }))
+  const lido = async (id) => (await one('select detalhes from v_cadastro_produtos where id=$1', [id])).detalhes
+  const id = await com({
+    pedra: ' Zircônia ', fecho: 'Tarraxa', modelo: '', peso_g: 3.25, tamanho_pedra_mm: '4,5', largura_aro_mm: 2, altura_mm: null,
+    comprimento_cm: '', ajustavel: true, pingente_altura_mm: 12, pingente_largura_mm: 8, brinco_altura_mm: 20, brinco_largura_mm: 10,
+    extensor_cm: 5, espessura_mm: 1.5, passante_mm: 3, largura_mm: 7,
+  })
+  expect(await lido(id)).toEqual({
+    pedra: 'Zircônia', fecho: 'Tarraxa', peso_g: 3.25, tamanho_pedra_mm: 4.5, largura_aro_mm: 2, ajustavel: true,
+    pingente_altura_mm: 12, pingente_largura_mm: 8, brinco_altura_mm: 20, brinco_largura_mm: 10, extensor_cm: 5, espessura_mm: 1.5, passante_mm: 3, largura_mm: 7,
+  })
+  expect(await lido(await com(null))).toEqual({})
+  expect(await lido(await com({}))).toEqual({})
+  await recusa(() => com({ cor_do_aro: 'ouro' }), /Detalhe técnico desconhecido: cor_do_aro/)
+  await recusa(() => com({ peso_g: -1 }), /"peso_g" precisa ser um número maior que zero/)
+  await recusa(() => com({ peso_g: 0 }), /"peso_g"/)
+  await recusa(() => com({ peso_g: 1.234 }), /"peso_g".*2 casas/)
+  await recusa(() => com({ altura_mm: 'alto' }), /"altura_mm"/)
+  await recusa(() => com({ altura_mm: true }), /"altura_mm"/)
+  await recusa(() => com({ pedra: 'x'.repeat(61) }), /"pedra" aceita no máximo 60/)
+  await recusa(() => com({ fecho: 5 }), /"fecho" precisa ser um texto/)
+  await recusa(() => com({ ajustavel: 'sim' }), /"ajustavel"/)
+  await recusa(() => com([1, 2]), /precisam ser um objeto/)
+  await recusa(() => com('texto'), /precisam ser um objeto/)
+  // Nada foi gravado pelas recusadas: só os 3 produtos bons.
+  expect((await one('select count(*)::int as n from cadastro_produtos')).n).toBe(3)
+})
+
+test('cadastro_cores: 31 de partida (16 pedras e 15 cores), siglas e nomes únicos; a equipe lê, só o gestor escreve, ninguém apaga', async () => {
+  await ana()
+  const t = await one('select count(*)::int as n, count(*) filter (where pedra)::int as pedras, count(distinct sigla)::int as siglas from cadastro_cores')
+  expect(t).toEqual({ n: 31, pedras: 16, siglas: 31 })
+  expect((await db.query("select nome, sigla, pedra from cadastro_cores where nome in ('Rosa bebê','Quartzo rosa','Vermelho') order by nome")).rows).toEqual([
+    { nome: 'Quartzo rosa', sigla: 'QR', pedra: true }, { nome: 'Rosa bebê', sigla: 'RB', pedra: false }, { nome: 'Vermelho', sigla: 'VM', pedra: false }])
+  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Ouro', 'OU')"), /row-level security/)
+  expect((await db.query("update cadastro_cores set ativo=false where sigla='AZ' returning id")).rows).toHaveLength(0)
+  await recusa(() => one('delete from cadastro_cores'), /permission denied/)
+  await gestor()
+  await one("insert into cadastro_cores(nome, sigla) values ('Ouro', 'OU')")
+  expect((await db.query("update cadastro_cores set ordem=99 where sigla='OU' returning id")).rows).toHaveLength(1)
+  await recusa(() => one('delete from cadastro_cores'), /permission denied/)
+  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('ouro', 'OO')"), /duplicate key/)        // nome igual
+  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Ourô', 'OU')"), /duplicate key/)        // sigla igual
+  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Cobre', 'cb')"), /check/)               // sigla em minúscula
+  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Cobre', 'COB')"), /check/)              // 3 letras
+  await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Rosa Bebe', 'XX')"), /duplicate key/)   // sem diferenciar acento nem maiúscula
+  await db.exec('reset role')
+  await db.exec('set local role anon')
+  await recusa(() => one('select * from cadastro_cores'), /permission denied/)
+  await recusa(() => one("select cadastro_previa('{}'::jsonb)"), /permission denied/)
+  await recusa(() => one("select cadastro_sem_acento('a')"), /permission denied/)
+  await recusa(() => one("select cadastro_detalhes_limpar('{}'::jsonb)"), /permission denied/)
+  await db.exec('reset role')
+})
+
+test('cadastro_previa: sugere pai + "-" + sigla (AN3543-VM, AN3543-VM-14); cor fora da lista fica sem sugestão; a chave é a de chaveVariacao', async () => {
+  await ana()
+  const p = await previa({ codigo: 'an3543', categoria: 'ANEL', variacoes: [
+    { cor: 'Vermelho', codigo_cor: 'AN3543-VM', tamanho: 'N°14' },
+    { cor: ' vermelho ', codigo_cor: 'AN3543-VM', tamanho: 'N°16' },
+    { cor: 'ROSA BEBE', codigo_cor: '', tamanho: 'N°14' },
+    { cor: 'Dourado', codigo_cor: '', tamanho: 'N°14' },
+    { cor: 'Dourado', codigo_cor: 'AN3543-OU', tamanho: '' },
+    { tamanho: 'Nº 18' },
+  ] })
+  expect(p.cores).toEqual([
+    { cor: 'Vermelho', codigo_sugerido: 'AN3543-VM' },
+    { cor: 'ROSA BEBE', codigo_sugerido: 'AN3543-RB' },
+    { cor: 'Dourado', codigo_sugerido: null },
+  ])
+  expect(p.variacoes).toEqual([
+    { chave: 'vermelho|an3543-vm|n°14', codigo: 'AN3543-VM-14' },
+    { chave: 'vermelho|an3543-vm|n°16', codigo: 'AN3543-VM-16' },
+    { chave: 'rosa bebe||n°14', codigo: 'AN3543-RB-14' },        // código da cor vazio: usa o sugerido
+    { chave: 'dourado||n°14', codigo: null },                    // cor fora da lista e sem código: sem código
+    { chave: 'dourado|an3543-ou|', codigo: 'AN3543-OU' },        // a moça escreveu o código da cor: vale o dela
+    { chave: '||nº 18', codigo: 'AN3543-18' },
+  ])
+  // A prévia usa a mesma regra do salvar: salvando o que ela mostrou, os códigos gravados são os mesmos.
+  const id = await salvar({ id: randomUUID(), codigo: 'an3543', nome: 'Anel', categoria: 'ANEL', multiplicador: 10, variacoes: [
+    { cor: 'Vermelho', codigo_cor: p.cores[0].codigo_sugerido, tamanho: 'N°14' }, { cor: 'Rosa bebê', codigo_cor: 'AN3543-RB', tamanho: 'N°14' }] })
+  expect((await vendas(id)).map((x) => x.codigo)).toEqual(['AN3543-VM-14', 'AN3543-RB-14'])
+  // Sem tamanho: o código é só o da cor; conjunto usa -S/-40/-45.
+  expect((await previa({ codigo: 'ts1', categoria: 'CONJUNTO', variacoes: [{ cor: 'Prata', tamanho: 'Sem Corrente' }, { cor: 'Prata', tamanho: 'V12 40CM' }, { cor: 'Prata' }] })).variacoes.map((x) => x.codigo))
+    .toEqual(['TS1-PR-S', 'TS1-PR-40', 'TS1-PR'])
+})
+
+test('cadastro_previa: casos de borda (sem código do pai, entrada torta, cor desativada) e não grava nada', async () => {
+  await ana()
+  expect(await previa({ codigo: '', categoria: 'ANEL', variacoes: [{ cor: 'Azul', tamanho: 'N°14' }, { tamanho: 'N°14' }, { cor: 'Azul', codigo_cor: 'X1', tamanho: 'N°16' }] }))
+    .toEqual({ cores: [{ cor: 'Azul', codigo_sugerido: null }], variacoes: [
+      { chave: 'azul||n°14', codigo: null }, { chave: '||n°14', codigo: null }, { chave: 'azul|x1|n°16', codigo: 'X1-16' }] })
+  expect(await previa({})).toEqual({ cores: [], variacoes: [] })
+  expect(await previa({ codigo: 'A', variacoes: 'não é lista' })).toEqual({ cores: [], variacoes: [] })
+  expect(await previa({ codigo: 'A', variacoes: [1, null, 'x', { cor: 'Azul' }] })).toEqual({ cores: [{ cor: 'Azul', codigo_sugerido: 'A-AZ' }], variacoes: [{ chave: 'azul||', codigo: 'A-AZ' }] })
+  expect((await one("select cadastro_previa('[]'::jsonb) as p")).p).toEqual({ cores: [], variacoes: [] })
+  expect((await one("select cadastro_previa('null'::jsonb) as p")).p).toEqual({ cores: [], variacoes: [] })
+  // Cor desativada pelo gestor deixa de ser sugerida.
+  await comoDono("update cadastro_cores set ativo=false where sigla='AZ'")
+  await ana()
+  expect((await previa({ codigo: 'A', variacoes: [{ cor: 'Azul' }] })).cores).toEqual([{ cor: 'Azul', codigo_sugerido: null }])
+  expect((await one('select count(*)::int as n from cadastro_produtos')).n).toBe(0)
+  const f = await one("select provolatile, prosecdef from pg_proc where proname='cadastro_previa'")
+  expect(f).toEqual({ provolatile: 's', prosecdef: false }) // stable e security invoker
+})
+
+test('cadastro_previa: só para quem é da equipe (login sem cadastro no Time é recusado)', async () => {
+  await db.exec('reset role')
+  await db.exec(`select set_config('request.jwt.claims','${JSON.stringify({ email: 'estranha@fora.test', role: 'authenticated' })}',true); set local role authenticated`)
+  await recusa(() => previa({ codigo: 'A', variacoes: [{ cor: 'Azul' }] }), /Só a equipe/)
+  await db.exec('reset role')
+  await bia()
+  expect((await previa({ codigo: 'A', variacoes: [{ cor: 'Azul' }] })).cores).toEqual([{ cor: 'Azul', codigo_sugerido: 'A-AZ' }])
+})
+
+test('v2: cadastro_salvar aceita cor, pedra e personalizada juntas e a funcionária que não é dona continua recusada', async () => {
+  await ana()
+  const id = await salvar(produto({ codigo: 'BR9', categoria: 'BRINCO', nome_grade: 'Formato', grade_cor: 'Pedra', variacoes: [
+    { cor: 'Zircônia', codigo_cor: 'BR9-ZC', tamanho: 'Gota' }, { cor: 'Zircônia', codigo_cor: 'BR9-ZC', tamanho: 'Redondo', multiplicador_proprio: 7 }] }))
+  expect(await one('select nome_grade, grade_cor from v_cadastro_produtos where id=$1', [id])).toEqual({ nome_grade: 'Formato', grade_cor: 'Pedra' })
+  expect((await vendas(id)).map((x) => [x.codigo, x.m])).toEqual([['BR9-ZC-GOTA', '10.00'], ['BR9-ZC-REDONDO', '7.00']])
+  await bia()
+  await recusa(() => salvar(produto({ id, codigo: 'BR9', categoria: 'BRINCO', variacoes: [{}] })), /Só quem cadastrou/)
+})
+
+test('volume v2: cadastro_previa (30 variações) e as views com 2.000 produtos / 10.000 variações respondem rápido; tempos no log', async () => {
+  await db.exec('reset role')
+  await db.exec(`insert into equipe (nome, email, papel) values ('Vol2', 'vol2@arvenne.test', 'funcionaria')`)
+  await db.exec(`insert into cadastro_produtos (codigo, nome, categoria, multiplicador, situacao, criado_por, criado_em, grade_cor, detalhes)
+    select 'P' || n, 'Produto ' || n, 'ANEL', 5 + (n % 20), (array['rascunho','aguardando_foto','foto_pronta','aprovado'])[1 + n % 4],
+           (select id from equipe where email='vol2@arvenne.test'), now() - (n || ' minutes')::interval,
+           case when n % 3 = 0 then 'Pedra' else 'Cor' end, jsonb_build_object('peso_g', 2.5, 'pedra', 'Zircônia')
+      from generate_series(1, 2000) n`)
+  await db.exec(`insert into cadastro_variacoes (produto_id, codigo, cor, codigo_cor, tamanho, ordem, multiplicador_proprio)
+    select p.id, p.codigo || '-' || k, 'Cor', 'C', 'N°' || k, k, case when k = 1 then 9.41 end
+      from cadastro_produtos p cross join generate_series(1, 5) k`)
+  await db.exec(`insert into cadastro_fotos (produto_id, tipo, caminho, ordem, situacao)
+    select p.id, 'referencia', 'cadastro/' || p.id || '/' || k, k, 'pronta' from cadastro_produtos p cross join generate_series(1, 3) k`)
+  await db.exec(`insert into cadastro_fotos (produto_id, tipo, caminho, situacao) select id, 'ia', 'ia/' || id, 'pronta' from cadastro_produtos`)
+  await db.exec('analyze cadastro_produtos; analyze cadastro_variacoes; analyze cadastro_fotos; analyze cadastro_cores')
+  const alvo = (await db.query("select id from cadastro_produtos where codigo='P777'")).rows[0].id
+  await entrarComo('vol2@arvenne.test', 'funcionaria')
+  const medir = async (sql, args = []) => { const t = performance.now(); const r = await db.query(sql, args); return { ms: performance.now() - t, r } }
+  const dados = { codigo: 'an3543', categoria: 'ANEL', variacoes: ['Vermelho', 'Azul', 'Rosa bebê', 'Dourado', 'Prata', 'Verde'].flatMap((cor) => ['N°14', 'N°16', 'N°18', 'N°20', 'N°22'].map((tamanho) => ({ cor, codigo_cor: '', tamanho }))) }
+  await medir('select cadastro_previa($1::jsonb)', [JSON.stringify(dados)]) // aquece
+  const pv = []
+  for (let i = 0; i < 5; i++) pv.push((await medir('select cadastro_previa($1::jsonb) as p', [JSON.stringify(dados)])).ms)
+  const r = (await medir('select cadastro_previa($1::jsonb) as p', [JSON.stringify(dados)])).r.rows[0].p
+  expect(r.variacoes).toHaveLength(30)
+  expect(r.cores).toHaveLength(6)
+  const lista = await medir('select * from v_cadastro_produtos order by criado_em desc limit 50')
+  const tudo = await medir('select * from v_cadastro_produtos')
+  const ficha = await medir('select * from v_cadastro_produtos where id=$1', [alvo])
+  const filhas = await medir('select * from v_cadastro_variacoes where produto_id=$1 order by ordem', [alvo])
+  const todas = await medir('select * from v_cadastro_variacoes')
+  expect([lista.r.rows.length, tudo.r.rows.length, ficha.r.rows.length, filhas.r.rows.length, todas.r.rows.length]).toEqual([50, 2000, 1, 5, 10000])
+  expect(filhas.r.rows[0]).toMatchObject({ multiplicador_proprio: '9.41', multiplicador: '9.41' })
+  console.log(`[volume v2] cadastro_previa(30 var) ms: ${pv.map((x) => x.toFixed(1)).join(' ')} | v_cadastro_produtos lista50 ${lista.ms.toFixed(1)} tudo2000 ${tudo.ms.toFixed(1)} ficha ${ficha.ms.toFixed(1)} | v_cadastro_variacoes por produto ${filhas.ms.toFixed(1)} todas10000 ${todas.ms.toFixed(1)}`)
+  for (const ms of [...pv, lista.ms, ficha.ms, filhas.ms]) expect(ms).toBeLessThan(1000)
+  for (const ms of [tudo.ms, todas.ms]) expect(ms).toBeLessThan(5000)
 })
