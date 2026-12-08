@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { buscarCodigo, conferirCodigos, MAX_PAGINAS, URL_PESQUISA, type FetchFn } from "../../supabase/functions/_shared/olist.ts"
+import { buscarCodigo, conferirCodigos, daFamilia, esquecerCatalogo, MAX_PAGINAS, URL_PESQUISA, type FetchFn } from "../../supabase/functions/_shared/olist.ts"
 
 // Olist de mentira (formato da API v2 conferido em 08/12/2026): nada de rede nem de token real.
 type P = { codigo: string; nome?: string; situacao?: string; tipoVariacao?: string }
@@ -76,4 +76,40 @@ test("conferirCodigos: sem repetir, na ordem pedida; o que falhou vai para `falh
   expect(r.falhas).toEqual(["QUEBRA-1"])
   expect(chamadas.filter((c) => c.pesquisa === "AN3543-16")).toHaveLength(1)
   expect(chamadas.every((c) => c.token === "tok")).toBe(true)
+})
+
+// Bug de 08/12/2026: BRP0094 estava na Olist (pai e variações BRP0094-AMA, BRP0094-CRI...), mas a pesquisa da Olist só acha o
+// código EXATO, e "BRP0094" sozinho não existe lá. O cadastro dizia "Não existe na Olist". A família vem do catálogo inteiro.
+const FAM: P[] = [
+  { codigo: "BRP0091-PAI", nome: "Brinco Pedra Dupla", tipoVariacao: "P" }, { codigo: "BRP0091", tipoVariacao: "V" },
+  { codigo: "BRP0091-AMA", tipoVariacao: "V" }, { codigo: "BRP0094-AMA", tipoVariacao: "V" }, { codigo: "BRP0094-CRI", tipoVariacao: "V" },
+  { codigo: "BRP0091F", nome: "Brinco Pedra Flor", tipoVariacao: "P" }, { codigo: "BRP0091-R", tipoVariacao: "V" },
+]
+
+test("família: o código do produto acha XXX-PAI e XXX-COR no catálogo; outro produto que só começa igual (BRP0091F) não conta", async () => {
+  esquecerCatalogo()
+  const { f, chamadas } = olist(FAM)
+  const r = await conferirCodigos(f, "t", ["BRP0094", "BRP0094-SF"], nada, ["brp0094"])
+  expect(r.falhas).toEqual([])
+  expect(r.encontrados.map((p) => [p.codigo, p.familia])).toEqual([["BRP0094-AMA", "BRP0094"], ["BRP0094-CRI", "BRP0094"]])
+  // O catálogo é a pesquisa vazia, todas as páginas (2 por página no simulador).
+  expect(chamadas.filter((c) => c.pesquisa === "").map((c) => c.pagina).sort()).toEqual([1, 2, 3, 4])
+
+  const r2 = await conferirCodigos(f, "t", ["BRP0091"], nada, ["BRP0091"])
+  expect(r2.encontrados.map((p) => p.codigo)).toEqual(["BRP0091", "BRP0091-PAI", "BRP0091-AMA", "BRP0091-R"])
+  expect(r2.encontrados[0].familia).toBeUndefined() // o exato vem sem `familia`
+  // Catálogo guardado: a segunda conferência não pede a lista de novo.
+  expect(chamadas.filter((c) => c.pesquisa === "")).toHaveLength(4)
+  expect(daFamilia(FAM.map((p) => ({ codigo: p.codigo, nome: "", situacao: "A", tipo: "", id: "" })), "BRP009")).toEqual([])
+})
+
+test("família: catálogo que não carrega vai para `falhas` (nunca 'não existe')", async () => {
+  esquecerCatalogo()
+  const { f } = olist(FAM, { falhar: (c, n) => (c === "" && n >= 2 ? resp(500, {}) : null) })
+  const r = await conferirCodigos(f, "t", ["BRP0094"], nada, ["BRP0094"])
+  expect(r.falhas).toEqual(["BRP0094"])
+  expect(r.encontrados).toEqual([])
+  // Falhou: não fica guardado vazio; na próxima, carrega de novo.
+  const ok = olist(FAM)
+  expect((await conferirCodigos(ok.f, "t", ["BRP0094"], nada, ["BRP0094"])).encontrados).toHaveLength(2)
 })

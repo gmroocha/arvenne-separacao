@@ -138,7 +138,11 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
       if (dados.acao !== "conferir_codigos" || !codigos.length) return { status: 400, json: { erro: "Informe os códigos." }, headers: cors }
       if (olist.falhar) return { status: 200, json: { ok: true, encontrados: [], falhas: codigos }, headers: cors }
       const mapa = Object.fromEntries(Object.entries(olist.produtos).map(([c, p]) => [c.toUpperCase(), { codigo: c, nome: "", situacao: "A", tipo: "N", id: "1", ...p }]))
-      return { status: 200, json: { ok: true, encontrados: codigos.filter((c) => mapa[c]).map((c) => mapa[c]), falhas: [] }, headers: cors }
+      // `familias`: como a função real, acha XXX e XXX-... (o pai da Olist costuma ser XXX-PAI).
+      const familias = [...new Set((dados.familias ?? []).map((c) => String(c).trim().toUpperCase()).filter(Boolean))]
+      const exatos = codigos.filter((c) => mapa[c]).map((c) => mapa[c])
+      const daFamilia = familias.flatMap((f) => Object.keys(mapa).filter((c) => c.startsWith(f + "-") && !codigos.includes(c)).map((c) => ({ ...mapa[c], familia: f })))
+      return { status: 200, json: { ok: true, encontrados: [...exatos, ...daFamilia], falhas: [] }, headers: cors }
     }
     // Storage: só o bucket privado `referencias` (cadastro de produtos); o resto segue para a barreira.
     if (url.pathname.startsWith("/storage/v1/")) {

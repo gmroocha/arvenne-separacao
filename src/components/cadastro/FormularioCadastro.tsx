@@ -145,13 +145,17 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     ? [codigoAtual, ...(previaPronta ? linhas.map((l) => previa.codigoDe(l.chave)).filter((c): c is string => !!c) : [])]
     : []
   const conferirOlist = !somenteVer && inicial?.produto.situacao !== "na_olist"
-  const olist = useConferenciaOlist(codigosOlist, conferirOlist)
-  const paiNaOlist = olist.data?.encontrados.find((p) => p.codigo.toUpperCase() === codigoAtual)
-  const varsNaOlist = (olist.data?.encontrados ?? []).filter((p) => p.codigo.toUpperCase() !== codigoAtual)
+  // Família: na Olist o pai costuma ser XXX-PAI e as variações XXX-COR; "XXX" sozinho não aparece na pesquisa de lá.
+  const familiasOlist = codigosOlist.length ? [codigoAtual] : []
+  const olist = useConferenciaOlist(codigosOlist, familiasOlist, conferirOlist)
+  const daFamilia = (olist.data?.encontrados ?? []).filter((p) => p.codigo.toUpperCase() === codigoAtual || p.familia === codigoAtual)
+  const paiNaOlist = daFamilia.find((p) => p.codigo.toUpperCase() === codigoAtual) ?? daFamilia.find((p) => p.tipo === "P") ?? daFamilia[0]
+  const outrosDaFamilia = daFamilia.filter((p) => p !== paiNaOlist)
+  const varsNaOlist = (olist.data?.encontrados ?? []).filter((p) => !daFamilia.includes(p))
   const olistFalhou = olist.isError || (olist.data?.falhas.length ?? 0) > 0
   const faltaOlist = !conferirOlist ? null
     : codigoAtual && codigoAtual !== codigoConferido ? "Saia do campo Código para conferir na Olist."
-    : paiNaOlist ? `${paiNaOlist.codigo} já existe na Olist. Não cadastre de novo.`
+    : paiNaOlist ? `${codigoAtual} já existe na Olist. Não cadastre de novo.`
     : varsNaOlist.length ? `Já existe na Olist: ${varsNaOlist.map((p) => p.codigo).join(", ")}. Mude o código dessas variações.`
     : olistFalhou ? "Não consegui conferir na Olist. Toque em Conferir de novo, no Código."
     : codigosOlist.length && !olist.data ? "Conferindo na Olist…"
@@ -185,7 +189,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     if (conferirOlist) {
       setConferindoAoSalvar(true)
       try {
-        const r = await conferirNaOlist(codigosOlist)
+        const r = await conferirNaOlist(codigosOlist, familiasOlist)
         if (r.encontrados.length) return setErro(`Já existe na Olist: ${r.encontrados.map((p) => p.codigo).join(", ")}. Nada foi salvo.`)
         if (r.falhas.length) return setErro("Não consegui conferir na Olist. Nada foi salvo; tente de novo.")
       } catch {
@@ -261,7 +265,15 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
                 <Alert variant="destructive">
                   <TriangleAlert />
                   <AlertDescription>
-                    <span><span className="font-mono font-semibold">{paiNaOlist.codigo}</span> já existe na Olist{paiNaOlist.nome ? `: ${paiNaOlist.nome}` : ""}{paiNaOlist.situacao === "I" ? " (inativo)" : ""}. Este produto não pode ser cadastrado de novo.</span>
+                    <span>
+                      <span className="font-mono font-semibold">{codigoAtual}</span> já existe na Olist{paiNaOlist.nome ? `: ${paiNaOlist.nome}` : ""}{paiNaOlist.situacao === "I" ? " (inativo)" : ""}. Este produto não pode ser cadastrado de novo.
+                      {(paiNaOlist.codigo.toUpperCase() !== codigoAtual || outrosDaFamilia.length > 0) && (
+                        <span className="mt-1 block font-mono text-xs">
+                          Lá: {[paiNaOlist, ...outrosDaFamilia].slice(0, 6).map((p) => p.codigo).join(", ")}
+                          {daFamilia.length > 6 ? ` e mais ${daFamilia.length - 6}` : ""}
+                        </span>
+                      )}
+                    </span>
                   </AlertDescription>
                 </Alert>
               ) : olistFalhou ? (

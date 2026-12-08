@@ -1,5 +1,17 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro: Olist confere a família do código (08/12/2026, tarde) — tela no ar; função `olist` nova AGUARDA o "sim" para publicar
+
+- **Bug:** BRP0094 está na Olist (só as variações `BRP0094-AMA`, `-CRI`...; o pai de outras famílias é `XXX-PAI`), mas a pesquisa da Olist pelo código é
+  **exata** (conferido na conta real: "BRP0094" e "BRP009" não acham nada; "BRP0091" acha só a variação BRP0091). O cadastro dizia
+  "Não existe na Olist".
+- **Correção:** a função `olist` recebe `familias` (o código do produto) e confere no **catálogo inteiro** (pesquisa vazia, ~23
+  páginas, ~2.250 produtos, ~5 s na 1ª vez, guardado 10 min na memória da função): existe se algum código é igual ou começa com
+  "XXX-". BRP0091F (outro produto) não conta para BRP0091. Catálogo que não carrega vai para `falhas` (bloqueia).
+- **Tela:** "BRP0094 já existe na Olist: nome. Este produto não pode ser cadastrado de novo." + linha "Lá: códigos (e mais N)".
+- Testes: `tests/unidade/olist-shared.test.ts` (família, catálogo guardado, falha), `tests/e2e/cadastro-v3.spec.mjs` ("Olist: ...").
+- **Passo:** com o "sim", `npx supabase functions deploy olist`. Antes disso a tela segue funcionando como antes (só o exato).
+
 ## Cadastro: conferência na Olist e ajustes (08/12/2026) — ajustes no ar (migration `20261210100000_cadastro_v3_ajustes.sql` aplicada); conferência na Olist no ar (`OLIST_TOKEN` gravado, função `olist` publicada em 08/12)
 
 - **Ajustes:** variação "Tamanho da pedra" (medida, código no fim: AN340-SF-4MM-14; o detalhe some quando a peça varia por ela); anel com "Espessura do aro" (guia de frente e de lado); colar com "Pingente: espessura"; corrente/pulseira/tornozeleira sem "Modelo"; brinco sem "Fecho"; cor Granada voltou a ser **Cereja** (CE).

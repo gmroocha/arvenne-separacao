@@ -187,7 +187,7 @@ test("variação por tamanho da pedra: código no fim e o detalhe some; anel tem
 
 // Estoque: código que já existe na Olist (pai ou variação, ativo ou inativo) nunca é cadastrado de novo; sem conseguir conferir,
 // também não salva.
-test("Olist: código do produto ou de variação que já existe bloqueia o salvar; Olist fora do ar também bloqueia", async ({ page, context, baseURL }, info) => {
+test("Olist: código do produto, da família (XXX-PAI, XXX-COR) ou de variação que já existe bloqueia o salvar; Olist fora do ar também bloqueia", async ({ page, context, baseURL }, info) => {
   test.setTimeout(120_000)
   await abrirNovo(page, context, baseURL)
   sim.olist.produtos = { AN3543: { nome: "Anel 2 Corações", situacao: "I", tipo: "P" }, "AN500-SF": { nome: "Anel Safira", tipo: "V" } }
@@ -204,8 +204,26 @@ test("Olist: código do produto ou de variação que já existe bloqueia o salva
   await expect(page.getByText("AN3543 já existe na Olist. Não cadastre de novo.")).toBeVisible()
   await expect(salvarBtn).toBeDisabled()
 
-  // 2) Código novo, mas uma variação (AN500-SF) já existe: bloqueia dizendo qual.
+  // 1b) Bug de 08/12/2026 (BRP0094): na Olist só existem o pai XXX-PAI e as variações XXX-COR; o código sozinho também bloqueia.
+  sim.olist.produtos["BRP0094-PAI"] = { nome: "Brinco Pedra Dupla", tipo: "P" }
+  sim.olist.produtos["BRP0094-AMA"] = { nome: "Brinco Pedra Dupla - Amarelo", tipo: "V" }
+  await codigo(page).fill("brp0094")
+  await page.getByLabel("Nome", { exact: true }).click()
+  const alertaFamilia = page.getByRole("alert").filter({ hasText: "já existe na Olist" })
+  await expect(alertaFamilia).toContainText("BRP0094 já existe na Olist: Brinco Pedra Dupla")
+  await expect(alertaFamilia).toContainText("BRP0094-PAI, BRP0094-AMA")
+  await cap(page, "olist-familia", info)
+  await expect(page.getByText("BRP0094 já existe na Olist. Não cadastre de novo.")).toBeVisible()
+  await expect(salvarBtn).toBeDisabled()
+
+  // 2) Código novo, mas uma variação (AN500-SF) já existe: a família AN500 está na Olist, bloqueia dizendo qual.
   await codigo(page).fill("an500")
+  await page.getByLabel("Nome", { exact: true }).click()
+  await expect(alertaFamilia).toContainText("AN500 já existe na Olist: Anel Safira")
+  await expect(alertaFamilia).toContainText("AN500-SF")
+  await expect(salvarBtn).toBeDisabled()
+  // Outro código: não existe; as variações (Safira e Rubi) também são conferidas.
+  await codigo(page).fill("an502")
   await page.getByLabel("Nome", { exact: true }).click()
   await expect(page.getByText("Não existe na Olist")).toBeVisible()
   await page.getByRole("button", { name: "Adicionar variação" }).click()
@@ -213,9 +231,7 @@ test("Olist: código do produto ou de variação que já existe bloqueia o salva
   await gaveta(page, "Cores").getByRole("button", { name: "Safira", exact: true }).click()
   await gaveta(page, "Cores").getByRole("button", { name: "Rubi", exact: true }).click()
   await gaveta(page, "Cores").getByRole("button", { name: "Pronto (2)" }).click()
-  await expect(page.getByText("Já existe na Olist: AN500-SF. Mude o código dessas variações.")).toBeVisible()
-  await expect(salvarBtn).toBeDisabled()
-  // Trocar o código da cor libera.
+  await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
   await page.getByRole("button", { name: "Editar Cor" }).click()
   await gaveta(page, "Cores").getByLabel("Código de Safira").fill("SA")
   await gaveta(page, "Cores").getByRole("button", { name: "Pronto (2)" }).click()

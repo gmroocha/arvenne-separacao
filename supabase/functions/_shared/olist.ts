@@ -8,13 +8,21 @@
 //  * Sem resultado, a API responde status "Erro" com "A consulta não retornou registros": isso é "não existe".
 //  * Limite da conta: 60 requisições por minuto (cabeçalho x-limit-api). Passou do limite: HTTP 429 (ou erro de "API bloqueada"):
 //    espera e tenta de novo (até 4 vezes). Qualquer outra falha deixa o código em `falhas` — NUNCA como "não existe".
+//  * Conferido na conta real em 08/12/2026: a pesquisa pelo CÓDIGO é exata ("BRP0094" não acha "BRP0094-AMA"; "BRP009" não acha
+//    nada). Muitos produtos da Olist têm o pai como "XXX-PAI" e as variações "XXX-COR", então o código "XXX" sozinho não aparece.
+//    Por isso a FAMÍLIA (`familias`: o código do produto) é conferida no catálogo inteiro (pesquisa vazia, ~23 páginas de 100):
+//    existe se algum código é igual a XXX ou começa com "XXX-". O catálogo fica guardado 10 min na memória da função.
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>
-export type ProdutoOlist = { codigo: string; nome: string; situacao: string; tipo: string; id: string }
+// `familia`: preenchido quando o produto foi achado por ser da família de um código pedido (XXX-PAI, XXX-AMA para XXX).
+export type ProdutoOlist = { codigo: string; nome: string; situacao: string; tipo: string; id: string; familia?: string }
 export type Conferencia = { encontrados: ProdutoOlist[]; falhas: string[] }
 
 export const URL_PESQUISA = "https://api.tiny.com.br/api2/produtos.pesquisa.php"
 export const MAX_PAGINAS = 5
+export const MAX_PAGINAS_CATALOGO = 80 // 8.000 produtos; hoje são ~2.250
+export const VALIDADE_CATALOGO = 10 * 60_000
+export const MAX_FAMILIA = 30 // quantos códigos da família voltam para a tela
 const TENTATIVAS = 4
 const SIMULTANEAS = 3
 
@@ -49,19 +57,65 @@ async function pagina(f: FetchFn, token: string, codigo: string, n: number): Pro
   return dados.retorno
 }
 
+const comoProduto = (p: { id?: unknown; codigo?: unknown; nome?: unknown; situacao?: unknown; tipoVariacao?: unknown }): ProdutoOlist =>
+  ({ codigo: String(p.codigo ?? "").trim(), nome: String(p.nome ?? "").trim(), situacao: String(p.situacao ?? ""), tipo: String(p.tipoVariacao ?? ""), id: String(p.id ?? "") })
+
+type Esperar = (ms: number) => Promise<unknown>
+const dormir: Esperar = (ms) => new Promise((ok) => setTimeout(ok, ms))
+
+// Uma página com as novas tentativas do limite. Lança se não deu.
+async function paginaComTentativas(f: FetchFn, token: string, pesquisa: string, n: number, esperar: Esperar): Promise<Retorno> {
+  for (let t = 0; t < TENTATIVAS; t++) {
+    const r = await pagina(f, token, pesquisa, n)
+    if (r !== "limite") return r
+    await esperar(1500 * 2 ** t)
+  }
+  throw new ErroOlist("A Olist está recebendo pedidos demais agora. Tente de novo em 1 minuto.", 429)
+}
+
+// Catálogo inteiro (todos os códigos, ativos e inativos). Guardado VALIDADE_CATALOGO na memória; falha nunca vira catálogo vazio.
+let catalogo: { produtos: ProdutoOlist[]; em: number; token: string } | null = null
+let carregando: Promise<ProdutoOlist[]> | null = null
+export const esquecerCatalogo = () => { catalogo = null; carregando = null }
+
+export async function carregarCatalogo(f: FetchFn, token: string, esperar: Esperar = dormir, agora = Date.now()): Promise<ProdutoOlist[]> {
+  if (catalogo && catalogo.token === token && agora - catalogo.em < VALIDADE_CATALOGO) return catalogo.produtos
+  if (carregando) return carregando
+  carregando = (async () => {
+    const ler = async (n: number) => {
+      const r = await paginaComTentativas(f, token, "", n, esperar)
+      if (r.status !== "OK") throw new ErroOlist(`A Olist recusou a lista de produtos: ${(r.erros ?? []).map((e) => e.erro).filter(Boolean).join("; ") || "erro sem descrição"}.`)
+      return r
+    }
+    const primeira = await ler(1)
+    const total = Number(primeira.numero_paginas ?? 1) || 1
+    if (total > MAX_PAGINAS_CATALOGO) throw new ErroOlist("Catálogo da Olist grande demais para conferir.")
+    const paginas: Retorno[] = [primeira]
+    let proxima = 2
+    const trabalhador = async () => { while (proxima <= total) { const n = proxima++; paginas[n - 1] = await ler(n) } }
+    await Promise.all(Array.from({ length: SIMULTANEAS }, trabalhador))
+    const produtos = paginas.flatMap((r) => (r.produtos ?? []).map((i) => comoProduto(i.produto ?? {}))).filter((p) => p.codigo)
+    if (!produtos.length) throw new ErroOlist("A Olist devolveu o catálogo vazio.")
+    catalogo = { produtos, em: Date.now(), token }
+    return produtos
+  })()
+  try { return await carregando } finally { carregando = null }
+}
+
+// Códigos do catálogo que são da família de `codigo`: igual a ele ou começando com "codigo-" (XXX-PAI, XXX-AMA).
+export function daFamilia(produtos: ProdutoOlist[], codigo: string): ProdutoOlist[] {
+  const alvo = normalizar(codigo)
+  if (!alvo) return []
+  return produtos.filter((p) => { const c = normalizar(p.codigo); return c === alvo || c.startsWith(alvo + "-") })
+}
+
 // Procura UM código (exato). null = não existe; lança se não deu para conferir.
-export async function buscarCodigo(f: FetchFn, token: string, codigo: string, esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms))): Promise<ProdutoOlist | null> {
+export async function buscarCodigo(f: FetchFn, token: string, codigo: string, esperar: Esperar = dormir): Promise<ProdutoOlist | null> {
   const alvo = normalizar(codigo)
   if (!alvo) return null
   let total = 1
   for (let n = 1; n <= Math.min(total, MAX_PAGINAS); n++) {
-    let r: Retorno | "limite" = "limite"
-    for (let t = 0; t < TENTATIVAS; t++) {
-      r = await pagina(f, token, alvo, n)
-      if (r !== "limite") break
-      await esperar(1500 * 2 ** t)
-    }
-    if (r === "limite") throw new ErroOlist("A Olist está recebendo pedidos demais agora. Tente de novo em 1 minuto.", 429)
+    const r = await paginaComTentativas(f, token, alvo, n, esperar)
     if (r.status !== "OK") {
       if (semRegistro(r)) return null
       throw new ErroOlist(`A Olist recusou a consulta: ${(r.erros ?? []).map((e) => e.erro).filter(Boolean).join("; ") || "erro sem descrição"}.`)
@@ -70,7 +124,7 @@ export async function buscarCodigo(f: FetchFn, token: string, codigo: string, es
     for (const item of r.produtos ?? []) {
       const p = item.produto ?? {}
       if (normalizar(p.codigo) === alvo) {
-        return { codigo: String(p.codigo).trim(), nome: String(p.nome ?? "").trim(), situacao: String(p.situacao ?? ""), tipo: String(p.tipoVariacao ?? ""), id: String(p.id ?? "") }
+        return comoProduto(p)
       }
     }
   }
@@ -80,7 +134,9 @@ export async function buscarCodigo(f: FetchFn, token: string, codigo: string, es
 }
 
 // Confere vários códigos (sem repetir), no máximo 3 ao mesmo tempo. Cada código que falhou vai para `falhas`.
-export async function conferirCodigos(f: FetchFn, token: string, codigos: unknown[], esperar?: (ms: number) => Promise<unknown>): Promise<Conferencia> {
+// `familias` (o código do produto): além do exato, procura no catálogo os códigos "XXX-..." (devolvidos com `familia: XXX`);
+// se o catálogo não carregar, a família vai para `falhas`.
+export async function conferirCodigos(f: FetchFn, token: string, codigos: unknown[], esperar?: Esperar, familias: unknown[] = []): Promise<Conferencia> {
   const lista = [...new Set(codigos.map(normalizar).filter(Boolean))]
   const encontrados: ProdutoOlist[] = []
   const falhas: string[] = []
@@ -98,6 +154,19 @@ export async function conferirCodigos(f: FetchFn, token: string, codigos: unknow
     }
   }
   await Promise.all(Array.from({ length: Math.min(SIMULTANEAS, lista.length) }, trabalhador))
-  const ordem = (c: string) => lista.indexOf(normalizar(c))
+  const fams = [...new Set(familias.map(normalizar).filter(Boolean))]
+  if (fams.length) {
+    try {
+      const todos = await carregarCatalogo(f, token, esperar)
+      for (const fam of fams) {
+        const ja = new Set(encontrados.map((p) => normalizar(p.codigo)))
+        for (const p of daFamilia(todos, fam).slice(0, MAX_FAMILIA)) if (!ja.has(normalizar(p.codigo))) encontrados.push({ ...p, familia: fam })
+      }
+    } catch (e) {
+      console.error("olist catálogo", e instanceof Error ? e.message : e)
+      for (const fam of fams) if (!falhas.includes(fam)) falhas.push(fam)
+    }
+  }
+  const ordem = (c: string) => { const i = lista.indexOf(normalizar(c)); return i < 0 ? lista.length : i } // família depois, na ordem do catálogo
   return { encontrados: encontrados.sort((a, b) => ordem(a.codigo) - ordem(b.codigo)), falhas: falhas.sort((a, b) => ordem(a) - ordem(b)) }
 }
