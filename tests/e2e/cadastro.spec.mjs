@@ -56,6 +56,19 @@ async function tirarPelaCamera(page, n) {
   }
 }
 
+test("foto: R2 falhando mostra Original não salva e Tentar de novo resolve; a leve não se perde", async ({ page, context, baseURL }) => {
+  await abrirNovo(page, context, baseURL)
+  sim.originais.falhar = 1
+  await tirarPelaCamera(page, 1)
+  await expect.poll(() => sim.storage.objetos.size).toBe(1) // a leve ficou
+  await expect(page.getByText("Original não salva")).toBeVisible()
+  expect(sim.originais.objetos.size).toBe(0)
+  await page.getByRole("button", { name: "Tentar de novo" }).click()
+  await expect.poll(() => sim.originais.objetos.size).toBe(1)
+  await expect(page.getByText("Original não salva")).toHaveCount(0)
+  expect([...sim.originais.objetos.keys()]).toEqual([...sim.storage.objetos.keys()])
+})
+
 const gaveta = (page, nome) => page.getByRole("dialog", { name: nome })
 
 test("lista: vazia, com busca e filtro, por dia, e o botão leva ao formulário", async ({ page, context, baseURL }, info) => {
@@ -102,7 +115,10 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await expect(page.getByRole("button", { name: /Foto \d vazia/ })).toHaveCount(0) // as 3 vagas estão cheias
   const caminhos = [...sim.storage.objetos.keys()]
   expect(caminhos.every((c) => /^cadastro\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpe?g|png)$/.test(c))).toBe(true)
-  expect(Math.max(...[...sim.storage.objetos.values()].map((o) => o.tamanho))).toBeGreaterThan(3 * 1024 * 1024) // sem compressão
+  expect(Math.max(...[...sim.storage.objetos.values()].map((o) => o.tamanho))).toBeLessThan(800 * 1024) // a leve foi reduzida (a de 3 MB vira JPEG pequeno)
+  await expect.poll(() => sim.originais.objetos.size).toBe(3) // as originais foram para o R2 simulado
+  expect(Math.max(...[...sim.originais.objetos.values()].map((o) => o.tamanho))).toBeGreaterThan(3 * 1024 * 1024) // intactas
+  expect([...sim.originais.objetos.keys()].sort()).toEqual([...caminhos].sort()) // mesmo caminho da leve
 
   // 2 Código: o Bling achou, o nome vem pelo padrão e o multiplicador é o preço do Bling.
   await codigo(page).fill("an-100")

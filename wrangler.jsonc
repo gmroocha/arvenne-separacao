@@ -1,10 +1,21 @@
-// Publicação no Cloudflare (Workers com arquivos estáticos): só serve o app pronto da pasta dist.
+// Publicação no Cloudflare (Workers): o app pronto da pasta dist + um Worker pequeno só para /api/* (fotos originais no R2).
 // "single-page-application": qualquer endereço (/pedidos/..., /t/..., /r/...) abre o index.html.
+// run_worker_first: só /api/* passa pelo Worker (worker/index.ts); o resto é servido direto dos arquivos.
+// SUPABASE_URL e SUPABASE_ANON_KEY são públicas (as mesmas VITE_* que já vão dentro do app). Segredo nenhum fica aqui.
+// ATENÇÃO: o bucket R2 "arvenne-originais" precisa existir no painel antes do deploy (docs/ESTADO-ATUAL.md).
 {
   "name": "arvenne-separacao",
+  "main": "worker/index.ts",
   "compatibility_date": "2025-09-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "r2_buckets": [{ "binding": "ORIGINAIS", "bucket_name": "arvenne-originais" }],
+  "vars": {
+    "SUPABASE_URL": "https://fdcjpqnwkdzqipkikocl.supabase.co",
+    "SUPABASE_ANON_KEY": "sb_publishable_Xw75VPk1PWodpcg8QBZdsA_BW3NlbIU"
   }
 }

@@ -5,12 +5,14 @@ import RespDialog from "@/components/RespDialog"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { enviarReferencia } from "@/lib/cadastro"
+import { enviarOriginal } from "@/lib/originais"
 
-export type FotoRef = { url: string; caminho: string | null; enviando: boolean }
+// `arquivo` (o File intacto) fica em memória só enquanto a tela está aberta, para "Tentar de novo" mandar a original ao R2.
+export type FotoRef = { url: string; caminho: string | null; enviando: boolean; arquivo?: File; originalFalhou?: boolean }
 
 // 3 quadros 3:4. Tocar num quadro vazio abre a câmera nativa do celular (input capture); "Galeria" aceita várias de uma vez e
-// preenche os quadros vazios. Tocar numa foto abre a grande, com "Refazer" (câmera nativa de novo) e "Excluir". A foto sobe sozinha (sem compressão) para o bucket "referencias"; refazer
-// manda um arquivo novo (o bucket não aceita sobrescrever).
+// preenche os quadros vazios. Tocar numa foto abre a grande, com "Refazer" (câmera nativa de novo) e "Excluir". A foto sobe sozinha: a versão leve para o bucket "referencias" e a original para o R2; refazer
+// manda um arquivo novo (não sobrescreve).
 export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produtoId: string; fotos: (FotoRef | null)[]; aoMudar: (fotos: (FotoRef | null)[]) => void }) {
   const lista = useRef(fotos)
   useEffect(() => { lista.current = fotos }, [fotos])
@@ -28,12 +30,26 @@ export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produto
     const url = URL.createObjectURL(arquivo)
     trocar(i, { url, caminho: null, enviando: true })
     try {
-      const caminho = await enviarReferencia(produtoId, arquivo)
-      trocar(i, { url, caminho, enviando: false })
+      const { caminho, original } = await enviarReferencia(produtoId, arquivo)
+      trocar(i, { url, caminho, enviando: false, arquivo })
+      void original.then((r) => marcarOriginal(url, r === "falhou"))
     } catch (e) {
       trocar(i, null)
       toast.error(`Não consegui enviar a foto ${i + 1}: ${e instanceof Error ? e.message : "erro desconhecido"}`)
     }
+  }
+  // A foto pode ter mudado de quadro ou sido refeita enquanto a original subia: acha pelo url.
+  function marcarOriginal(url: string, falhou: boolean) {
+    const i = lista.current.findIndex((f) => f?.url === url)
+    if (i < 0) return
+    trocar(i, { ...lista.current[i]!, originalFalhou: falhou, arquivo: falhou ? lista.current[i]!.arquivo : undefined })
+  }
+  async function tentarOriginal(i: number) {
+    const f = lista.current[i]
+    if (!f?.arquivo || !f.caminho) return
+    trocar(i, { ...f, originalFalhou: false })
+    const r = await enviarOriginal(f.caminho, f.arquivo)
+    marcarOriginal(f.url, r === "falhou")
   }
   // Preenche as vagas vazias, na ordem; o que passar de 3 fica de fora.
   function adicionar(arquivos: File[]) {
@@ -55,6 +71,12 @@ export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produto
                 <button type="button" className="size-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`Abrir foto ${i + 1}`} onClick={() => setAberta(i)}>
                   <img src={f.url} alt={`Foto ${i + 1} de referência`} className="size-full object-cover" />
                 </button>
+                {f.originalFalhou && (
+                  <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-0.5 bg-background/90 px-1 py-1 text-center text-[11px] leading-tight">
+                    <span>Original não salva</span>
+                    <button type="button" className="font-semibold text-primary underline underline-offset-2" onClick={() => void tentarOriginal(i)}>Tentar de novo</button>
+                  </div>
+                )}
                 {f.enviando && (
                   <div className="absolute inset-0 flex items-center justify-center bg-background/60" role="status" aria-label={`Enviando a foto ${i + 1}`}>
                     <Spinner className="size-5" />
