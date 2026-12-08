@@ -73,7 +73,9 @@ o login dele é OAuth padrão, com cadastro automático de aplicativo e token de
 - **Kit:** os 23 conjuntos que já estão na Olist são pai -> "Sem Corrente" (variação simples) -> "V12 40CM"/"V12 45CM" (kit de Sem Corrente
   + a corrente V12). Tabela `cadastro_correntes_kit` (V12 40CM = COR-V12-40cm, Olist 352363335, venda 36,90, custo 23,06; V12 45CM =
   COR-V12-45cm, 352363338, 37,75, 23,59; só o gestor escreve). A variação do conjunto que bate com uma corrente recebe
-  `corrente_kit_id` em `cadastro_salvar`, que recusa kit sem "Sem Corrente" da mesma cor. Preço do kit na view
+  `corrente_kit_id` em `cadastro_salvar`, que recusa kit sem "Sem Corrente" da mesma cor e recusa corrente desativada
+  (`ativo = false`) em vez de mudar o preço sem aviso. Corrente nova exige linha na tabela **e** botão em `CONJUNTO_MODO`
+  (`src/lib/cadastro.ts`), que é fixo na tela. Preço do kit na view
   `v_cadastro_variacoes` = preço da Sem Corrente da mesma cor (própria ou do multiplicador) + venda da corrente (143,59 + 36,90 =
   180,49); custo = custo + custo da corrente; colunas novas `kit` e `corrente_codigo`. A tela não soma: mostra o preço da view
   depois de salvo e "Kit: soma ao salvar" antes.

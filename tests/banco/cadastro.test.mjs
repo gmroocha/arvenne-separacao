@@ -476,9 +476,18 @@ test('correntes do kit: a equipe lê, só o gestor escreve, ninguém apaga; anon
   await db.exec('reset role')
 })
 
-test('corrente desativada não vira kit: a variação fica comum', async () => {
-  await comoDono("update cadastro_correntes_kit set ativo=false where tamanho='V12 45CM'")
+test('corrente desativada: salvar recusa com aviso, em vez de mudar o preço do kit sem avisar', async () => {
   await ana()
   const id = await salvar(conjunto())
-  expect((await precos(id)).map((x) => x.kit)).toEqual([false, true, false])
+  await comoDono("update cadastro_correntes_kit set ativo=false where tamanho='V12 45CM'")
+  await ana()
+  await recusa(() => salvar(conjunto({ id })), /corrente V12 45CM está desativada/)
+  expect((await precos(id)).map((x) => x.kit)).toEqual([false, true, true])
+})
+
+test('correntes do kit: código e id da Olist não se repetem', async () => {
+  await comoDono("select 1")
+  await recusa(() => one("insert into cadastro_correntes_kit(tamanho,codigo,olist_id,preco_venda,preco_custo) values ('V12 50CM','cor-v12-40cm','9',1,1)"), /duplicate key/)
+  await recusa(() => one("insert into cadastro_correntes_kit(tamanho,codigo,olist_id,preco_venda,preco_custo) values ('V12 50CM','Z','352363335',1,1)"), /duplicate key/)
+  await db.exec('reset role')
 })

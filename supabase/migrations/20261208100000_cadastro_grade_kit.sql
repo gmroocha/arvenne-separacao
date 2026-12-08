@@ -30,6 +30,8 @@ create table public.cadastro_correntes_kit (
   ativo       boolean not null default true
 );
 create unique index cadastro_correntes_kit_tamanho on public.cadastro_correntes_kit (lower(btrim(tamanho)));
+create unique index cadastro_correntes_kit_codigo on public.cadastro_correntes_kit (lower(btrim(codigo)));
+create unique index cadastro_correntes_kit_olist on public.cadastro_correntes_kit (olist_id) where olist_id is not null;
 
 insert into public.cadastro_correntes_kit (tamanho, codigo, olist_id, preco_venda, preco_custo) values
   ('V12 40CM', 'COR-V12-40cm', '352363335', 36.90, 23.06),
@@ -257,6 +259,9 @@ begin
         v_sems := v_sems || v_txt;
       elsif exists (select 1 from public.cadastro_correntes_kit k where k.ativo and lower(btrim(k.tamanho)) = lower(btrim(coalesce(e.v ->> 'tamanho', '')))) then
         v_kits := v_kits || v_txt;
+      elsif exists (select 1 from public.cadastro_correntes_kit k where not k.ativo and lower(btrim(k.tamanho)) = lower(btrim(coalesce(e.v ->> 'tamanho', '')))) then
+        -- Corrente fora de linha: recusa em vez de virar variação comum (o preço mudaria sem aviso).
+        raise exception 'A corrente % está desativada. Tire essa variação ou peça ao gestor para reativar a corrente.', btrim(e.v ->> 'tamanho');
       end if;
     end if;
     if v_cod = any (v_vistos) then
