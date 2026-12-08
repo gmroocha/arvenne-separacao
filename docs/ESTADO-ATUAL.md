@@ -1,5 +1,13 @@
 # Estado atual (atualizado em 19/11/2026)
 
+## Cadastro: conferência na Olist e ajustes (08/12/2026) — ajustes no ar (migration `20261210100000_cadastro_v3_ajustes.sql` aplicada); **conferência na Olist pronta, falta o Gustavo gravar `OLIST_TOKEN` e o "sim" para publicar a função `olist`**
+
+- **Ajustes:** variação "Tamanho da pedra" (medida, código no fim: AN340-SF-4MM-14; o detalhe some quando a peça varia por ela); anel com "Espessura do aro" (guia de frente e de lado); colar com "Pingente: espessura"; corrente/pulseira/tornozeleira sem "Modelo"; brinco sem "Fecho"; cor Granada voltou a ser **Cereja** (CE).
+- **Olist (estoque):** função Edge nova `olist` (`conferir_codigos`, só leitura, qualquer pessoa da equipe; regra em `supabase/functions/_shared/olist.ts`): pesquisa cada código na API v2, compara **exato** (parte do código não conta), lê todas as páginas, ativo ou inativo, pai/variação/simples; limite 60/min com espera e nova tentativa; qualquer falha vai para `falhas` e **nunca** vira "não existe".
+- **Tela:** ao sair do Código, Bling (preenche nome/multiplicador) e Olist ao mesmo tempo. Código do produto na Olist: aviso vermelho e Salvar desligado. Variação na Olist: "Já existe na Olist: X". Sem conseguir conferir: "Conferir de novo" e Salvar desligado. Ao salvar, confere de novo (`src/lib/olist.ts`, memória de 10 min por código). Produto `na_olist` não confere.
+- **Fase 3 (envio à Olist), regra fixa:** antes de criar, conferir de novo cada código na hora; só `produto.incluir`, nunca alterar produto existente; se algum código existir, aquele produto não vai.
+- Testes: `tests/unidade/olist-shared.test.ts` (exato, páginas, inativo, 429/bloqueio, erros), `tests/e2e/cadastro-v3.spec.mjs` ("Olist: ..."), simulador `sim.olist` em `scripts/simulacao/banco.mjs`.
+
 ## Cadastro v3, tela (08/12/2026) — no ar (migration `20261210090000_cadastro_v3.sql` aplicada em 08/12)
 
 - **Variações** (`VariacoesEditor.tsx`): até 4 grupos (cartão por grupo; "Máximo de 4 variações"). Cor: chips + "Nova cor" com prévia tracejada e sigla sugerida. Pedra: Collapsible por grupo (Pedra natural, Pérola, "Zircônia, moissanite e vidro", Sintética). Personalizada: lista as salvas (valores e códigos) ou "Criar nova"; Valor + Código obrigatório ("Fica …-RD").

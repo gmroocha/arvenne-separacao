@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { useMeuMembro, useSouGestor } from "@/lib/api"
 import { blingBuscarProduto } from "@/lib/bling"
+import { conferirNaOlist, useConferenciaOlist } from "@/lib/olist"
 import {
   atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
@@ -75,7 +76,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [bling, setBling] = useState<Bling>("parado")
   const [nomeDoBling, setNomeDoBling] = useState(false)
   const verificado = useRef(inicial?.produto.codigo ?? "")
+  const [codigoConferido, setCodigoConferido] = useState(inicial?.produto.codigo ?? "") // o que vai para a Olist: só ao sair do campo
   const [erro, setErro] = useState<string | null>(null)
+  const [conferindoAoSalvar, setConferindoAoSalvar] = useState(false)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [confirmarSaida, setConfirmarSaida] = useState(false)
 
@@ -115,6 +118,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     setCodigo(c)
     if (!c || c === verificado.current) return
     verificado.current = c
+    setCodigoConferido(c)
     setRepetido(null)
     codigoJaCadastrado(c, id).then((p) => c === verificado.current && setRepetido(p?.nome ?? null)).catch(() => {})
     // O Bling só ajuda a preencher nome e multiplicador: se falhar, a pessoa escreve e o cadastro segue.
@@ -134,6 +138,24 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
   // Cada variação precisa de um código final: o banco devolve null quando falta o de alguma cor, pedra ou personalizada.
   const semCodigo = previaPronta ? linhas.find((l) => !previa.codigoDe(l.chave)) : undefined
+
+  // Olist: o código do produto e o de cada variação não podem existir lá (nem inativos). Produto que já foi para a Olist não confere.
+  const codigoAtual = codigo.trim().toUpperCase()
+  const codigosOlist = codigoAtual && codigoAtual === codigoConferido
+    ? [codigoAtual, ...(previaPronta ? linhas.map((l) => previa.codigoDe(l.chave)).filter((c): c is string => !!c) : [])]
+    : []
+  const conferirOlist = !somenteVer && inicial?.produto.situacao !== "na_olist"
+  const olist = useConferenciaOlist(codigosOlist, conferirOlist)
+  const paiNaOlist = olist.data?.encontrados.find((p) => p.codigo.toUpperCase() === codigoAtual)
+  const varsNaOlist = (olist.data?.encontrados ?? []).filter((p) => p.codigo.toUpperCase() !== codigoAtual)
+  const olistFalhou = olist.isError || (olist.data?.falhas.length ?? 0) > 0
+  const faltaOlist = !conferirOlist ? null
+    : codigoAtual && codigoAtual !== codigoConferido ? "Saia do campo Código para conferir na Olist."
+    : paiNaOlist ? `${paiNaOlist.codigo} já existe na Olist. Não cadastre de novo.`
+    : varsNaOlist.length ? `Já existe na Olist: ${varsNaOlist.map((p) => p.codigo).join(", ")}. Mude o código dessas variações.`
+    : olistFalhou ? "Não consegui conferir na Olist. Toque em Conferir de novo, no Código."
+    : codigosOlist.length && !olist.data ? "Conferindo na Olist…"
+    : null
   const det = detalhesParaEnvio(categoria, porPedra, detalhes, porTamanhoPedra)
   const propriosRuins = linhas.some((l) => proprios[l.id]?.trim() && (lerDecimal(proprios[l.id]) ?? 0) <= 0)
   const falta = !codigo.trim() ? "Informe o código."
@@ -143,6 +165,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     : faltaNaGrade(grade)
     ?? (linhas.length === 0 ? "Deixe ao menos uma variação." : null)
     ?? (semCodigo ? `Falta o código de uma variação (${rotuloVariacao(semCodigo)}).` : null)
+    ?? faltaOlist
     ?? (propriosRuins ? "Confira o multiplicador das variações: número maior que zero." : null)
     ?? (localizacao && !localizacaoCompleta(localizacao) ? "Escolha a gaveta da localização (ou toque em Limpar)." : null)
     ?? det.erro
@@ -154,10 +177,23 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [inicialSnap] = useState(instantaneo)
   const sujo = instantaneo !== inicialSnap
 
-  function gravar() {
+  async function gravar() {
     setErro(null)
-    if (falta || multNumero == null) return
+    if (falta || multNumero == null || conferindoAoSalvar) return
     const cod = codigo.trim().toUpperCase()
+    // Última conferência na Olist antes de gravar (usa o que já foi conferido nos últimos minutos; o que faltar, pergunta agora).
+    if (conferirOlist) {
+      setConferindoAoSalvar(true)
+      try {
+        const r = await conferirNaOlist(codigosOlist)
+        if (r.encontrados.length) return setErro(`Já existe na Olist: ${r.encontrados.map((p) => p.codigo).join(", ")}. Nada foi salvo.`)
+        if (r.falhas.length) return setErro("Não consegui conferir na Olist. Nada foi salvo; tente de novo.")
+      } catch {
+        return setErro("Não consegui conferir na Olist. Nada foi salvo; tente de novo.")
+      } finally {
+        setConferindoAoSalvar(false)
+      }
+    }
     salvar.mutate(
       {
         id,
@@ -190,7 +226,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const produto = inicial?.produto
 
   return (
-    <form className="mx-auto flex w-full max-w-2xl flex-col gap-8" onSubmit={(e) => { e.preventDefault(); gravar() }} noValidate>
+    <form className="mx-auto flex w-full max-w-2xl flex-col gap-8" onSubmit={(e) => { e.preventDefault(); void gravar() }} noValidate>
       <div className="flex items-center gap-1">
         <Button type="button" variant="ghost" size="icon-toque" aria-label="Voltar para a lista" onClick={sair}><ChevronLeft /></Button>
         <h2 className="min-w-0 flex-1 truncate font-heading text-lg font-semibold">{produto ? <span className="font-mono">{produto.codigo}</span> : "Novo produto"}</h2>
@@ -219,6 +255,25 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
                 {bling === "nao" && "Não está no Bling: escreva nome e multiplicador."}
                 {bling === "falhou" && "Não consegui falar com o Bling agora: escreva nome e multiplicador."}
               </p>
+            )}
+            {conferirOlist && codigoAtual && codigoAtual === codigoConferido && (
+              paiNaOlist ? (
+                <Alert variant="destructive">
+                  <TriangleAlert />
+                  <AlertDescription>
+                    <span><span className="font-mono font-semibold">{paiNaOlist.codigo}</span> já existe na Olist{paiNaOlist.nome ? `: ${paiNaOlist.nome}` : ""}{paiNaOlist.situacao === "I" ? " (inativo)" : ""}. Este produto não pode ser cadastrado de novo.</span>
+                  </AlertDescription>
+                </Alert>
+              ) : olistFalhou ? (
+                <div className="flex items-center gap-2 text-sm text-destructive" role="status">
+                  <TriangleAlert className="size-4 shrink-0" /> <span className="min-w-0 flex-1">Não consegui conferir na Olist.</span>
+                  <Button type="button" variant="outline" size="toque" onClick={() => olist.refetch()}>Conferir de novo</Button>
+                </div>
+              ) : (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+                  {olist.data ? <><Check className="size-3.5 text-success" /> Não existe na Olist</> : <><Spinner className="size-3.5" /> Conferindo na Olist…</>}
+                </p>
+              )
             )}
             {repetido && (
               <p className="flex items-start gap-1.5 text-sm text-warning" role="status">
@@ -283,8 +338,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
       {!somenteVer && (
         <div className="sticky bottom-0 z-10 -mx-3 -mb-3 flex flex-col gap-2 border-t bg-background px-3 py-3 sm:-mx-4 sm:-mb-4 sm:px-4">
           {falta && <p className="text-center text-xs text-muted-foreground">{falta}</p>}
-          <Button type="submit" size="xl" disabled={salvar.isPending || !!falta}>
-            {salvar.isPending && <Spinner />} {editando ? "Salvar alterações" : "Salvar produto"}
+          <Button type="submit" size="xl" disabled={salvar.isPending || conferindoAoSalvar || !!falta}>
+            {(salvar.isPending || conferindoAoSalvar) && <Spinner />} {editando ? "Salvar alterações" : "Salvar produto"}
           </Button>
         </div>
       )}

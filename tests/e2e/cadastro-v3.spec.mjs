@@ -184,3 +184,58 @@ test("variação por tamanho da pedra: código no fim e o detalhe some; anel tem
   expect((await sim.one("select detalhes from cadastro_produtos")).detalhes).toEqual({ espessura_aro_mm: 1.5 })
   expect(sim.bloqueadas).toEqual([])
 })
+
+// Estoque: código que já existe na Olist (pai ou variação, ativo ou inativo) nunca é cadastrado de novo; sem conseguir conferir,
+// também não salva.
+test("Olist: código do produto ou de variação que já existe bloqueia o salvar; Olist fora do ar também bloqueia", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  sim.olist.produtos = { AN3543: { nome: "Anel 2 Corações", situacao: "I", tipo: "P" }, "AN500-SF": { nome: "Anel Safira", tipo: "V" } }
+  const salvarBtn = page.getByRole("button", { name: "Salvar produto" })
+
+  // 1) O código do produto já existe (inativo): aviso vermelho e nada salva.
+  await codigo(page).fill("an3543")
+  await page.getByLabel("Nome", { exact: true }).fill("Anel Teste")
+  await expect(page.getByRole("alert").filter({ hasText: "já existe na Olist" })).toContainText("AN3543")
+  await expect(page.getByRole("alert").filter({ hasText: "já existe na Olist" })).toContainText("(inativo)")
+  await cap(page, "olist-ja-existe", info)
+  await tipo(page, "Anel")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("3")
+  await expect(page.getByText("AN3543 já existe na Olist. Não cadastre de novo.")).toBeVisible()
+  await expect(salvarBtn).toBeDisabled()
+
+  // 2) Código novo, mas uma variação (AN500-SF) já existe: bloqueia dizendo qual.
+  await codigo(page).fill("an500")
+  await page.getByLabel("Nome", { exact: true }).click()
+  await expect(page.getByText("Não existe na Olist")).toBeVisible()
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Cor/ }).click()
+  await gaveta(page, "Cores").getByRole("button", { name: "Safira", exact: true }).click()
+  await gaveta(page, "Cores").getByRole("button", { name: "Rubi", exact: true }).click()
+  await gaveta(page, "Cores").getByRole("button", { name: "Pronto (2)" }).click()
+  await expect(page.getByText("Já existe na Olist: AN500-SF. Mude o código dessas variações.")).toBeVisible()
+  await expect(salvarBtn).toBeDisabled()
+  // Trocar o código da cor libera.
+  await page.getByRole("button", { name: "Editar Cor" }).click()
+  await gaveta(page, "Cores").getByLabel("Código de Safira").fill("SA")
+  await gaveta(page, "Cores").getByRole("button", { name: "Pronto (2)" }).click()
+  await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
+
+  // 3) Olist fora do ar: não dá para conferir, não salva; voltou, "Conferir de novo" libera e salva.
+  sim.olist.falhar = true
+  await codigo(page).fill("an501")
+  await page.getByLabel("Nome", { exact: true }).click()
+  await expect(page.getByRole("button", { name: "Conferir de novo" })).toBeVisible()
+  await expect(salvarBtn).toBeDisabled()
+  expect((await sim.one("select count(*)::int n from cadastro_produtos")).n).toBe(0)
+  sim.olist.falhar = false
+  await page.getByRole("button", { name: "Conferir de novo" }).click()
+  await expect(page.getByText("Não existe na Olist")).toBeVisible()
+  await expect(salvarBtn).toBeEnabled({ timeout: 10_000 })
+  await salvarBtn.click()
+  await expect(toast(page, "AN501 salvo")).toBeVisible({ timeout: 15_000 })
+  // Tudo que foi gravado foi conferido antes: o pai e as duas variações.
+  const conferidos = new Set(sim.olist.chamadas.flat())
+  for (const c of ["AN501", "AN501-SA", "AN501-RU"]) expect(conferidos.has(c)).toBe(true)
+  expect(sim.bloqueadas).toEqual([])
+})

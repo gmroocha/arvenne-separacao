@@ -69,6 +69,8 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
   const tentativasLogin = [], chamadasAcesso = []
   const bling = criarEstadoBling() // função Edge `bling` de mentira (scripts/simulacao/bling.mjs)
   bling.papel = papel
+  // Função Edge `olist` de mentira (só conferir códigos): `produtos` = { CODIGO: { nome, situacao, tipo } }; `falhar` = a Olist fora do ar.
+  const olist = { produtos: {}, falhar: false, chamadas: [] }
   const storage = criarEstadoStorage() // bucket `referencias` de mentira (scripts/simulacao/storage.mjs)
   const senhas = new Map(Object.entries(logins ?? { [user.email]: "senha-ficticia" }))
   const exp = Math.floor(Date.now() / 1000) + 3600
@@ -125,6 +127,18 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
       const cors = { ...headers, "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS" }
       if (req.method() === "OPTIONS") return { status: 204, body: "", headers: cors }
       return responderBling(req.postDataJSON?.() ?? {}, { banco, estado: bling, cors })
+    }
+    // Função Edge olist (conferir se o código já existe na Olist): respondida de mentira, sem chamar a Olist.
+    if (url.pathname === "/functions/v1/olist") {
+      const cors = { ...headers, "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS" }
+      if (req.method() === "OPTIONS") return { status: 204, body: "", headers: cors }
+      const dados = req.postDataJSON?.() ?? {}
+      const codigos = [...new Set((dados.codigos ?? []).map((c) => String(c).trim().toUpperCase()).filter(Boolean))]
+      olist.chamadas.push(codigos)
+      if (dados.acao !== "conferir_codigos" || !codigos.length) return { status: 400, json: { erro: "Informe os códigos." }, headers: cors }
+      if (olist.falhar) return { status: 200, json: { ok: true, encontrados: [], falhas: codigos }, headers: cors }
+      const mapa = Object.fromEntries(Object.entries(olist.produtos).map(([c, p]) => [c.toUpperCase(), { codigo: c, nome: "", situacao: "A", tipo: "N", id: "1", ...p }]))
+      return { status: 200, json: { ok: true, encontrados: codigos.filter((c) => mapa[c]).map((c) => mapa[c]), falhas: [] }, headers: cors }
     }
     // Storage: só o bucket privado `referencias` (cadastro de produtos); o resto segue para a barreira.
     if (url.pathname.startsWith("/storage/v1/")) {
@@ -213,7 +227,7 @@ export async function criarSimulacao({ status = "novo", troca = false, aviso = f
     }
   }
   return {
-    pedido: p, item: i, troca: t, vendaSomada, banco, one, requisicoes, bloqueadas, tentativasLogin, chamadasAcesso, bling, storage, ocioso: () => fila,
+    pedido: p, item: i, troca: t, vendaSomada, banco, one, requisicoes, bloqueadas, tentativasLogin, chamadasAcesso, bling, olist, storage, ocioso: () => fila,
     falharProximaEscolha: () => { falharEscolha = true },
     fechar: () => banco.close(),
     async instalar(context, baseUrl, { logado = true } = {}) {
