@@ -13,7 +13,6 @@ export type Campo =
 
 export const MODELOS = ["Veneziana", "Cartier", "Groumet", "Piastrine", "Cordão baiano", "Singapura", "Rabo de rato", "Bolinha", "Elo português"]
 export const TIPOS_PIERCING = ["Argola", "Labret", "Nostril", "Barbell", "Septo"]
-const FECHO_BRINCO = ["Tarraxa", "Argola/click", "Gancho", "Pressão", "Ear cuff"]
 const FECHO_CORRENTE = ["Lagosta", "Boia", "Gaveta"]
 
 const n = (chave: string, rotulo: string, sufixo: "mm" | "cm" | "g"): Campo => ({ chave, rotulo, tipo: "numero", sufixo })
@@ -22,17 +21,18 @@ const PEDRAS_CAMPO: Campo = { chave: "pedras", rotulo: "Pedras", tipo: "pedras" 
 const PESO = n("peso_g", "Peso aproximado", "g")
 
 const POR_CATEGORIA: Record<string, Campo[]> = {
-  ANEL: [n("tamanho_pedra_mm", "Tamanho da pedra", "mm"), n("largura_aro_mm", "Largura do aro", "mm"), { chave: "ajustavel", rotulo: "Ajustável", tipo: "sim_nao" }],
-  BRINCO: [n("altura_mm", "Altura", "mm"), n("largura_mm", "Largura", "mm"), n("tamanho_pedra_mm", "Tamanho da pedra", "mm"), esc("fecho", "Fecho", FECHO_BRINCO)],
+  ANEL: [
+    n("tamanho_pedra_mm", "Tamanho da pedra", "mm"), n("largura_aro_mm", "Largura do aro", "mm"), n("espessura_aro_mm", "Espessura do aro", "mm"),
+    { chave: "ajustavel", rotulo: "Ajustável", tipo: "sim_nao" },
+  ],
+  BRINCO: [n("altura_mm", "Altura", "mm"), n("largura_mm", "Largura", "mm"), n("tamanho_pedra_mm", "Tamanho da pedra", "mm")],
   COLAR: [
     esc("tipo_corrente", "Tipo de corrente", MODELOS), n("comprimento_cm", "Comprimento", "cm"), n("extensor_cm", "Extensor", "cm"),
-    n("pingente_altura_mm", "Pingente: altura", "mm"), n("pingente_largura_mm", "Pingente: largura", "mm"), esc("fecho", "Fecho", FECHO_CORRENTE),
+    n("pingente_altura_mm", "Pingente: altura", "mm"), n("pingente_largura_mm", "Pingente: largura", "mm"),
+    n("pingente_espessura_mm", "Pingente: espessura", "mm"), esc("fecho", "Fecho", FECHO_CORRENTE),
   ],
-  CORRENTE: [n("comprimento_cm", "Comprimento", "cm"), n("espessura_mm", "Espessura", "mm"), esc("modelo", "Modelo", MODELOS), esc("fecho", "Fecho", FECHO_CORRENTE)],
-  PULSEIRA: [
-    n("comprimento_cm", "Comprimento", "cm"), n("extensor_cm", "Extensor", "cm"), n("espessura_mm", "Espessura", "mm"),
-    esc("modelo", "Modelo", MODELOS), esc("fecho", "Fecho", FECHO_CORRENTE),
-  ],
+  CORRENTE: [n("comprimento_cm", "Comprimento", "cm"), n("espessura_mm", "Espessura", "mm"), esc("fecho", "Fecho", FECHO_CORRENTE)],
+  PULSEIRA: [n("comprimento_cm", "Comprimento", "cm"), n("extensor_cm", "Extensor", "cm"), n("espessura_mm", "Espessura", "mm"), esc("fecho", "Fecho", FECHO_CORRENTE)],
   PINGENTE: [n("altura_mm", "Altura", "mm"), n("largura_mm", "Largura", "mm"), n("espessura_mm", "Espessura", "mm"), n("passante_mm", "Passante", "mm")],
   PIERCING: [
     esc("tipo_piercing", "Tipo de piercing", TIPOS_PIERCING), n("espessura_haste_mm", "Espessura da haste", "mm"),
@@ -47,10 +47,11 @@ const POR_CATEGORIA: Record<string, Campo[]> = {
 POR_CATEGORIA.TORNOZELEIRA = POR_CATEGORIA.PULSEIRA
 
 // Todas as peças têm Pedras (some quando a peça varia por Pedra) e Peso aproximado. Sem tipo escolhido ainda, sem campos.
-export function camposDe(categoria: string, variaPorPedra: boolean): Campo[] {
+// "Tamanho da pedra" some quando a peça varia por tamanho da pedra.
+export function camposDe(categoria: string, variaPorPedra: boolean, variaPorTamanhoPedra = false): Campo[] {
   const proprios = POR_CATEGORIA[categoria]
   if (!proprios) return []
-  return [...(variaPorPedra ? [] : [PEDRAS_CAMPO]), ...proprios, PESO]
+  return [...(variaPorPedra ? [] : [PEDRAS_CAMPO]), ...proprios.filter((c) => !(variaPorTamanhoPedra && c.chave === "tamanho_pedra_mm")), PESO]
 }
 
 // As pedras da lista do banco por grupo (na ordem da lista): Pedra natural, Pérola, Zircônia, Moissanite, Vidro, Sintética ou reconstituída.
@@ -91,10 +92,10 @@ export function detalhesParaTela(salvo: Record<string, unknown> | null | undefin
 }
 
 // Texto da tela -> o que vai para o banco (só os campos que valem para a categoria; vazio fica de fora).
-export function detalhesParaEnvio(categoria: string, variaPorPedra: boolean, texto: DetalhesTexto): { envio: Record<string, string | number | boolean | string[]>; erro: string | null } {
+export function detalhesParaEnvio(categoria: string, variaPorPedra: boolean, texto: DetalhesTexto, variaPorTamanhoPedra = false): { envio: Record<string, string | number | boolean | string[]>; erro: string | null } {
   const envio: Record<string, string | number | boolean | string[]> = {}
   let erro: string | null = null
-  for (const c of camposDe(categoria, variaPorPedra)) {
+  for (const c of camposDe(categoria, variaPorPedra, variaPorTamanhoPedra)) {
     if (c.tipo === "pedras") {
       const p = pedrasDe(texto)
       if (p.length) envio[c.chave] = p

@@ -68,7 +68,7 @@ test("anel em 3 grupos: cor com cor nova, personalizada com código e tamanho; a
   await personalizada(page, "Formato da pedra", [["Redondo", "rd"], ["Gota", "gt"]], info)
 
   await page.getByRole("button", { name: "Adicionar outra variação" }).click()
-  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho/ }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho Medida/ }).click()
   await gaveta(page, "Tamanho").getByRole("button", { name: "N°14", exact: true }).click()
   await gaveta(page, "Tamanho").getByRole("button", { name: "Pronto (1)" }).click()
 
@@ -160,4 +160,27 @@ test("guia de medidas do anel e do colar", async ({ page, context, baseURL }, in
     await page.keyboard.press("Escape")
     await expect(gaveta(page, `Como medir: ${t}`)).toBeHidden()
   }
+})
+
+test("variação por tamanho da pedra: código no fim e o detalhe some; anel tem espessura do aro", async ({ page, context, baseURL }) => {
+  await abrirNovo(page, context, baseURL)
+  await codigo(page).fill("an400")
+  await page.getByLabel("Nome", { exact: true }).fill("Anel Solitário")
+  await tipo(page, "Anel")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("5")
+  await expect(page.getByLabel("Tamanho da pedra", { exact: true })).toBeVisible() // detalhe, antes de variar
+  await page.getByLabel("Espessura do aro").fill("1,5")
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho da pedra/ }).click()
+  const g = gaveta(page, "Tamanho da pedra")
+  for (const t of ["4mm", "6mm"]) await g.getByRole("button", { name: t, exact: true }).click()
+  await g.getByRole("button", { name: "Pronto (2)" }).click()
+  await expect(page.getByLabel("Tamanho da pedra", { exact: true })).toHaveCount(0) // cada variação já diz o seu
+  await expect(page.getByRole("button", { name: /^6mm/ })).toContainText("AN400-6MM")
+  await page.getByRole("button", { name: "Salvar produto" }).click()
+  await expect(toast(page, "AN400 salvo")).toBeVisible({ timeout: 15_000 })
+  const cods = (await sim.banco.query("select codigo from cadastro_variacoes where excluido_em is null order by ordem")).rows.map((r) => r.codigo)
+  expect(cods).toEqual(["AN400-4MM", "AN400-6MM"])
+  expect((await sim.one("select detalhes from cadastro_produtos")).detalhes).toEqual({ espessura_aro_mm: 1.5 })
+  expect(sim.bloqueadas).toEqual([])
 })

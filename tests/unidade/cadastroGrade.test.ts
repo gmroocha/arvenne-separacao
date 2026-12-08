@@ -13,14 +13,14 @@ const grade = (...grupos: Grupo[]): Grade => ({ grupos, removidas: [] })
 const rotulos = (g: Grade, categoria = 'ANEL') => linhasDaGrade(g, categoria).map(rotuloVariacao)
 
 test('cada categoria oferece só os tipos que fazem sentido (inclusive o piercing)', () => {
-  expect(tiposDeMedida('ANEL')).toEqual(['Tamanho', 'Personalizada'])
-  expect(tiposDeMedida('COLAR')).toEqual(['Comprimento', 'Personalizada'])
+  expect(tiposDeMedida('ANEL')).toEqual(['Tamanho', 'Tamanho da pedra', 'Personalizada'])
+  expect(tiposDeMedida('COLAR')).toEqual(['Comprimento', 'Tamanho da pedra', 'Personalizada'])
   expect(tiposDeMedida('CORRENTE')).toEqual(['Comprimento', 'Espessura', 'Personalizada'])
   expect(tiposDeMedida('PULSEIRA')).toEqual(['Espessura', 'Personalizada'])
-  expect(tiposDeMedida('PINGENTE')).toEqual(['Tamanho', 'Criança', 'Personalizada'])
-  expect(tiposDeMedida('PIERCING')).toEqual(['Espessura', 'Tamanho', 'Personalizada'])
-  expect(tiposDeMedida('CONJUNTO')).toEqual(['Personalizada']) // sem corrente/kit na tela
-  expect(tiposDeMedida('OUTRO')).toEqual(['Tamanho', 'Comprimento', 'Espessura', 'Criança', 'Personalizada'])
+  expect(tiposDeMedida('PINGENTE')).toEqual(['Tamanho', 'Tamanho da pedra', 'Criança', 'Personalizada'])
+  expect(tiposDeMedida('PIERCING')).toEqual(['Espessura', 'Tamanho', 'Tamanho da pedra', 'Personalizada'])
+  expect(tiposDeMedida('CONJUNTO')).toEqual(['Tamanho da pedra', 'Personalizada']) // sem corrente/kit na tela
+  expect(tiposDeMedida('OUTRO')).toEqual(['Tamanho', 'Comprimento', 'Espessura', 'Tamanho da pedra', 'Criança', 'Personalizada'])
   expect(tiposDeCor('ANEL')).toEqual(['Cor', 'Pedra'])
   expect(tiposDeCor('PIERCING')).toEqual(['Cor', 'Pedra'])
   expect(tiposDeCor('CORRENTE')).toEqual([]) // corrente não varia por cor nem pedra
@@ -43,15 +43,15 @@ test('opções de cada tipo: anel com Mais tamanhos, brinco em mm, colar em cm, 
 
 test('cada tipo fixo entra uma vez, Personalizada enquanto couber (até 4 grupos), só os que a categoria permite', () => {
   const g = gradeVazia()
-  expect(tiposQueCabem('ANEL', g)).toEqual(['Cor', 'Pedra', 'Tamanho', 'Personalizada'])
-  expect(tiposQueCabem('ANEL', grade(grupo('Cor', ['Safira'])))).toEqual(['Pedra', 'Tamanho', 'Personalizada'])
+  expect(tiposQueCabem('ANEL', g)).toEqual(['Cor', 'Pedra', 'Tamanho', 'Tamanho da pedra', 'Personalizada'])
+  expect(tiposQueCabem('ANEL', grade(grupo('Cor', ['Safira'])))).toEqual(['Pedra', 'Tamanho', 'Tamanho da pedra', 'Personalizada'])
   // Personalizada sempre sobra, mesmo com todos os fixos da categoria usados.
-  expect(tiposQueCabem('ANEL', grade(grupo('Cor', ['A']), grupo('Pedra', ['B']), grupo('Tamanho', ['N°14'])))).toEqual(['Personalizada'])
-  expect(tiposQueCabem('ANEL', grade(grupo('Cor', ['A']), grupo('Personalizada', [['X', 'X1']], 'Formato'), grupo('Tamanho', ['N°14'])))).toEqual(['Pedra', 'Personalizada'])
+  expect(tiposQueCabem('ANEL', grade(grupo('Cor', ['A']), grupo('Pedra', ['B']), grupo('Tamanho', ['N°14'])))).toEqual(['Tamanho da pedra', 'Personalizada'])
+  expect(tiposQueCabem('ANEL', grade(grupo('Cor', ['A']), grupo('Personalizada', [['X', 'X1']], 'Formato'), grupo('Tamanho', ['N°14'])))).toEqual(['Pedra', 'Tamanho da pedra', 'Personalizada'])
   // Com 4 grupos, nada cabe.
   expect(tiposQueCabem('ANEL', grade(grupo('Cor', ['A']), grupo('Pedra', ['B']), grupo('Tamanho', ['N°14']), grupo('Personalizada', [['X', 'X1']], 'Formato')))).toEqual([])
   expect(tiposQueCabem('CORRENTE', g)).toEqual(['Comprimento', 'Espessura', 'Personalizada'])
-  expect(tiposQueCabem('PIERCING', g)).toEqual(['Cor', 'Pedra', 'Espessura', 'Tamanho', 'Personalizada'])
+  expect(tiposQueCabem('PIERCING', g)).toEqual(['Cor', 'Pedra', 'Espessura', 'Tamanho', 'Tamanho da pedra', 'Personalizada'])
   expect(tiposQueCabem('', g)).toEqual([])
 })
 
@@ -199,13 +199,16 @@ test('multiplicador digitado: só dígitos e uma vírgula, 2 dígitos antes e 1 
 
 test('detalhes técnicos: campos por categoria; pedras some quando a peça varia por pedra; só números válidos vão para o banco', () => {
   const chaves = (c: string, pedra = false) => camposDe(c, pedra).map((x) => x.chave)
-  expect(chaves('ANEL')).toEqual(['pedras', 'tamanho_pedra_mm', 'largura_aro_mm', 'ajustavel', 'peso_g'])
-  expect(chaves('ANEL', true)).toEqual(['tamanho_pedra_mm', 'largura_aro_mm', 'ajustavel', 'peso_g'])
+  expect(chaves('ANEL')).toEqual(['pedras', 'tamanho_pedra_mm', 'largura_aro_mm', 'espessura_aro_mm', 'ajustavel', 'peso_g'])
+  expect(chaves('ANEL', true)).toEqual(['tamanho_pedra_mm', 'largura_aro_mm', 'espessura_aro_mm', 'ajustavel', 'peso_g'])
+  expect(camposDe('ANEL', false, true).map((x) => x.chave)).not.toContain('tamanho_pedra_mm') // varia por tamanho da pedra
   expect(camposDe('ANEL', false).at(-1)).toMatchObject({ chave: 'peso_g', rotulo: 'Peso aproximado' })
-  expect(chaves('BRINCO')).toContain('fecho')
-  expect(chaves('COLAR')).toEqual(expect.arrayContaining(['tipo_corrente', 'comprimento_cm', 'extensor_cm', 'pingente_altura_mm', 'pingente_largura_mm']))
+  expect(chaves('BRINCO')).not.toContain('fecho')
+  expect(chaves('COLAR')).toEqual(expect.arrayContaining(['tipo_corrente', 'comprimento_cm', 'extensor_cm', 'pingente_altura_mm', 'pingente_largura_mm', 'pingente_espessura_mm']))
   expect(camposDe('COLAR', false).find((c) => c.chave === 'tipo_corrente')).toMatchObject({ rotulo: 'Tipo de corrente', tipo: 'escolha' })
-  expect(chaves('CORRENTE')).toEqual(expect.arrayContaining(['modelo', 'espessura_mm', 'fecho']))
+  expect(chaves('CORRENTE')).toEqual(expect.arrayContaining(['espessura_mm', 'fecho']))
+  expect(chaves('CORRENTE')).not.toContain('modelo') // o modelo vai no nome
+  expect(chaves('PULSEIRA')).not.toContain('modelo')
   expect(chaves('TORNOZELEIRA')).toEqual(chaves('PULSEIRA'))
   expect(chaves('PINGENTE')).toEqual(expect.arrayContaining(['passante_mm']))
   expect(chaves('CONJUNTO')).toEqual(expect.arrayContaining(['brinco_altura_mm', 'brinco_largura_mm']))

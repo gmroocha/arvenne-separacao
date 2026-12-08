@@ -36,11 +36,18 @@ type P = { m: string }
 function Anel({ m }: P) {
   return (
     <>
-      <circle cx={190} cy={118} r={60} /><circle cx={190} cy={118} r={40} />
-      <circle cx={190} cy={52} r={13} /><path d="M184 52 L190 46 L196 52 L190 58 Z" />
-      <Cota marcador={m} x1={130} y1={118} x2={150} y2={118} /><Rotulo x={122} y={122} ancora="end">Largura do aro</Rotulo>
-      <Guia x1={177} y1={38} x2={177} y2={26} /><Guia x1={203} y1={38} x2={203} y2={26} />
-      <Cota marcador={m} x1={177} y1={29} x2={203} y2={29} /><Rotulo x={212} y={33}>Tamanho da pedra</Rotulo>
+      {/* de frente: aro com a pedra no alto */}
+      <circle cx={140} cy={112} r={60} /><circle cx={140} cy={112} r={48} />
+      <circle cx={140} cy={46} r={13} /><path d="M134 46 L140 40 L146 46 L140 52 Z" />
+      <Guia x1={127} y1={32} x2={127} y2={20} /><Guia x1={153} y1={32} x2={153} y2={20} />
+      <Cota marcador={m} x1={127} y1={23} x2={153} y2={23} /><Rotulo x={162} y={27}>Tamanho da pedra</Rotulo>
+      <Cota marcador={m} x1={80} y1={112} x2={92} y2={112} />
+      <Guia x1={84} y1={118} x2={48} y2={168} /><Rotulo x={4} y={182}>Espessura do aro</Rotulo>
+      {/* de lado: a faixa do aro */}
+      <rect x={240} y={62} width={26} height={100} rx={5} />
+      <Guia x1={240} y1={166} x2={240} y2={180} /><Guia x1={266} y1={166} x2={266} y2={180} />
+      <Cota marcador={m} x1={240} y1={176} x2={266} y2={176} /><Rotulo x={253} y={194} ancora="middle">Largura do aro</Rotulo>
+      <Legenda x={160} y={194}>de frente</Legenda><Legenda x={253} y={50}>de lado</Legenda>
     </>
   )
 }
@@ -195,8 +202,12 @@ const PINGENTE_CAMPOS: [string, string][] = [
 
 const GUIAS: Record<string, Guiado> = {
   ANEL: {
-    desenho: (p) => <Anel {...p} />, altura: 190,
-    campos: [["Largura do aro", "meça de lado, na parte mais larga do aro, com paquímetro (em mm)."], ["Tamanho da pedra", "de ponta a ponta da pedra, na parte mais larga (em mm)."]],
+    desenho: (p) => <Anel {...p} />, altura: 204,
+    campos: [
+      ["Largura do aro", "olhando o anel de lado, de uma borda à outra da faixa, com paquímetro (em mm)."],
+      ["Espessura do aro", "olhando de frente, a grossura do metal do aro (em mm)."],
+      ["Tamanho da pedra", "de ponta a ponta da pedra, na parte mais larga (em mm)."],
+    ],
   },
   BRINCO: {
     desenho: (p) => <Brinco {...p} />, altura: 195,
@@ -208,6 +219,7 @@ const GUIAS: Record<string, Guiado> = {
       ...CORRENTE_CAMPOS.filter((c) => c[0] !== "Espessura"),
       ["Pingente: altura", "do alto da argolinha até a base do pingente (em mm)."],
       ["Pingente: largura", "no ponto mais largo do pingente (em mm)."],
+      ["Pingente: espessura", "de perfil, o quanto o pingente é grosso (em mm)."],
     ],
   },
   CORRENTE: { desenho: (p) => <Corrente {...p} />, altura: 210, campos: CORRENTE_CAMPOS.filter((c) => c[0] !== "Extensor") },

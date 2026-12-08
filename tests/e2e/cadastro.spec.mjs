@@ -120,7 +120,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await expect(page.getByRole("button", { name: "Adicionar variação" })).toBeEnabled()
   await page.getByRole("button", { name: "Adicionar variação" }).click()
   const g1 = gaveta(page, "Que variação?")
-  for (const t of ["Cor", "Pedra", "Tamanho", "Personalizada"]) await expect(g1.getByRole("button", { name: new RegExp(`^${t}`) })).toBeVisible()
+  for (const t of ["Cor", "Pedra", "Tamanho Medida", "Tamanho da pedra", "Personalizada"]) await expect(g1.getByRole("button", { name: new RegExp(`^${t} `) })).toBeVisible()
   await expect(g1.getByRole("button", { name: /^Espessura/ })).toHaveCount(0) // anel não varia por espessura
   await cap(page, "gaveta-passo1", info)
   await g1.getByRole("button", { name: /^Cor/ }).click()
@@ -136,7 +136,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   const g3 = gaveta(page, "Que variação?")
   await expect(g3.getByRole("button", { name: /^Cor/ })).toHaveCount(0) // Cor já está na peça
   await expect(g3.getByRole("button", { name: /^Pedra/ })).toBeVisible() // pedra é outro grupo
-  await g3.getByRole("button", { name: /^Tamanho/ }).click()
+  await g3.getByRole("button", { name: /^Tamanho Medida/ }).click()
   const g4 = gaveta(page, "Tamanho")
   await expect(g4.getByRole("button", { name: "N°12", exact: true })).toHaveCount(0) // anel: só 14 a 22 de cara
   await g4.getByRole("button", { name: "Mais tamanhos" }).click()
@@ -278,9 +278,9 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   }
   await gp.getByRole("button", { name: "Pronto (2)" }).click()
   await expect(page.getByRole("group", { name: "Variação Formato" })).toContainText("Gota")
-  // Detalhes: como varia por pedra, o campo Pedra não aparece; o fecho é de escolha única.
-  await expect(page.getByRole("radiogroup", { name: "Pedra", exact: true })).toHaveCount(0)
-  await page.getByRole("radiogroup", { name: "Fecho" }).getByRole("radio", { name: "Tarraxa" }).click()
+  // Detalhes: como varia por pedra, o campo Pedras não aparece; brinco não tem fecho.
+  await expect(page.getByRole("button", { name: /^Pedra natural/ })).toHaveCount(0)
+  await expect(page.getByRole("radiogroup", { name: "Fecho" })).toHaveCount(0)
   await page.getByLabel("Altura", { exact: true }).fill("12")
   await expect(page.getByRole("button", { name: "Salvar produto" })).toBeEnabled()
   await page.getByRole("button", { name: "Salvar produto" }).click()
@@ -289,7 +289,7 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   await page.getByRole("region", { name: /Notifications/ }).getByRole("button", { name: "Cadastrar outro" }).click()
   await expect(page).toHaveURL(/\/cadastro\/novo$/)
   const p = await sim.one("select nome_grade, grade_cor, detalhes from cadastro_produtos")
-  expect(p).toMatchObject({ nome_grade: "Formato", grade_cor: "Pedra", detalhes: { fecho: "Tarraxa", altura_mm: 12 } })
+  expect(p).toMatchObject({ nome_grade: "Formato", grade_cor: "Pedra", detalhes: { altura_mm: 12 } })
   const vars = (await sim.banco.query("select codigo, codigo_cor, tamanho from cadastro_variacoes order by ordem")).rows
   expect(vars).toEqual([
     { codigo: "BR-1-ON-RD", codigo_cor: "ON", tamanho: "Redondo" }, { codigo: "BR-1-ON-GT", codigo_cor: "ON", tamanho: "Gota" },
@@ -306,15 +306,17 @@ test("detalhes do pingente e das outras categorias; trocar o tipo limpa o que n�
   const tipo = (n) => page.getByRole("radiogroup", { name: "Tipo de peça" }).getByRole("radio", { name: n })
   await tipo("Anel").click()
   await page.getByRole("button", { name: "Adicionar variação" }).click()
-  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho/ }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho Medida/ }).click()
   await gaveta(page, "Tamanho").getByRole("button", { name: "N°14", exact: true }).click()
   await gaveta(page, "Tamanho").getByRole("button", { name: "Pronto (1)" }).click()
   await expect(page.getByRole("group", { name: "Variação Tamanho" })).toContainText("N°14")
   await tipo("Colar").click() // colar não tem "Tamanho": a variação sai
   await expect(page.getByRole("group", { name: "Variação Tamanho" })).toHaveCount(0)
   await expect(page.getByLabel("Extensor")).toBeVisible()
+  await expect(page.getByLabel("Pingente: espessura")).toBeVisible()
   await tipo("Corrente").click()
-  await expect(page.getByRole("radiogroup", { name: "Modelo" }).getByRole("radio", { name: "Veneziana" })).toBeVisible()
+  await expect(page.getByRole("radiogroup", { name: "Modelo" })).toHaveCount(0) // o modelo já vai no nome
+  await expect(page.getByLabel("Espessura", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Adicionar variação" }).click()
   await expect(gaveta(page, "Que variação?").getByRole("button", { name: /^Cor|^Pedra/ })).toHaveCount(0) // corrente não varia por cor
   await page.keyboard.press("Escape")

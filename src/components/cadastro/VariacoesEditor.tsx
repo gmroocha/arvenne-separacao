@@ -1,5 +1,5 @@
 import { useState, type ComponentType } from "react"
-import { Baby, ChevronDown, ChevronLeft, ChevronRight, Gem, MoveHorizontal, Minus, Palette, PenLine, Pencil, Plus, Ruler, Trash2, X } from "lucide-react"
+import { Baby, ChevronDown, Diamond, ChevronLeft, ChevronRight, Gem, MoveHorizontal, Minus, Palette, PenLine, Pencil, Plus, Ruler, Trash2, X } from "lucide-react"
 import { Chips } from "@/components/cadastro/Chips"
 import RespDialog from "@/components/RespDialog"
 import { Badge } from "@/components/ui/badge"
@@ -15,7 +15,7 @@ import {
 } from "@/lib/cadastro"
 import { cn } from "@/lib/utils"
 
-const ICONES: Record<Tipo, ComponentType> = { Tamanho: Ruler, Comprimento: MoveHorizontal, Espessura: Minus, Cor: Palette, Pedra: Gem, Criança: Baby, Personalizada: PenLine }
+const ICONES: Record<Tipo, ComponentType> = { Tamanho: Ruler, Comprimento: MoveHorizontal, Espessura: Minus, Cor: Palette, Pedra: Gem, "Tamanho da pedra": Diamond, Criança: Baby, Personalizada: PenLine }
 
 // Grupo sem valor (ou personalizada sem nome) não fica na grade.
 const vazia = (g: Grade): Grade => ({ ...g, grupos: g.grupos.filter((x) => x.itens.length > 0 && nomeDoGrupo(x)) })

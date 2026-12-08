@@ -39,7 +39,7 @@ export const CATEGORIAS = [
 // As variações são o cruzamento de todos os grupos. Cada valor tem um código; o banco monta o código final da variação.
 export const MAX_GRUPOS = 4
 export type TipoCor = "Cor" | "Pedra"
-export type TipoMedida = "Tamanho" | "Comprimento" | "Espessura" | "Criança" | "Personalizada" // Personalizada: nome livre, código obrigatório
+export type TipoMedida = "Tamanho" | "Comprimento" | "Espessura" | "Tamanho da pedra" | "Criança" | "Personalizada" // Personalizada: nome livre, código obrigatório
 export type Tipo = TipoCor | TipoMedida
 export const ehTipoCor = (t: Tipo): t is TipoCor => t === "Cor" || t === "Pedra"
 
@@ -53,17 +53,18 @@ const LIVRE = op([])
 
 // Tabela aprovada em 08/12/2026 (a mesma que a Olist usa; piercing e guia de medidas também). Conjunto não tem medida (kit com corrente
 // fica para o lote de kits).
+const PEDRA_MM = op(mm(2, 3, 4, 5, 6, 8, 10, 12), mm(3, 4, 5, 6, 8))
 const MEDIDAS: Record<string, Partial<Record<TipoMedida, Opcoes>>> = {
-  ANEL: { Tamanho: op(anel, ["N°14", "N°16", "N°18", "N°20", "N°22"]) },
-  BRINCO: { Tamanho: op(mm(4, 6, 8, 10, 12)) },
-  COLAR: { Comprimento: op(cm) },
+  ANEL: { Tamanho: op(anel, ["N°14", "N°16", "N°18", "N°20", "N°22"]), "Tamanho da pedra": PEDRA_MM },
+  BRINCO: { Tamanho: op(mm(4, 6, 8, 10, 12)), "Tamanho da pedra": PEDRA_MM },
+  COLAR: { Comprimento: op(cm), "Tamanho da pedra": PEDRA_MM },
   CORRENTE: { Comprimento: op(cm), Espessura: op(ESPESSURA) },
   PULSEIRA: { Espessura: op(ESPESSURA) },
   TORNOZELEIRA: { Espessura: op(ESPESSURA) },
-  PINGENTE: { Tamanho: op(["P", "M", "G"]), Criança: op(["Menino", "Menina"]) },
-  PIERCING: { Espessura: op(["0,8mm", "1mm", "1,2mm"]), Tamanho: op(mm(6, 8, 10)) },
-  CONJUNTO: {},
-  OUTRO: { Tamanho: LIVRE, Comprimento: op(cm), Espessura: op(ESPESSURA), Criança: op(["Menino", "Menina"]) },
+  PINGENTE: { Tamanho: op(["P", "M", "G"]), "Tamanho da pedra": PEDRA_MM, Criança: op(["Menino", "Menina"]) },
+  PIERCING: { Espessura: op(["0,8mm", "1mm", "1,2mm"]), Tamanho: op(mm(6, 8, 10)), "Tamanho da pedra": PEDRA_MM },
+  CONJUNTO: { "Tamanho da pedra": PEDRA_MM },
+  OUTRO: { Tamanho: LIVRE, Comprimento: op(cm), Espessura: op(ESPESSURA), "Tamanho da pedra": PEDRA_MM, Criança: op(["Menino", "Menina"]) },
 }
 const SEM_COR = new Set(["CORRENTE"])
 
@@ -78,6 +79,7 @@ export const EXPLICACAO_TIPO: Record<Tipo, string> = {
   Tamanho: "Medida da peça (aro, mm, P, M, G)",
   Comprimento: "Tamanho da corrente, em cm",
   Espessura: "Grossura, em mm",
+  "Tamanho da pedra": "A pedra muda de tamanho, em mm",
   Criança: "Menino ou menina",
   Personalizada: "Outra variação, com o nome e o código que você escolher",
 }
@@ -92,7 +94,7 @@ export const gradeVazia = (): Grade => ({ grupos: [], removidas: [] })
 
 const semAcento = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()
 export const nomeDoGrupo = (g: Pick<Grupo, "tipo" | "nome">) => (g.tipo === "Personalizada" ? g.nome.trim() : g.tipo)
-const TIPOS_FIXOS: Record<string, Tipo> = { cor: "Cor", pedra: "Pedra", tamanho: "Tamanho", comprimento: "Comprimento", espessura: "Espessura", crianca: "Criança" }
+const TIPOS_FIXOS: Record<string, Tipo> = { cor: "Cor", pedra: "Pedra", tamanho: "Tamanho", comprimento: "Comprimento", espessura: "Espessura", "tamanho da pedra": "Tamanho da pedra", crianca: "Criança" }
 // O nome é de um grupo fixo (sem diferenciar maiúscula nem acento) ou de uma personalizada.
 export const tipoDoNome = (nome: string): Tipo => TIPOS_FIXOS[semAcento(nome)] ?? "Personalizada"
 
@@ -104,12 +106,14 @@ export function tiposQueCabem(categoria: string, g: Grade): Tipo[] {
 }
 
 // Ordem do código e do rótulo da variação (a mesma do banco): Pedra, Cor, personalizadas, medidas. Dentro de cada uma, a ordem da grade.
-const RANK: Record<Tipo, number> = { Pedra: 1, Cor: 2, Personalizada: 3, Tamanho: 4, Comprimento: 4, Espessura: 4, Criança: 4 }
+const RANK: Record<Tipo, number> = { Pedra: 1, Cor: 2, Personalizada: 3, Tamanho: 4, Comprimento: 4, Espessura: 4, "Tamanho da pedra": 4, Criança: 4 }
 const emOrdemDeCodigo = <T extends { tipo: Tipo }>(xs: T[]): T[] =>
   xs.map((x, i) => [x, i] as const).sort((a, b) => RANK[a[0].tipo] - RANK[b[0].tipo] || a[1] - b[1]).map(([x]) => x)
 
 // Variação por pedra? Define `grade_cor` do produto (o que a cor da variação guarda nas colunas antigas) e some o campo Pedras dos detalhes.
 export const variaPorPedra = (g: Grade) => g.grupos.some((x) => x.tipo === "Pedra")
+// Variação por tamanho da pedra: o detalhe "Tamanho da pedra" some (cada variação já diz o seu).
+export const variaPorTamanhoPedra = (g: Grade) => g.grupos.some((x) => x.tipo === "Tamanho da pedra")
 export const gradeCorDe = (g: Grade): TipoCor => (variaPorPedra(g) && !g.grupos.some((x) => x.tipo === "Cor") ? "Pedra" : "Cor")
 // Nome que a Olist usa para a variação: o primeiro grupo que não é cor nem pedra (medida ou personalizada); sem ele, Tamanho.
 export const nomeGradeDe = (g: Grade) => nomeDoGrupo(g.grupos.find((x) => !ehTipoCor(x.tipo)) ?? { tipo: "Tamanho", nome: "" }) || "Tamanho"
@@ -232,7 +236,7 @@ export function gradeDeVariacoes(vars: VariacaoSalva[], produto: { categoria: st
         gr = { tipo, nome: tipo === "Personalizada" ? a.grupo : "", itens: [] }
         grupos.push(gr)
       }
-      if (!gr.itens.some((i) => minusculo(i.valor) === minusculo(a.valor))) gr.itens.push({ valor: a.valor, codigo: tipo === "Tamanho" || tipo === "Comprimento" || tipo === "Espessura" || tipo === "Criança" ? "" : a.codigo })
+      if (!gr.itens.some((i) => minusculo(i.valor) === minusculo(a.valor))) gr.itens.push({ valor: a.valor, codigo: tipo === "Tamanho" || tipo === "Comprimento" || tipo === "Espessura" || tipo === "Tamanho da pedra" || tipo === "Criança" ? "" : a.codigo })
     }
   }
   const base: Grade = { grupos, removidas: [] }

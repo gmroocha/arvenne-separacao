@@ -1087,3 +1087,15 @@ test('v3: as funções de apoio só abrem para a equipe; a função que monta a 
   await recusa(() => salvar(comAtributos([{ atributos: [at('Cor', 'Safira')] }])), /Só a equipe/)
   await db.exec('reset role')
 })
+
+// Ajustes de 08/12/2026 (migration 20261210100000): variação Tamanho da pedra, detalhes novos e a cor Cereja.
+test('ajustes: "Tamanho da pedra" é medida (código pela regra das medidas, no fim); espessura do aro e do pingente; Cereja', async () => {
+  await ana()
+  const id = await salvar(comAtributos(['4mm', '6mm'].map((t) => ({ atributos: [at('Tamanho da pedra', t), at('Cor', 'Safira'), at('Tamanho', 'N°14')] })), { codigo: 'AN340' }))
+  const cods = await codigosDe(id)
+  expect(new Set(cods)).toEqual(new Set(['AN340-SF-4MM-14', 'AN340-SF-6MM-14']))
+  expect(await personalizadas()).toEqual([]) // não virou personalizada
+  expect(await limpar({ espessura_aro_mm: '1,8', pingente_espessura_mm: 2 })).toEqual({ espessura_aro_mm: 1.8, pingente_espessura_mm: 2 })
+  const cereja = await one("select nome, sigla from cadastro_cores where ativo and not pedra and nome in ('Cereja', 'Granada')")
+  expect(cereja).toEqual({ nome: 'Cereja', sigla: 'CE' })
+})

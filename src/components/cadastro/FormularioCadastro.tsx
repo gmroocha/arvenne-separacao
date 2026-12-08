@@ -21,7 +21,7 @@ import { blingBuscarProduto } from "@/lib/bling"
 import {
   atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
-  useSalvarCadastro, variaPorPedra, type Grade, type ProdutoAberto,
+  useSalvarCadastro, variaPorPedra, variaPorTamanhoPedra, type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
 import { detalhesParaEnvio, detalhesParaTela, localizacaoCompleta, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 import { numeroParaTexto } from "@/lib/formato"
@@ -88,6 +88,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const multInvalido = !!mult.trim() && (multNumero == null || multNumero <= 0)
   const enviando = fotos.some((f) => f?.enviando)
   const porPedra = variaPorPedra(grade)
+  const porTamanhoPedra = variaPorTamanhoPedra(grade)
   const temConfira = (linhas.length > 0 && grade.grupos.length > 0) || tiradas.length > 0
   const n0 = temConfira ? 7 : 6 // número do último passo antes da Localização
 
@@ -133,7 +134,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
   // Cada variação precisa de um código final: o banco devolve null quando falta o de alguma cor, pedra ou personalizada.
   const semCodigo = previaPronta ? linhas.find((l) => !previa.codigoDe(l.chave)) : undefined
-  const det = detalhesParaEnvio(categoria, porPedra, detalhes)
+  const det = detalhesParaEnvio(categoria, porPedra, detalhes, porTamanhoPedra)
   const propriosRuins = linhas.some((l) => proprios[l.id]?.trim() && (lerDecimal(proprios[l.id]) ?? 0) <= 0)
   const falta = !codigo.trim() ? "Informe o código."
     : !nome.trim() ? "Informe o nome."
@@ -264,7 +265,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         </Secao>
 
         <Secao n={n0 + 2} titulo="Detalhes técnicos" acao={<GuiaMedidas categoria={categoria} />}>
-          <DetalhesTecnicos categoria={categoria} variaPorPedra={porPedra} valor={detalhes} aoMudar={setDetalhes} cores={cores.data ?? []} />
+          <DetalhesTecnicos categoria={categoria} variaPorPedra={porPedra} variaPorTamanhoPedra={porTamanhoPedra} valor={detalhes} aoMudar={setDetalhes} cores={cores.data ?? []} />
         </Secao>
 
         <Secao n={n0 + 3} titulo="Observação">

@@ -9,8 +9,8 @@ import { camposDe, gruposDePedras, pedrasDe, textoDe, type DetalhesTexto } from 
 
 // Detalhes técnicos, tudo opcional. Medidas em campos com sufixo (mm, cm, g), duas por linha; fecho e modelo em chips de escolha
 // única; pedras em grupos que abrem e fecham (várias marcáveis); "Ajustável" num interruptor. Os campos mudam com o tipo de peça; Pedra some quando a peça varia por pedra.
-export default function DetalhesTecnicos({ categoria, variaPorPedra, valor, aoMudar, cores = [] }: { categoria: string; variaPorPedra: boolean; valor: DetalhesTexto; aoMudar: (v: DetalhesTexto) => void; cores?: CorLista[] }) {
-  const campos = camposDe(categoria, variaPorPedra)
+export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTamanhoPedra = false, valor, aoMudar, cores = [] }: { categoria: string; variaPorPedra: boolean; variaPorTamanhoPedra?: boolean; valor: DetalhesTexto; aoMudar: (v: DetalhesTexto) => void; cores?: CorLista[] }) {
+  const campos = camposDe(categoria, variaPorPedra, variaPorTamanhoPedra)
   const set = (chave: string, v: string) => aoMudar({ ...valor, [chave]: v })
   // Zircônia, Moissanite e Vidro são três grupos no banco, mas uma gaveta só na tela.
   const grupos = gruposDePedras(cores).reduce<{ grupo: string; pedras: string[] }[]>((acc, g) => {
