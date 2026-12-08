@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Cadastro v2, tela (09/12/2026) — migration NÃO aplicada (`20261209090000_cadastro_v2.sql`); a tela só funciona depois dela
+## Cadastro v2, tela (09/12/2026) — no ar (migration `20261209090000_cadastro_v2.sql` aplicada)
 
 - **Lista** (`/cadastro`, `ListaCadastros.tsx`): busca por código ou nome, filtro de situação (chips), itens por dia (Hoje, Ontem, dd/mm) com miniatura da 1ª foto de referência, 30 por vez ("Ver mais"). Celular: botão "Cadastrar produto" fixo no rodapé; PC: no topo. Peça de outra pessoa abre só para ver (campos desligados, sem Salvar).
 - **Formulário** (`/cadastro/novo`, `/cadastro/:id`, `FormularioCadastro.tsx`), ordem: 1 Fotos, 2 Código (busca no Bling e preenche nome e multiplicador se a pessoa ainda não mexeu), 3 Tipo de peça, 4 Variações, 5 Nome, 6 Multiplicador, 7 Confira as variações (só com variação), 8 Detalhes técnicos, 9 Observação. Sair com mudanças pergunta; ao salvar volta à lista com toast "Cadastrar outro".
@@ -11,7 +11,7 @@
 - Testes: `tests/e2e/cadastro.spec.mjs` (7, celular e PC; câmera falsa do Chromium), `tests/unidade/cadastroGrade.test.ts` (13). Capturas em `capturas/` (ignorada pelo git).
 - Pendências: foto de IA na miniatura (Fase 2); kits de conjunto em lote.
 
-## Cadastro v2, parte do banco (09/12/2026) — migration NÃO aplicada (`20261209090000_cadastro_v2.sql`)
+## Cadastro v2, parte do banco (09/12/2026) — migration aplicada (`20261209090000_cadastro_v2.sql`)
 
 - **Tela ainda não feita** (próximo passo, outro agente; plano em `~/.claude/plans/optimized-stirring-mountain-of-*.md`). Esta entrega é só o banco.
 - **`cadastro_cores`** (nome único sem acento/maiúscula, `sigla` 2 letras única, `pedra`, `ordem`, `ativo`; 16 pedras + 15 cores de partida; equipe lê, gestor escreve, sem DELETE). Sugestão de código da cor = código do pai + "-" + sigla (AN3543-VM; com tamanho AN3543-VM-14).
