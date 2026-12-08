@@ -357,6 +357,7 @@ type Adicoes = {
         corrente_kit_id: string | null
         multiplicador_proprio: number | null
         atributos: Json
+        detalhes: Json
       }
       Insert: {
         id?: string
@@ -371,6 +372,7 @@ type Adicoes = {
         corrente_kit_id?: string | null
         multiplicador_proprio?: number | null
         atributos?: Json
+        detalhes?: Json
       }
       Update: {
         id?: string
@@ -385,6 +387,7 @@ type Adicoes = {
         corrente_kit_id?: string | null
         multiplicador_proprio?: number | null
         atributos?: Json
+        detalhes?: Json
       }
       Relationships: []
     }
@@ -1019,6 +1022,7 @@ type Adicoes = {
         multiplicador: number | null
         multiplicador_proprio: number | null
         atributos: Json | null
+        detalhes: Json | null
       }
       Relationships: []
     }
