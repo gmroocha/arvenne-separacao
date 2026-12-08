@@ -130,32 +130,36 @@ function BrincoPerfil({ cx, cy, s, t }: { cx: number; cy: number; s: number; t: 
 }
 
 function Anel({ m }: P) {
-  const cx = 70, cy = 62, s = 1.2, ox = 250, oy = 112
+  const cx = 160, cy = 72, s = 2, ay = 75, by = 93, oy = 270
+  const faixa = (x0: number, x1: number, quebra: number) => (
+    <g>
+      <line x1={x0} y1={ay} x2={x1} y2={ay} /><line x1={x0} y1={by} x2={x1} y2={by} />
+      <path d={`M${quebra} ${ay} L${quebra + 4} ${ay + 6} L${quebra - 4} ${by - 6} L${quebra} ${by}`} />
+      <Granitos pts={reta(Math.min(x0, x1) + 12, 84, Math.max(x0, x1) - 12, 84, 7)} />
+    </g>
+  )
   return (
     <>
-      {/* de frente: pedra gota com halo e o aro descendo pelos lados, com fileira de granitos */}
+      {/* de cima: pedra gota com halo e a faixa do aro saindo para os lados (cortada com linha de ruptura) */}
       <PedraGota cx={cx} cy={cy} s={s} />
-      {[[22, 40], [100, 118]].map(([a, b]) => (
-        <g key={a}>
-          <line x1={a} y1={70} x2={a} y2={166} /><line x1={b} y1={70} x2={b} y2={166} />
-          <Granitos pts={reta((a + b) / 2, 80, (a + b) / 2, 160, 9)} />
-        </g>
-      ))}
-      {/* de lado: aro (dois círculos) e a cabeça da pedra no alto */}
-      <circle cx={ox} cy={oy} r={54} /><circle cx={ox} cy={oy} r={42} />
-      <path d={`M${ox - 17} 58 L${ox - 11} 33 L${ox + 11} 33 L${ox + 17} 58`} /><line x1={ox - 14} y1={46} x2={ox + 14} y2={46} strokeWidth={0.75} />
-      <path d={`M${ox - 6} 33 L${ox - 8} 58 M${ox + 6} 33 L${ox + 8} 58`} strokeWidth={0.75} />
-      {/* linhas de construção entre as duas vistas */}
-      <Guia x1={112} y1={33} x2={ox - 14} y2={33} /><Guia x1={118} y1={58} x2={ox - 19} y2={58} /><Guia x1={118} y1={166} x2={ox - 4} y2={166} />
-      {/* A: largura do aro */}
-      <Guia x1={22} y1={166} x2={22} y2={182} /><Guia x1={40} y1={166} x2={40} y2={182} />
-      <Cota m={m} x1={22} y1={182} x2={40} y2={182} fora /><Marca x={62} y={182} l="A" />
-      {/* B: espessura do aro */}
-      <Cota m={m} x1={ox - 54} y1={oy} x2={ox - 42} y2={oy} fora /><Marca x={ox - 80} y={oy} l="B" />
+      {faixa(40, 116, 40)}{faixa(204, 280, 280)}
+      {/* A: largura do aro = distância entre as duas linhas da faixa */}
+      <Guia x1={44} y1={ay} x2={14} y2={ay} /><Guia x1={44} y1={by} x2={14} y2={by} />
+      <Cota m={m} x1={22} y1={ay} x2={22} y2={by} fora /><Marca x={22} y={122} l="A" />
       {/* C: tamanho da pedra */}
-      <Guia x1={cx - 14 * s} y1={102} x2={cx - 14 * s} y2={132} /><Guia x1={cx + 14 * s} y1={102} x2={cx + 14 * s} y2={132} />
-      <Cota m={m} x1={cx - 14 * s} y1={128} x2={cx + 14 * s} y2={128} /><Marca x={cx} y={142} l="C" />
-      <Legenda x={70} y={206}>de frente</Legenda><Legenda x={ox} y={206}>de lado</Legenda>
+      <Guia x1={cx - 14 * s} y1={126} x2={cx - 14 * s} y2={144} /><Guia x1={cx + 14 * s} y1={126} x2={cx + 14 * s} y2={144} />
+      <Cota m={m} x1={cx - 14 * s} y1={140} x2={cx + 14 * s} y2={140} /><Marca x={cx + 44} y={140} l="C" />
+      {/* de frente: aro (dois círculos) e a cabeça da pedra (cesto, coroa e pavilhão) no alto */}
+      <circle cx={cx} cy={oy} r={58} /><circle cx={cx} cy={oy} r={46} />
+      <path d={`M${cx - 14} ${oy - 58} L${cx - 10} ${oy - 78} M${cx + 14} ${oy - 58} L${cx + 10} ${oy - 78}`} />
+      <path d={`M${cx - 12} ${oy - 78} L${cx - 6} ${oy - 94} H${cx + 6} L${cx + 12} ${oy - 78} Z`} />
+      <path d={`M${cx - 3} ${oy - 94} L${cx - 4} ${oy - 78} M${cx + 3} ${oy - 94} L${cx + 4} ${oy - 78}`} strokeWidth={0.75} />
+      <path d={`M${cx - 10} ${oy - 78} L${cx} ${oy - 63} L${cx + 10} ${oy - 78}`} />
+      {/* linha de construção: o centro da pedra nas duas vistas */}
+      <Guia x1={cx} y1={146} x2={cx} y2={oy - 100} />
+      {/* B: espessura do aro */}
+      <Cota m={m} x1={cx - 58} y1={oy} x2={cx - 46} y2={oy} fora /><Marca x={cx - 84} y={oy} l="B" />
+      <Legenda x={50} y={172}>de cima</Legenda><Legenda x={160} y={350}>de frente</Legenda>
     </>
   )
 }
@@ -297,7 +301,7 @@ function Conjunto({ m }: P) {
   const pTop = r1(centroPassante(pcy, s) - 8), pBase = baseGota(pcy, s), pe = r1(pcx - ladoGota(s)), pd = r1(pcx + ladoGota(s))
   const bTop = topoBrinco(bcy, s), bBase = baseGota(bcy, s), be = r1(bcx - ladoGota(s)), bd = r1(bcx + ladoGota(s))
   return (
-    <>
+    <g transform="translate(0 -36)">
       <PingenteFrente cx={pcx} cy={pcy} s={s} />
       <Guia x1={pcx - 12} y1={pTop} x2={34} y2={pTop} /><Guia x1={pcx - 6} y1={pBase} x2={34} y2={pBase} />
       <Cota m={m} x1={38} y1={pTop} x2={38} y2={pBase} /><Marca x={38} y={r1((pTop + pBase) / 2)} l="A" />
@@ -309,7 +313,7 @@ function Conjunto({ m }: P) {
       <Guia x1={be} y1={bcy + 8} x2={be} y2={168} /><Guia x1={bd} y1={bcy + 8} x2={bd} y2={168} />
       <Cota m={m} x1={be} y1={164} x2={bd} y2={164} /><Marca x={bcx} y={164} l="B" />
       <Legenda x={pcx} y={194}>pingente</Legenda><Legenda x={bcx} y={194}>brinco</Legenda>
-    </>
+    </g>
   )
 }
 
@@ -348,10 +352,10 @@ const PINGENTE_CAMPOS: [string, string][] = [
 // Piercing não tem guia (o botão "Como medir" nem aparece).
 const GUIAS: Record<string, Guiado> = {
   ANEL: {
-    desenho: (p) => <Anel {...p} />, altura: 214,
+    desenho: (p) => <Anel {...p} />, altura: 358,
     campos: [
-      ["Largura do aro", "olhando o anel de frente, de uma borda à outra da faixa do aro, com paquímetro (em mm)."],
-      ["Espessura do aro", "olhando de lado, a grossura do metal (a diferença entre o círculo de fora e o de dentro) (em mm)."],
+      ["Largura do aro", "olhando o anel de cima, de uma borda à outra da faixa do aro, com paquímetro (em mm)."],
+      ["Espessura do aro", "olhando de frente, a grossura do metal (a diferença entre o círculo de fora e o de dentro) (em mm)."],
       ["Tamanho da pedra", "de ponta a ponta da pedra, na parte mais larga (em mm)."],
     ],
   },
@@ -373,7 +377,7 @@ const GUIAS: Record<string, Guiado> = {
   PINGENTE: { desenho: (p) => <Pingente {...p} />, altura: 208, campos: PINGENTE_CAMPOS },
   BERLOQUE: { desenho: (p) => <Pingente {...p} />, altura: 208, campos: PINGENTE_CAMPOS },
   CONJUNTO: {
-    desenho: (p) => <Conjunto {...p} />, altura: 202,
+    desenho: (p) => <Conjunto {...p} />, altura: 164,
     campos: [["Pingente: altura e largura", "meça só o pingente: altura do alto à base, largura no ponto mais largo (em mm)."], ["Brinco: altura e largura", "meça um brinco só, do mesmo jeito (em mm)."]],
   },
   OUTRO: { desenho: (p) => <Outro {...p} />, altura: 210, campos: [["Altura", "da base ao ponto mais alto (em mm)."], ["Largura", "de um lado ao outro, no ponto mais largo (em mm)."], ["Espessura", "o quanto a peça é grossa, de perfil (em mm)."]] },
