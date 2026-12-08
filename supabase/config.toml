@@ -6,3 +6,7 @@ verify_jwt = false
 # catalogo-sync também é chamado pelo agendamento (pg_cron) com o CRON_SECRET; o código confere quem chama.
 [functions.catalogo-sync]
 verify_jwt = false
+
+# olist também é chamado pelo agendamento (pg_cron, ação sincronizar) com o CRON_SECRET; o código confere quem chama.
+[functions.olist]
+verify_jwt = false

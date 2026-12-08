@@ -514,6 +514,60 @@ type Adicoes = {
       }
       Relationships: []
     }
+    olist_produtos: {
+      Row: {
+        codigo: string
+        codigo_original: string
+        nome: string
+        situacao: string
+        tipo: string
+        id_olist: string
+        atualizado_em: string
+        sumiu_em: string | null
+      }
+      Insert: {
+        codigo: string
+        codigo_original: string
+        nome?: string
+        situacao?: string
+        tipo?: string
+        id_olist?: string
+        atualizado_em?: string
+        sumiu_em?: string | null
+      }
+      Update: {
+        codigo?: string
+        codigo_original?: string
+        nome?: string
+        situacao?: string
+        tipo?: string
+        id_olist?: string
+        atualizado_em?: string
+        sumiu_em?: string | null
+      }
+      Relationships: []
+    }
+    olist_sincronizacao: {
+      Row: {
+        id: boolean
+        ultima_em: string | null
+        total: number
+        erro: string | null
+      }
+      Insert: {
+        id?: boolean
+        ultima_em?: string | null
+        total?: number
+        erro?: string | null
+      }
+      Update: {
+        id?: boolean
+        ultima_em?: string | null
+        total?: number
+        erro?: string | null
+      }
+      Relationships: []
+    }
     pecas_clube: {
       Row: {
         id: string
@@ -1167,6 +1221,7 @@ type Adicoes = {
     cadastro_codigo_variacao: { Args: { codigo_pai: string | null; codigo_cor: string | null; tamanho: string | null; categoria: string | null }; Returns: string | null }
     cadastro_detalhes_limpar: { Args: { d: Json | null }; Returns: Json | null }
     cadastro_excluir: { Args: { p_id: string | null }; Returns: undefined | null }
+    cadastro_olist_conferir: { Args: { codigos: (string)[] | null; familias: (string)[] | null }; Returns: Json | null }
     cadastro_ordem_grupo: { Args: { tipo: string | null }; Returns: number | null }
     cadastro_preco: { Args: { multiplicador: number | null }; Returns: { venda: number | null; custo: number | null }[] }
     cadastro_previa: { Args: { dados: Json | null }; Returns: Json | null }
@@ -1209,6 +1264,7 @@ type Adicoes = {
     responsavel_padrao_de: { Args: { p_etapa: string | null }; Returns: string | null }
     responsavel_sugerido: { Args: { p_pedido: string | null; p_etapa: string | null; p_item?: string | null }; Returns: string | null }
     rotulo_motivo: { Args: { p_motivo: string | null }; Returns: string | null }
+    sincronizar_olist_agendado: { Args: Record<PropertyKey, never>; Returns: number | null }
     somar_pedido: { Args: { p_pedido: string | null; p_principal: string | null }; Returns: undefined | null }
     sou_sistema: { Args: Record<PropertyKey, never>; Returns: boolean | null }
     termometro_etapa: { Args: { p_status: string | null; p_horas: number | null }; Returns: string | null }

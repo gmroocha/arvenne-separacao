@@ -4,26 +4,50 @@
 //     `familias` (o código do produto): acha também XXX-PAI, XXX-AMA etc. no catálogo inteiro (a pesquisa da Olist só acha o código exato).
 //     Diz quais códigos JÁ EXISTEM na Olist (ativos ou inativos, pai, variação ou simples). O cadastro de produtos bloqueia o
 //     salvar se algum existe ou se algum não pôde ser conferido (`falhas`). Não grava nada em lugar nenhum.
+//     Com a tabela `olist_produtos` sincronizada há menos de 30 min, família e variações saem dela e só o código do pai vai ao vivo.
+//     `ao_vivo: true` força tudo ao vivo (usado ao salvar).
+//   sincronizar (só o agendamento, com x-cron-secret igual ao CRON_SECRET, ou o gestor): lê o catálogo da Olist e atualiza
+//     `olist_produtos` (código que sumiu ganha sumiu_em; nada é apagado). Se a Olist falhar, a tabela fica como estava.
 // Segredo (só no painel do Supabase): OLIST_TOKEN.
 
-import { comoUsuario, cors, json } from "../_shared/http.ts"
-import { conferirCodigos, ErroOlist, normalizar, type FetchFn } from "../_shared/olist.ts"
+import { admin, comoUsuario, cors, json } from "../_shared/http.ts"
+import { ErroOlist, normalizar, type FetchFn } from "../_shared/olist.ts"
+import { conferirComTabela, sincronizarCatalogo, type BancoOlist } from "../_shared/olist-tabela.ts"
 
 const f: FetchFn = (url, init) => fetch(url, init)
 export const MAX_CODIGOS = 100
+
+// Escrita na tabela local: só aqui, com service_role (o app não grava).
+function bancoOlist(): BancoOlist {
+  const sb = admin()
+  const ok = (r: { error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message) }
+  return {
+    gravarLote: async (linhas) => ok(await sb.from("olist_produtos").upsert(linhas, { onConflict: "codigo" })),
+    marcarSumidos: async (antesDe) => ok(await sb.from("olist_produtos").update({ sumiu_em: new Date().toISOString() }).is("sumiu_em", null).lt("atualizado_em", antesDe)),
+    gravarSincronizacao: async (s) => ok(await sb.from("olist_sincronizacao").update(s).eq("id", true)),
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors })
   if (req.method !== "POST") return json({ erro: "Método não permitido" }, 405)
 
+  const segredo = Deno.env.get("CRON_SECRET")
+  const doAgendamento = !!segredo && req.headers.get("x-cron-secret") === segredo
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "")
-  if (!jwt) return json({ erro: "Entre no app para fazer isso." }, 401)
+  if (!jwt && !doAgendamento) return json({ erro: "Entre no app para fazer isso." }, 401)
   const eu = comoUsuario(req)
-  const { data: gestor, error: erroGestor } = await eu.rpc("sou_gestor")
+  const { data: gestor, error: erroGestor } = doAgendamento ? { data: true, error: null } : await eu.rpc("sou_gestor")
   if (erroGestor) return json({ erro: "Entre no app para fazer isso." }, 401)
 
   try {
-    const corpo = (await req.json().catch(() => ({}))) as { acao?: string; codigos?: unknown; familias?: unknown }
+    const corpo = (await req.json().catch(() => ({}))) as { acao?: string; codigos?: unknown; familias?: unknown; ao_vivo?: unknown }
+    if (corpo.acao === "sincronizar") {
+      if (!doAgendamento && gestor !== true) return json({ erro: "Só o gestor pode fazer isso." }, 403)
+      const tk = Deno.env.get("OLIST_TOKEN")
+      if (!tk) return json({ erro: "Falta o segredo OLIST_TOKEN no painel do Supabase (Edge Functions > Secrets)." }, 500)
+      return json({ ok: true, ...(await sincronizarCatalogo(f, tk, bancoOlist())) })
+    }
     if (corpo.acao !== "conferir_codigos") return json({ erro: "Ação desconhecida." }, 400)
     // Aberta a toda a equipe, mas só a quem é da equipe: login sem cadastro no Time não passa.
     if (gestor !== true) {
@@ -39,7 +63,12 @@ Deno.serve(async (req) => {
     if ([...codigos, ...familias].some((c) => c.length > 60)) return json({ erro: "Código grande demais." }, 400)
     const token = Deno.env.get("OLIST_TOKEN")
     if (!token) return json({ erro: "Falta o segredo OLIST_TOKEN no painel do Supabase (Edge Functions > Secrets)." }, 500)
-    return json({ ok: true, ...(await conferirCodigos(f, token, codigos, undefined, familias)) })
+    const tabela = async (cods: string[], fams: string[]) => {
+      const { data, error } = await eu.rpc("cadastro_olist_conferir", { codigos: cods, familias: fams })
+      if (error) throw new Error(error.message)
+      return data as { encontrados: never[]; sincronizado_em: string | null }
+    }
+    return json({ ok: true, ...(await conferirComTabela(f, token, codigos, familias, tabela, { aoVivo: corpo.ao_vivo === true })) })
   } catch (e) {
     if (e instanceof ErroOlist) return json({ erro: e.message }, e.status)
     console.error("olist", e instanceof Error ? e.message : e)
