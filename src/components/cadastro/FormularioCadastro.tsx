@@ -225,7 +225,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         </Secao>
 
         <Secao n={4} titulo="Variações">
-          <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido} codigoSalvo={previa.codigoSalvo} />
+          <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido} />
         </Secao>
 
         <Secao n={5} titulo="Nome">

@@ -129,10 +129,10 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await cap(page, "gaveta-passo1", info)
   await g1.getByRole("button", { name: /^Cor/ }).click()
   const g2 = gaveta(page, "Cores")
-  await g2.getByRole("button", { name: "Azul", exact: true }).click()
-  await g2.getByRole("button", { name: "Vermelho", exact: true }).click()
-  await expect(g2.getByLabel("Código de Azul")).toHaveValue("AN-100-AZ") // sugerido pelo banco: pai + sigla
-  await expect(g2.getByLabel("Código de Vermelho")).toHaveValue("AN-100-VM")
+  await g2.getByRole("button", { name: "Safira", exact: true }).click()
+  await g2.getByRole("button", { name: "Rubi", exact: true }).click()
+  await expect(g2.getByLabel("Código de Safira")).toHaveValue("SF") // a sigla que o banco sugere (o código final é pai + sigla)
+  await expect(g2.getByLabel("Código de Rubi")).toHaveValue("RU")
   await cap(page, "gaveta-passo2-cor", info)
   await g2.getByRole("button", { name: "Pronto (2)" }).click()
   await expect(g2).toBeHidden()
@@ -146,7 +146,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   for (const t of ["N°12", "N°14", "N°16"]) await g4.getByRole("button", { name: t, exact: true }).click()
   await cap(page, "gaveta-passo2-tamanho", info)
   await g4.getByRole("button", { name: "Pronto (3)" }).click()
-  await expect(page.getByRole("group", { name: "Variação Cor" })).toContainText("Azul")
+  await expect(page.getByRole("group", { name: "Variação Cor" })).toContainText("Safira")
   await expect(page.getByRole("group", { name: "Variação Tamanho" })).toContainText("N°12")
   await expect(page.getByRole("button", { name: /Adicionar (outra )?variação/ })).toHaveCount(0) // já tem os dois grupos
   await page.getByRole("group", { name: "Variação Cor" }).scrollIntoViewIfNeeded()
@@ -155,26 +155,26 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   // 7 Confira as variações: 6 linhas com o código vindo do banco, todas × 10.
   await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(6)")
   const linha = (rotulo) => page.getByRole("button", { name: new RegExp(`^${rotulo}`) })
-  await expect(linha("Azul · N°14")).toContainText("AN-100-AZ-14")
-  await expect(linha("Vermelho · N°16")).toContainText("AN-100-VM-16")
-  await expect(linha("Azul · N°14")).toContainText("× 10")
+  await expect(linha("Safira · N°14")).toContainText("AN-100-SF-14")
+  await expect(linha("Rubi · N°16")).toContainText("AN-100-RU-16")
+  await expect(linha("Safira · N°14")).toContainText("× 10")
   // Multiplicador próprio de uma variação.
-  await linha("Azul · N°16").click()
-  const gv = gaveta(page, "AN-100-AZ-16")
+  await linha("Safira · N°16").click()
+  const gv = gaveta(page, "AN-100-SF-16")
   await gv.getByLabel("Multiplicador desta variação").fill("12,5")
   await cap(page, "gaveta-multiplicador", info)
   await gv.getByRole("button", { name: "Pronto", exact: true }).click()
-  await expect(linha("Azul · N°16")).toContainText("× 12,5")
-  await expect(linha("Azul · N°14")).toContainText("× 10")
+  await expect(linha("Safira · N°16")).toContainText("× 12,5")
+  await expect(linha("Safira · N°14")).toContainText("× 10")
   // Tirar uma variação: sai da lista e fica em "Tiradas".
-  await linha("Vermelho · N°12").click()
-  await gaveta(page, "AN-100-VM-12").getByRole("button", { name: "Tirar esta variação" }).click()
+  await linha("Rubi · N°12").click()
+  await gaveta(page, "AN-100-RU-12").getByRole("button", { name: "Tirar esta variação" }).click()
   await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(5)")
   await page.getByRole("button", { name: "Tiradas (1)" }).click()
-  await expect(page.getByText("Vermelho · N°12")).toBeVisible()
-  await page.getByRole("button", { name: "Voltar Vermelho · N°12" }).click()
+  await expect(page.getByText("Rubi · N°12")).toBeVisible()
+  await page.getByRole("button", { name: "Voltar Rubi · N°12" }).click()
   await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(6)")
-  await linha("Vermelho · N°12").scrollIntoViewIfNeeded()
+  await linha("Rubi · N°12").scrollIntoViewIfNeeded()
   await cap(page, "revisao", info)
 
   // 8 Detalhes técnicos do anel.
@@ -199,12 +199,12 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   expect(p.detalhes).toEqual({ pedra: "Zircônia", largura_aro_mm: 3.5, ajustavel: true, peso_g: 2.5 })
   expect(caminhos.every((c) => c.startsWith(`cadastro/${p.id}/`))).toBe(true)
   const vars = (await sim.banco.query("select codigo, codigo_cor, tamanho, multiplicador_proprio::float mp from cadastro_variacoes where excluido_em is null order by ordem")).rows
-  expect(vars.map((v) => v.codigo)).toEqual(["AN-100-AZ-12", "AN-100-AZ-14", "AN-100-AZ-16", "AN-100-VM-12", "AN-100-VM-14", "AN-100-VM-16"])
+  expect(vars.map((v) => v.codigo)).toEqual(["AN-100-SF-12", "AN-100-SF-14", "AN-100-SF-16", "AN-100-RU-12", "AN-100-RU-14", "AN-100-RU-16"])
   expect(vars.map((v) => v.mp)).toEqual([null, null, 12.5, null, null, null])
-  expect(vars[0].codigo_cor).toBe("AN-100-AZ")
+  expect(vars[0].codigo_cor).toBe("AN-100-SF")
   // O banco calcula venda e custo com o multiplicador efetivo (a tela não calcula).
-  const v16 = await sim.one("select preco_venda::float venda from v_cadastro_variacoes where codigo = 'AN-100-AZ-16'")
-  const v14 = await sim.one("select preco_venda::float venda from v_cadastro_variacoes where codigo = 'AN-100-AZ-14'")
+  const v16 = await sim.one("select preco_venda::float venda from v_cadastro_variacoes where codigo = 'AN-100-SF-16'")
+  const v14 = await sim.one("select preco_venda::float venda from v_cadastro_variacoes where codigo = 'AN-100-SF-14'")
   expect(v16.venda).toBeGreaterThan(v14.venda)
 
   // Editar: abre o produto salvo com os dois grupos, o multiplicador próprio e os detalhes.
@@ -212,19 +212,19 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await expect(page.getByRole("heading", { name: "AN-100" })).toBeVisible()
   await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Anel Liso de Prata 925")
   await expect(page.getByLabel("Multiplicador", { exact: true })).toHaveValue("10")
-  await expect(page.getByRole("group", { name: "Variação Cor" })).toContainText("Vermelho")
+  await expect(page.getByRole("group", { name: "Variação Cor" })).toContainText("Rubi")
   await expect(page.getByRole("group", { name: "Variação Tamanho" })).toContainText("N°16")
-  await expect(page.getByRole("button", { name: /^Azul · N°16/ })).toContainText("× 12,5")
-  await expect(page.getByRole("button", { name: /^Azul · N°16/ })).toContainText("AN-100-AZ-16")
+  await expect(page.getByRole("button", { name: /^Safira · N°16/ })).toContainText("× 12,5")
+  await expect(page.getByRole("button", { name: /^Safira · N°16/ })).toContainText("AN-100-SF-16")
   await expect(page.getByRole("radiogroup", { name: "Pedra", exact: true }).getByRole("radio", { name: "Zircônia" })).toBeChecked()
   await expect(page.getByLabel("Largura do aro")).toHaveValue("3,5")
   await expect(page.getByAltText("Foto 3 de referência")).toBeVisible()
-  await page.getByRole("button", { name: /^Vermelho · N°16/ }).click()
-  await gaveta(page, "AN-100-VM-16").getByRole("button", { name: "Tirar esta variação" }).click()
+  await page.getByRole("button", { name: /^Rubi · N°16/ }).click()
+  await gaveta(page, "AN-100-RU-16").getByRole("button", { name: "Tirar esta variação" }).click()
   await page.getByRole("button", { name: "Salvar alterações" }).click()
   await expect(toast(page, "AN-100 salvo")).toBeVisible()
   expect((await sim.one("select count(*)::int n from cadastro_variacoes where excluido_em is null")).n).toBe(5)
-  expect((await sim.one("select multiplicador_proprio::float mp from cadastro_variacoes where codigo = 'AN-100-AZ-16' and excluido_em is null")).mp).toBe(12.5)
+  expect((await sim.one("select multiplicador_proprio::float mp from cadastro_variacoes where codigo = 'AN-100-SF-16' and excluido_em is null")).mp).toBe(12.5)
   expect((await sim.one("select count(*)::int n from cadastro_fotos where excluido_em is null and tipo='referencia'")).n).toBe(3)
 
   // Excluir: some da lista, mas o banco só marca (nada é apagado).
@@ -246,10 +246,14 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   await page.getByRole("button", { name: "Adicionar variação" }).click()
   await gaveta(page, "Que variação?").getByRole("button", { name: /^Pedra/ }).click()
   const g = gaveta(page, "Pedras")
-  await expect(g.getByRole("button", { name: "Azul", exact: true })).toHaveCount(0) // só pedras, sem cores
-  for (const n of ["Ônix", "Pérola"]) await g.getByRole("button", { name: n, exact: true }).click()
-  await expect(g.getByLabel("Código de Ônix")).toHaveValue("BR-1-ON")
-  await g.getByLabel("Código de Pérola").fill("lr-pe-9") // a etiqueta tem código próprio
+  await expect(g.getByRole("button", { name: "Safira", exact: true })).toHaveCount(0) // só pedras, sem cores
+  await g.getByRole("button", { name: "Pedra natural" }).click()
+  await g.getByRole("button", { name: "Ônix", exact: true }).click()
+  await expect(g.getByRole("button", { name: "Pedra natural (1)" })).toBeVisible() // contador do grupo
+  await g.getByRole("button", { name: "Pérola", exact: true }).click()
+  await g.getByRole("button", { name: "Pérola natural", exact: true }).click()
+  await expect(g.getByLabel("Código de Ônix")).toHaveValue("ON")
+  await g.getByLabel("Código de Pérola natural").fill("px") // a etiqueta tem sigla própria
   await g.getByRole("button", { name: "Pronto (2)" }).click()
   await page.getByRole("button", { name: "Adicionar outra variação" }).click()
   const g1 = gaveta(page, "Que variação?")
@@ -258,7 +262,13 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   const gp = gaveta(page, "Variação personalizada")
   await expect(gp.getByRole("button", { name: /^Pronto/ })).toBeDisabled() // sem nome nem valor
   await gp.getByLabel("Nome da variação").fill("Formato")
-  for (const v of ["Redondo", "Gota"]) { await gp.getByLabel("Outro valor").fill(v); await gp.getByRole("button", { name: "Adicionar" }).click() }
+  await gp.getByLabel("Valor", { exact: true }).fill("Redondo")
+  await expect(gp.getByRole("button", { name: "Adicionar", exact: true })).toBeDisabled() // falta o código
+  for (const [v, c] of [["Redondo", "rd"], ["Gota", "gt"]]) {
+    await gp.getByLabel("Valor", { exact: true }).fill(v)
+    await gp.getByLabel("Código", { exact: true }).fill(c)
+    await gp.getByRole("button", { name: "Adicionar", exact: true }).click()
+  }
   await gp.getByRole("button", { name: "Pronto (2)" }).click()
   await expect(page.getByRole("group", { name: "Variação Formato" })).toContainText("Gota")
   // Detalhes: como varia por pedra, o campo Pedra não aparece; o fecho é de escolha única.
@@ -276,7 +286,7 @@ test("brinco por pedra com variação personalizada; pedra some dos detalhes; fe
   const vars = (await sim.banco.query("select codigo_cor, tamanho from cadastro_variacoes order by ordem")).rows
   expect(vars).toEqual([
     { codigo_cor: "BR-1-ON", tamanho: "Redondo" }, { codigo_cor: "BR-1-ON", tamanho: "Gota" },
-    { codigo_cor: "LR-PE-9", tamanho: "Redondo" }, { codigo_cor: "LR-PE-9", tamanho: "Gota" },
+    { codigo_cor: "BR-1-PX", tamanho: "Redondo" }, { codigo_cor: "BR-1-PX", tamanho: "Gota" },
   ])
   expect(sim.bloqueadas).toEqual([])
 })
@@ -353,16 +363,16 @@ test("produto salvo na versão anterior continua abrindo e salvando", async ({ p
   await abrir(page, context, baseURL)
   const p = await sim.one("insert into cadastro_produtos(codigo, nome, categoria, multiplicador, nome_grade) values ('CO-5','Colar Antigo','COLAR',2,'Tamanho') returning id")
   const v = (cor, cc, tam, cod, o) => sim.banco.query("insert into cadastro_variacoes(produto_id, cor, codigo_cor, tamanho, codigo, ordem, preco_venda_proprio) values ($1,$2,$3,$4,$5,$6,$7)", [p.id, cor, cc, tam, cod, o, o === 1 ? 20 : null])
-  await v("Prata", "LR-PR", "45cm", "LR-PR-45", 0)
-  await v("Prata", "LR-PR", "50cm", "LR-PR-50", 1)
-  await v("Dourado", "LR-DO", "45cm", "LR-DO-45", 2)
+  await v("Safira", "SF", "45cm", "CO-5-SF-45", 0)
+  await v("Safira", "SF", "50cm", "CO-5-SF-50", 1)
+  await v("Rubi", "RU", "45cm", "LR-DO-45", 2)
   await page.reload()
   await page.getByRole("button", { name: "Abrir CO-5" }).click()
   await expect(page.getByRole("heading", { name: "CO-5" })).toBeVisible()
-  await expect(page.getByRole("group", { name: "Variação Cor" })).toContainText("Dourado")
+  await expect(page.getByRole("group", { name: "Variação Cor" })).toContainText("Rubi")
   await expect(page.getByRole("group", { name: "Variação Tamanho" })).toContainText("50cm")
-  await expect(page.getByRole("button", { name: /^Prata · 50cm/ })).toContainText("LR-PR-50")
-  await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(3)") // Dourado 50cm nunca existiu
+  await expect(page.getByRole("button", { name: /^Safira · 50cm/ })).toContainText("CO-5-SF-50")
+  await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(3)") // Rubi 50cm nunca existiu
   await page.getByLabel("Observação (opcional)").fill("revisado")
   await page.getByRole("button", { name: "Salvar alterações" }).click()
   await expect(toast(page, "CO-5 salvo")).toBeVisible()
