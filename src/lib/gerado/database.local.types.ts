@@ -97,6 +97,72 @@ type Adicoes = {
       }
       Relationships: []
     }
+    bling_produtos: {
+      Row: {
+        codigo: string
+        codigo_original: string
+        nome: string
+        preco: number
+        situacao: string
+        id_bling: string
+        atualizado_em: string
+        sumiu_em: string | null
+      }
+      Insert: {
+        codigo: string
+        codigo_original: string
+        nome?: string
+        preco?: number
+        situacao?: string
+        id_bling?: string
+        atualizado_em?: string
+        sumiu_em?: string | null
+      }
+      Update: {
+        codigo?: string
+        codigo_original?: string
+        nome?: string
+        preco?: number
+        situacao?: string
+        id_bling?: string
+        atualizado_em?: string
+        sumiu_em?: string | null
+      }
+      Relationships: []
+    }
+    bling_sincronizacao: {
+      Row: {
+        id: boolean
+        ultima_em: string | null
+        total: number
+        duracao_ms: number | null
+        erro: string | null
+        pagina_proxima: number
+        ciclo_inicio: string | null
+        ciclo_total: number
+      }
+      Insert: {
+        id?: boolean
+        ultima_em?: string | null
+        total?: number
+        duracao_ms?: number | null
+        erro?: string | null
+        pagina_proxima?: number
+        ciclo_inicio?: string | null
+        ciclo_total?: number
+      }
+      Update: {
+        id?: boolean
+        ultima_em?: string | null
+        total?: number
+        duracao_ms?: number | null
+        erro?: string | null
+        pagina_proxima?: number
+        ciclo_inicio?: string | null
+        ciclo_total?: number
+      }
+      Relationships: []
+    }
     cadastro_config: {
       Row: {
         id: boolean
@@ -1227,6 +1293,7 @@ type Adicoes = {
     cadastro_atributos_legado: { Args: { cor: string | null; codigo_cor: string | null; tamanho: string | null; nome_grade: string | null; grade_cor: string | null }; Returns: Json | null }
     cadastro_chave_texto: { Args: { t: string | null }; Returns: string | null }
     cadastro_codigo_filho: { Args: { codigo_pai: string | null; codigo_cor: string | null; tamanho: string | null }; Returns: string | null }
+    cadastro_codigo_info: { Args: { codigo: string | null }; Returns: Json | null }
     cadastro_codigo_medida: { Args: { tamanho: string | null }; Returns: string | null }
     cadastro_codigo_variacao: { Args: { codigo_pai: string | null; codigo_cor: string | null; tamanho: string | null; categoria: string | null }; Returns: string | null }
     cadastro_detalhes_limpar: { Args: { d: Json | null }; Returns: Json | null }
@@ -1241,6 +1308,7 @@ type Adicoes = {
     cadastro_sigla_sugerida: { Args: { nome: string | null; usadas?: (string)[] | null }; Returns: string | null }
     cadastro_tipo_grupo: { Args: { grupo: string | null }; Returns: string | null }
     cadastro_variacao_montar: { Args: { p_pai: string | null; p_atributos: Json | null }; Returns: Json | null }
+    codigo_base: { Args: { codigo: string | null }; Returns: string | null }
     decisao_troca: { Args: { p_pedido: string | null; p_status: string | null }; Returns: Json | null }
     desfazer_soma: { Args: { p_pedido: string | null }; Returns: undefined | null }
     etapa_da_esteira: { Args: { p_status: string | null; p_antes: string | null }; Returns: string | null }
@@ -1274,6 +1342,7 @@ type Adicoes = {
     responsavel_padrao_de: { Args: { p_etapa: string | null }; Returns: string | null }
     responsavel_sugerido: { Args: { p_pedido: string | null; p_etapa: string | null; p_item?: string | null }; Returns: string | null }
     rotulo_motivo: { Args: { p_motivo: string | null }; Returns: string | null }
+    sincronizar_bling_agendado: { Args: Record<PropertyKey, never>; Returns: number | null }
     sincronizar_olist_agendado: { Args: Record<PropertyKey, never>; Returns: number | null }
     somar_pedido: { Args: { p_pedido: string | null; p_principal: string | null }; Returns: undefined | null }
     sou_sistema: { Args: Record<PropertyKey, never>; Returns: boolean | null }

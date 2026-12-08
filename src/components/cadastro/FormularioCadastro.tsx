@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
 import { ArrowRight, Check, ChevronLeft, ScanBarcode, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
@@ -21,7 +22,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { useMeuMembro, useSouGestor } from "@/lib/api"
 import { blingBuscarProduto } from "@/lib/bling"
-import { conferirNaOlist, useConferenciaOlist } from "@/lib/olist"
+import { conferirNaOlist, guardarDaCopia, useConferenciaOlist } from "@/lib/olist"
+import { consultarCodigoInfo, copiaFresca, VALIDADE_COPIA_BLING } from "@/lib/codigoInfo"
 import {
   atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
@@ -82,6 +84,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   // Medidas por valor de Tamanho, Tamanho da pedra, Espessura ou Comprimento ("P", "45cm · 3mm"); as chaves que saem da grade ficam guardadas.
   const [porMedida, setPorMedida] = useState<Record<string, DetalhesTexto>>(() => (inicial ? detalhesAoAbrir(inicial.produto, inicial.variacoes).porMedida : {}))
   const [repetido, setRepetido] = useState<string | null>(null)
+  const qc = useQueryClient()
   const [bling, setBling] = useState<Bling>("parado")
   const [nomeDoBling, setNomeDoBling] = useState(false)
   const [blingCodigo, setBlingCodigo] = useState("") // código a que o estado do Bling se refere
@@ -136,13 +139,21 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     verificado.current = c
     buscandoBling.current = c
     setBlingCodigo(c)
-    setCodigoConferido(c)
     setRepetido(null)
     codigoJaCadastrado(c, id).then((p) => c === verificado.current && setRepetido(p?.nome ?? null)).catch(() => {})
     // O Bling só ajuda a preencher nome e multiplicador: se falhar, a pessoa escreve e o cadastro segue.
     setBling("buscando")
     try {
-      const r = await blingBuscarProduto(c).finally(() => { if (buscandoBling.current === c) buscandoBling.current = "" })
+      // Uma chamada ao banco lê as cópias locais (Bling e Olist), em ~50 ms. Cópia do Bling com mais de 2 h, vazia ou sem o código
+      // (produto recém-criado) confere ao vivo, como antes. Olist fresca (< 30 min) responde sem chamar a Olist.
+      const info = await consultarCodigoInfo(qc, c, forcar)
+      if (c !== verificado.current) return
+      if (info) guardarDaCopia(info.olist, [c], [c])
+      setCodigoConferido(c) // a conferência da Olist começa depois, já com a cópia na memória (sem repetir a pergunta ao banco)
+      const copia = info?.bling && copiaFresca(info.bling_sincronizado_em, VALIDADE_COPIA_BLING) ? info.bling : null
+      const r = copia
+        ? { encontrado: true, nome: copia.nome, preco: copia.preco }
+        : await blingBuscarProduto(c)
       if (c !== verificado.current) return
       if (r.encontrado) {
         if (r.nome && !nomeEditado.current) { setNome(nomePadrao(r.nome)); setNomeDoBling(true) }
@@ -151,6 +162,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
       } else setBling("nao")
     } catch {
       if (c === verificado.current) setBling("falhou")
+    } finally {
+      if (buscandoBling.current === c) buscandoBling.current = ""
     }
   }
 
