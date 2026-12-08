@@ -24,6 +24,7 @@ export type Database = {
           resultado: string
           usuario_email: string | null
         }
+        ComputedFields: never
         Insert: {
           codigo: string
           created_at?: string
@@ -94,6 +95,485 @@ export type Database = {
           },
         ]
       }
+      bling_codigos: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          codigo_bling: string
+          sku: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          codigo_bling: string
+          sku: string
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          codigo_bling?: string
+          sku?: string
+        }
+        Relationships: []
+      }
+      bling_conexao: {
+        Row: {
+          access_token: string | null
+          conectado_em: string | null
+          conectado_por: string | null
+          contato_id: number | null
+          contato_nome: string | null
+          estado_expira: string | null
+          estado_oauth: string | null
+          expira_em: string | null
+          id: boolean
+          refresh_token: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          access_token?: string | null
+          conectado_em?: string | null
+          conectado_por?: string | null
+          contato_id?: number | null
+          contato_nome?: string | null
+          estado_expira?: string | null
+          estado_oauth?: string | null
+          expira_em?: string | null
+          id?: boolean
+          refresh_token?: string | null
+        }
+        Update: {
+          access_token?: string | null
+          conectado_em?: string | null
+          conectado_por?: string | null
+          contato_id?: number | null
+          contato_nome?: string | null
+          estado_expira?: string | null
+          estado_oauth?: string | null
+          expira_em?: string | null
+          id?: boolean
+          refresh_token?: string | null
+        }
+        Relationships: []
+      }
+      bling_pedidos: {
+        Row: {
+          bling_id: number
+          bling_numero: string | null
+          criado_em: string
+          criado_por: string | null
+          id: string
+          itens: NonNullable<Json>
+          pedido_id: string | null
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          bling_id: number
+          bling_numero?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          itens?: NonNullable<Json>
+          pedido_id?: string | null
+          total?: number
+        }
+        Update: {
+          bling_id?: number
+          bling_numero?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          itens?: NonNullable<Json>
+          pedido_id?: string | null
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bling_pedidos_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bling_pedidos_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "v_parte_somada"
+            referencedColumns: ["venda_id"]
+          },
+          {
+            foreignKeyName: "bling_pedidos_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "v_pedidos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bling_pedidos_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "v_pedidos_operacao"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cadastro_config: {
+        Row: {
+          formato: string
+          id: boolean
+          lote_noite: number
+          modelo: string
+          prompt: string
+          resolucao: string
+        }
+        ComputedFields: never
+        Insert: {
+          formato?: string
+          id?: boolean
+          lote_noite?: number
+          modelo?: string
+          prompt?: string
+          resolucao?: string
+        }
+        Update: {
+          formato?: string
+          id?: boolean
+          lote_noite?: number
+          modelo?: string
+          prompt?: string
+          resolucao?: string
+        }
+        Relationships: []
+      }
+      cadastro_cores: {
+        Row: {
+          ativo: boolean
+          grupo: string | null
+          id: string
+          nome: string
+          ordem: number
+          pedra: boolean
+          sigla: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          grupo?: string | null
+          id?: string
+          nome: string
+          ordem?: number
+          pedra?: boolean
+          sigla: string
+        }
+        Update: {
+          ativo?: boolean
+          grupo?: string | null
+          id?: string
+          nome?: string
+          ordem?: number
+          pedra?: boolean
+          sigla?: string
+        }
+        Relationships: []
+      }
+      cadastro_correntes_kit: {
+        Row: {
+          ativo: boolean
+          codigo: string
+          id: string
+          olist_id: string
+          preco_custo: number
+          preco_venda: number
+          tamanho: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          codigo: string
+          id?: string
+          olist_id: string
+          preco_custo: number
+          preco_venda: number
+          tamanho: string
+        }
+        Update: {
+          ativo?: boolean
+          codigo?: string
+          id?: string
+          olist_id?: string
+          preco_custo?: number
+          preco_venda?: number
+          tamanho?: string
+        }
+        Relationships: []
+      }
+      cadastro_fotos: {
+        Row: {
+          caminho: string
+          creditos: number | null
+          criado_em: string
+          erro: string | null
+          excluido_em: string | null
+          id: string
+          modelo: string | null
+          ordem: number
+          produto_id: string
+          situacao: string
+          tentativas: number
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          caminho: string
+          creditos?: number | null
+          criado_em?: string
+          erro?: string | null
+          excluido_em?: string | null
+          id?: string
+          modelo?: string | null
+          ordem?: number
+          produto_id: string
+          situacao?: string
+          tentativas?: number
+          tipo: string
+        }
+        Update: {
+          caminho?: string
+          creditos?: number | null
+          criado_em?: string
+          erro?: string | null
+          excluido_em?: string | null
+          id?: string
+          modelo?: string | null
+          ordem?: number
+          produto_id?: string
+          situacao?: string
+          tentativas?: number
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cadastro_fotos_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "cadastro_produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cadastro_fotos_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "v_cadastro_produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cadastro_grupos_personalizados: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          id: string
+          nome: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          nome: string
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          nome?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cadastro_grupos_personalizados_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "equipe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cadastro_produtos: {
+        Row: {
+          atualizado_em: string
+          categoria: string
+          codigo: string
+          criado_em: string
+          criado_por: string | null
+          detalhes: NonNullable<Json>
+          erro: string | null
+          excluido_em: string | null
+          grade_cor: string
+          id: string
+          localizacao: string | null
+          multiplicador: number
+          nome: string
+          nome_grade: string
+          observacao: string | null
+          olist_id: string | null
+          situacao: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          categoria: string
+          codigo: string
+          criado_em?: string
+          criado_por?: string | null
+          detalhes?: NonNullable<Json>
+          erro?: string | null
+          excluido_em?: string | null
+          grade_cor?: string
+          id?: string
+          localizacao?: string | null
+          multiplicador: number
+          nome: string
+          nome_grade?: string
+          observacao?: string | null
+          olist_id?: string | null
+          situacao?: string
+        }
+        Update: {
+          atualizado_em?: string
+          categoria?: string
+          codigo?: string
+          criado_em?: string
+          criado_por?: string | null
+          detalhes?: NonNullable<Json>
+          erro?: string | null
+          excluido_em?: string | null
+          grade_cor?: string
+          id?: string
+          localizacao?: string | null
+          multiplicador?: number
+          nome?: string
+          nome_grade?: string
+          observacao?: string | null
+          olist_id?: string | null
+          situacao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cadastro_produtos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "equipe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cadastro_valores_personalizados: {
+        Row: {
+          codigo: string
+          criado_em: string
+          grupo_id: string
+          id: string
+          ordem: number
+          valor: string
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: string
+          criado_em?: string
+          grupo_id: string
+          id?: string
+          ordem?: number
+          valor: string
+        }
+        Update: {
+          codigo?: string
+          criado_em?: string
+          grupo_id?: string
+          id?: string
+          ordem?: number
+          valor?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cadastro_valores_personalizados_grupo_id_fkey"
+            columns: ["grupo_id"]
+            isOneToOne: false
+            referencedRelation: "cadastro_grupos_personalizados"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cadastro_variacoes: {
+        Row: {
+          atributos: NonNullable<Json>
+          codigo: string
+          codigo_cor: string | null
+          cor: string | null
+          corrente_kit_id: string | null
+          excluido_em: string | null
+          id: string
+          multiplicador_proprio: number | null
+          ordem: number
+          preco_venda_proprio: number | null
+          produto_id: string
+          tamanho: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atributos?: NonNullable<Json>
+          codigo: string
+          codigo_cor?: string | null
+          cor?: string | null
+          corrente_kit_id?: string | null
+          excluido_em?: string | null
+          id?: string
+          multiplicador_proprio?: number | null
+          ordem?: number
+          preco_venda_proprio?: number | null
+          produto_id: string
+          tamanho?: string | null
+        }
+        Update: {
+          atributos?: NonNullable<Json>
+          codigo?: string
+          codigo_cor?: string | null
+          cor?: string | null
+          corrente_kit_id?: string | null
+          excluido_em?: string | null
+          id?: string
+          multiplicador_proprio?: number | null
+          ordem?: number
+          preco_venda_proprio?: number | null
+          produto_id?: string
+          tamanho?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cadastro_variacoes_corrente_kit_id_fkey"
+            columns: ["corrente_kit_id"]
+            isOneToOne: false
+            referencedRelation: "cadastro_correntes_kit"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cadastro_variacoes_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "cadastro_produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cadastro_variacoes_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "v_cadastro_produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       catalogo_sincronizacao: {
         Row: {
           concluido_em: string
@@ -101,6 +581,7 @@ export type Database = {
           modo: string
           variantes: number
         }
+        ComputedFields: never
         Insert: {
           concluido_em?: string
           iniciado_em: string
@@ -128,6 +609,7 @@ export type Database = {
           variante: string | null
           vende_sem_estoque: boolean | null
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           foto_url?: string | null
@@ -174,6 +656,7 @@ export type Database = {
           uf: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bairro?: string | null
           cep?: string | null
@@ -217,28 +700,35 @@ export type Database = {
       clube_modelos: {
         Row: {
           ativo: boolean
+          catalogo: string
           codigo_base: string
           created_at: string
           foto_url: string | null
           id: string
+          live_em: string | null
           nome: string
           preco: number | null
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
+          catalogo?: string
           codigo_base: string
           created_at?: string
           foto_url?: string | null
           id?: string
+          live_em?: string | null
           nome: string
           preco?: number | null
         }
         Update: {
           ativo?: boolean
+          catalogo?: string
           codigo_base?: string
           created_at?: string
           foto_url?: string | null
           id?: string
+          live_em?: string | null
           nome?: string
           preco?: number | null
         }
@@ -260,6 +750,7 @@ export type Database = {
           usado_por: string | null
           valor: number
         }
+        ComputedFields: never
         Insert: {
           cancelado_em?: string | null
           destino: string
@@ -402,6 +893,7 @@ export type Database = {
           user_id: string | null
           usuario: string | null
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           created_at?: string
@@ -436,6 +928,7 @@ export type Database = {
           texto: string
           usuario_email: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -515,6 +1008,7 @@ export type Database = {
           data: string
           nome: string
         }
+        ComputedFields: never
         Insert: {
           data: string
           nome: string
@@ -530,6 +1024,7 @@ export type Database = {
           etapa: string
           meta_horas_uteis: number
         }
+        ComputedFields: never
         Insert: {
           etapa: string
           meta_horas_uteis: number
@@ -542,7 +1037,7 @@ export type Database = {
       }
       movimentos_financeiros: {
         Row: {
-          detalhes: Json
+          detalhes: NonNullable<Json>
           estorna_id: number | null
           id: number
           pedido_id: string
@@ -552,8 +1047,9 @@ export type Database = {
           usuario_email: string | null
           valor: number
         }
+        ComputedFields: never
         Insert: {
-          detalhes?: Json
+          detalhes?: NonNullable<Json>
           estorna_id?: number | null
           id?: never
           pedido_id: string
@@ -564,7 +1060,7 @@ export type Database = {
           valor: number
         }
         Update: {
-          detalhes?: Json
+          detalhes?: NonNullable<Json>
           estorna_id?: number | null
           id?: never
           pedido_id?: string
@@ -677,6 +1173,7 @@ export type Database = {
           responsavel_id: string | null
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           anulada_em?: string | null
           anulada_por?: string | null
@@ -776,21 +1273,26 @@ export type Database = {
       pecas_clube: {
         Row: {
           ativo: boolean
+          catalogo: string
           codigo: string
           created_at: string
           foto_url: string | null
           id: string
+          live_em: string | null
           modelo_id: string | null
           nome: string
           preco: number | null
           variante: string | null
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
+          catalogo?: string
           codigo: string
           created_at?: string
           foto_url?: string | null
           id?: string
+          live_em?: string | null
           modelo_id?: string | null
           nome: string
           preco?: number | null
@@ -798,10 +1300,12 @@ export type Database = {
         }
         Update: {
           ativo?: boolean
+          catalogo?: string
           codigo?: string
           created_at?: string
           foto_url?: string | null
           id?: string
+          live_em?: string | null
           modelo_id?: string | null
           nome?: string
           preco?: number | null
@@ -829,6 +1333,7 @@ export type Database = {
           tipo: string
           usuario_email: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           de?: string | null
@@ -922,6 +1427,7 @@ export type Database = {
           nota: string | null
           observacao: string | null
           ordem: number
+          ordem_origem: number | null
           origem: string
           peca_clube_id: string | null
           pedido_id: string
@@ -942,6 +1448,7 @@ export type Database = {
           variante: string | null
           venda_origem_id: string | null
         }
+        ComputedFields: never
         Insert: {
           adicional?: boolean
           bipado_em?: string | null
@@ -960,6 +1467,7 @@ export type Database = {
           nota?: string | null
           observacao?: string | null
           ordem?: number
+          ordem_origem?: number | null
           origem: string
           peca_clube_id?: string | null
           pedido_id: string
@@ -998,6 +1506,7 @@ export type Database = {
           nota?: string | null
           observacao?: string | null
           ordem?: number
+          ordem_origem?: number | null
           origem?: string
           peca_clube_id?: string | null
           pedido_id?: string
@@ -1190,12 +1699,14 @@ export type Database = {
           rastreio: string | null
           rastreio_enviado_em: string | null
           rastreio_url: string | null
-          responsaveis: Json
+          responsaveis: NonNullable<Json>
           shopify_bruto: Json | null
           shopify_order_id: number | null
           shopify_url: string | null
           somada_em: string | null
+          somada_etapa_desvio: string | null
           somada_retrato: Json | null
+          somada_status_anterior: string | null
           somada_valor: number | null
           somar_em: string | null
           status: string
@@ -1205,6 +1716,7 @@ export type Database = {
           valor_pago: number | null
           valor_total: number | null
         }
+        ComputedFields: never
         Insert: {
           acerto_troca_id?: string | null
           carrinho_url?: string | null
@@ -1261,12 +1773,14 @@ export type Database = {
           rastreio?: string | null
           rastreio_enviado_em?: string | null
           rastreio_url?: string | null
-          responsaveis?: Json
+          responsaveis?: NonNullable<Json>
           shopify_bruto?: Json | null
           shopify_order_id?: number | null
           shopify_url?: string | null
           somada_em?: string | null
+          somada_etapa_desvio?: string | null
           somada_retrato?: Json | null
+          somada_status_anterior?: string | null
           somada_valor?: number | null
           somar_em?: string | null
           status?: string
@@ -1332,12 +1846,14 @@ export type Database = {
           rastreio?: string | null
           rastreio_enviado_em?: string | null
           rastreio_url?: string | null
-          responsaveis?: Json
+          responsaveis?: NonNullable<Json>
           shopify_bruto?: Json | null
           shopify_order_id?: number | null
           shopify_url?: string | null
           somada_em?: string | null
+          somada_etapa_desvio?: string | null
           somada_retrato?: Json | null
+          somada_status_anterior?: string | null
           somada_valor?: number | null
           somar_em?: string | null
           status?: string
@@ -1432,6 +1948,7 @@ export type Database = {
           etapa: string
           membro_id: string | null
         }
+        ComputedFields: never
         Insert: {
           etapa: string
           membro_id?: string | null
@@ -1459,6 +1976,7 @@ export type Database = {
           seq: number
           troca_peca_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1529,6 +2047,7 @@ export type Database = {
           troca_peca_id: string
           variante: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           foto_url?: string | null
@@ -1596,6 +2115,7 @@ export type Database = {
           resultado_diferenca: number | null
           troca_id: string
         }
+        ComputedFields: never
         Insert: {
           concluida_em?: string | null
           created_at?: string
@@ -1712,6 +2232,7 @@ export type Database = {
           token: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           acerto_controle_novo?: boolean
           acerto_em?: string | null
@@ -1783,25 +2304,98 @@ export type Database = {
         Row: {
           executada_em: string
           id: number
-          ocorrencias: Json
+          ocorrencias: NonNullable<Json>
           qtd_ocorrencias: number
         }
+        ComputedFields: never
         Insert: {
           executada_em?: string
           id?: never
-          ocorrencias: Json
+          ocorrencias: NonNullable<Json>
           qtd_ocorrencias: number
         }
         Update: {
           executada_em?: string
           id?: never
-          ocorrencias?: Json
+          ocorrencias?: NonNullable<Json>
           qtd_ocorrencias?: number
         }
         Relationships: []
       }
     }
     Views: {
+      v_cadastro_produtos: {
+        Row: {
+          atualizado_em: string | null
+          categoria: string | null
+          codigo: string | null
+          criado_em: string | null
+          criado_por: string | null
+          criado_por_nome: string | null
+          detalhes: Json | null
+          erro: string | null
+          foto_ia: string | null
+          grade_cor: string | null
+          id: string | null
+          localizacao: string | null
+          multiplicador: number | null
+          nome: string | null
+          nome_grade: string | null
+          observacao: string | null
+          olist_id: string | null
+          preco_custo: number | null
+          preco_venda: number | null
+          qtd_referencias: number | null
+          qtd_variacoes: number | null
+          situacao: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "cadastro_produtos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "equipe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      v_cadastro_variacoes: {
+        Row: {
+          atributos: Json | null
+          codigo: string | null
+          codigo_cor: string | null
+          cor: string | null
+          corrente_codigo: string | null
+          id: string | null
+          kit: boolean | null
+          multiplicador: number | null
+          multiplicador_proprio: number | null
+          ordem: number | null
+          preco_custo: number | null
+          preco_proprio: boolean | null
+          preco_venda: number | null
+          produto_id: string | null
+          tamanho: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "cadastro_variacoes_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "cadastro_produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cadastro_variacoes_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "v_cadastro_produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       v_cobertura_troca_peca: {
         Row: {
           coberto: number | null
@@ -1810,6 +2404,7 @@ export type Database = {
           troca_peca_id: string | null
           venda_origem_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "pedido_itens_venda_origem_id_fkey"
@@ -1888,6 +2483,7 @@ export type Database = {
           usado_por: string | null
           valor: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "creditos_cliente_pedido_id_fkey"
@@ -1998,6 +2594,7 @@ export type Database = {
           valor_liquido: number | null
           venda_origem_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "pedido_itens_pedido_id_fkey"
@@ -2065,6 +2662,7 @@ export type Database = {
           valor: number | null
           venda_origem_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "pedido_itens_pedido_id_fkey"
@@ -2168,6 +2766,7 @@ export type Database = {
           tipo: string | null
           variante: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "ocorrencias_conferente_id_fkey"
@@ -2242,6 +2841,7 @@ export type Database = {
           valor_retirado: number | null
           venda_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "pedidos_somar_em_fkey"
@@ -2284,6 +2884,7 @@ export type Database = {
           sku: string | null
           variante: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_pedido_acerto: {
@@ -2304,6 +2905,7 @@ export type Database = {
           valor_pago_original: number | null
           valor_pago_pecas_trocadas: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "trocas_pedido_id_fkey"
@@ -2353,6 +2955,7 @@ export type Database = {
           tipo: string | null
           valor: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_pedidos: {
@@ -2452,6 +3055,7 @@ export type Database = {
           valor_somado: number | null
           valor_total: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "pedidos_cliente_id_fkey"
@@ -2523,6 +3127,7 @@ export type Database = {
           troca_decididas: number | null
           troca_pecas_abertas: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_producao_pessoa: {
@@ -2533,6 +3138,7 @@ export type Database = {
           pedidos: number | null
           pessoa: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_tempo_etapas: {
@@ -2552,6 +3158,7 @@ export type Database = {
           saiu_por: string | null
           visita: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "pedido_eventos_pedido_id_fkey"
@@ -2591,6 +3198,7 @@ export type Database = {
           pedido_id: string | null
           troca_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "trocas_pedido_id_fkey"
@@ -2634,6 +3242,7 @@ export type Database = {
           troca_id: string | null
           troca_peca_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "troca_pecas_item_id_fkey"
@@ -2700,6 +3309,7 @@ export type Database = {
           valor_escolhido: number | null
           valor_pago_item: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "troca_escolhas_troca_peca_id_fkey"
@@ -2736,6 +3346,7 @@ export type Database = {
           total_pago: number | null
           troca_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "trocas_pedido_id_fkey"
@@ -2784,6 +3395,7 @@ export type Database = {
           valor_pago_item: number | null
           valor_unit: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_vistoria_resumo: {
@@ -2793,6 +3405,7 @@ export type Database = {
           ocorrencias: Json | null
           qtd_ocorrencias: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -2824,15 +3437,72 @@ export type Database = {
         Args: { p_delta: number; p_item: string }
         Returns: number
       }
+      bling_situacao: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          conectado: boolean
+          contato_definido: boolean
+          contato_nome: string
+          expira_em: string
+        }[]
+      }
+      cadastro_atributos_legado: {
+        Args: {
+          codigo_cor: string
+          cor: string
+          grade_cor: string
+          nome_grade: string
+          tamanho: string
+        }
+        Returns: Json
+      }
+      cadastro_chave_texto: { Args: { t: string }; Returns: string }
+      cadastro_codigo_filho: {
+        Args: { codigo_cor: string; codigo_pai: string; tamanho: string }
+        Returns: string
+      }
+      cadastro_codigo_medida: { Args: { tamanho: string }; Returns: string }
+      cadastro_codigo_variacao: {
+        Args: {
+          categoria: string
+          codigo_cor: string
+          codigo_pai: string
+          tamanho: string
+        }
+        Returns: string
+      }
+      cadastro_detalhes_limpar: { Args: { d: Json }; Returns: Json }
+      cadastro_excluir: { Args: { p_id: string }; Returns: undefined }
+      cadastro_ordem_grupo: { Args: { tipo: string }; Returns: number }
+      cadastro_preco: {
+        Args: { multiplicador: number }
+        Returns: {
+          custo: number
+          venda: number
+        }[]
+      }
+      cadastro_previa: { Args: { dados: Json }; Returns: Json }
+      cadastro_previa_legado: { Args: { dados: Json }; Returns: Json }
+      cadastro_salvar: { Args: { dados: Json }; Returns: string }
+      cadastro_sem_acento: { Args: { t: string }; Returns: string }
+      cadastro_sigla_sugerida: {
+        Args: { nome: string; usadas?: string[] }
+        Returns: string
+      }
+      cadastro_tipo_grupo: { Args: { grupo: string }; Returns: string }
+      cadastro_variacao_montar: {
+        Args: { p_atributos: Json; p_pai: string }
+        Returns: Json
+      }
       categorias_catalogo: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           categoria: string
           total: number
         }[]
       }
-      contagem_repetidas: { Args: never; Returns: number }
-      contagens_pedidos: { Args: never; Returns: Json }
+      contagem_repetidas: { Args: Record<PropertyKey, never>; Returns: number }
+      contagens_pedidos: { Args: Record<PropertyKey, never>; Returns: Json }
       corrigir_frete_pedido: {
         Args: {
           p_cobrado?: number
@@ -2865,6 +3535,7 @@ export type Database = {
         Args: { p_pedido: string; p_status: string }
         Returns: Json
       }
+      desfazer_soma: { Args: { p_pedido: string }; Returns: undefined }
       designar: {
         Args: { p_etapa: string; p_membro: string; p_pedido: string }
         Returns: undefined
@@ -2885,7 +3556,7 @@ export type Database = {
       etapa_da_ocorrencia: { Args: { p_motivo: string }; Returns: string }
       excluir_membro: { Args: { p_membro: string }; Returns: undefined }
       excluir_pedido: { Args: { p_pedido: string }; Returns: undefined }
-      exigir_gestor: { Args: never; Returns: undefined }
+      exigir_gestor: { Args: Record<PropertyKey, never>; Returns: undefined }
       exigir_pedido: { Args: { p_pedido: string }; Returns: undefined }
       exigir_pedido_da_peca_troca: {
         Args: { p_peca: string }
@@ -2900,14 +3571,14 @@ export type Database = {
       faltas_para_pagar: { Args: { p: Json }; Returns: string[] }
       fator_pedido: { Args: { p_pedido: string }; Returns: number }
       fechar_financeiro: { Args: { p_pedido: string }; Returns: undefined }
-      feriados_ate: { Args: never; Returns: string }
+      feriados_ate: { Args: Record<PropertyKey, never>; Returns: string }
       garantir_troca: {
         Args: { p_itens: string[]; p_pedido: string }
         Returns: string
       }
       horas_uteis: { Args: { ate: string; de: string }; Returns: number }
       importar_pedido_shopify: { Args: { p: Json }; Returns: boolean }
-      indicadores_fila: { Args: never; Returns: Json }
+      indicadores_fila: { Args: Record<PropertyKey, never>; Returns: Json }
       indicadores_passagens: {
         Args: { p_ate: string; p_de: string }
         Returns: {
@@ -2948,12 +3619,19 @@ export type Database = {
         Returns: number
       }
       listar_inconsistencias: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           detalhe: string
           numero: string
           pedido_id: string
           regra: string
+        }[]
+      }
+      lives: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          live_em: string
+          pecas: number
         }[]
       }
       marcar_devolvido: {
@@ -2972,7 +3650,7 @@ export type Database = {
         Args: { p_credito: string; p_desfazer?: boolean }
         Returns: undefined
       }
-      membro_atual: { Args: never; Returns: string }
+      membro_atual: { Args: Record<PropertyKey, never>; Returns: string }
       membro_ve_peca_troca: {
         Args: { p_membro: string; p_peca: string }
         Returns: boolean
@@ -2987,8 +3665,14 @@ export type Database = {
       }
       mesma_cliente: {
         Args: {
-          a: Database["public"]["Tables"]["pedidos"]["Row"]
-          b: Database["public"]["Tables"]["pedidos"]["Row"]
+          a: Omit<
+            Database["public"]["Tables"]["pedidos"]["Row"],
+            Database["public"]["Tables"]["pedidos"]["ComputedFields"]
+          >
+          b: Omit<
+            Database["public"]["Tables"]["pedidos"]["Row"],
+            Database["public"]["Tables"]["pedidos"]["ComputedFields"]
+          >
         }
         Returns: boolean
       }
@@ -3046,7 +3730,19 @@ export type Database = {
         }[]
       }
       prazo_envio: { Args: { pago: string }; Returns: string }
-      preencher_responsaveis_padrao: { Args: never; Returns: number }
+      precos_etiqueta_live: {
+        Args: { p_ids: string[]; p_pct: number }
+        Returns: {
+          codigo: string
+          id: string
+          preco: number
+          preco_desconto: number
+        }[]
+      }
+      preencher_responsaveis_padrao: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       quem_fez_etapas: {
         Args: { p_pedido: string }
         Returns: {
@@ -3062,7 +3758,10 @@ export type Database = {
         Args: { p_pedido: string; p_priorizar?: string }
         Returns: undefined
       }
-      registrado_por_atual: { Args: never; Returns: string }
+      registrado_por_atual: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       registrar_credito: {
         Args: { p_destino: string; p_troca: string }
         Returns: string
@@ -3092,7 +3791,7 @@ export type Database = {
         }
         Returns: string
       }
-      registrar_vistoria: { Args: never; Returns: number }
+      registrar_vistoria: { Args: Record<PropertyKey, never>; Returns: number }
       regras_etapas: { Args: { p: Json }; Returns: Json }
       reiniciar_pedido: {
         Args: { p_etapa: string; p_pedido: string; p_tudo: boolean }
@@ -3108,7 +3807,14 @@ export type Database = {
       sair_do_desvio: { Args: { p_pedido: string }; Returns: string }
       saldo_financeiro: { Args: { p_pedido: string }; Returns: number }
       salvar_modelo_clube: { Args: { p: Json }; Returns: Json }
-      sincronizar_shopify_agendado: { Args: never; Returns: number }
+      sincronizar_shopify_agendado: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      somar_pedido: {
+        Args: { p_pedido: string; p_principal: string }
+        Returns: undefined
+      }
       somar_venda: {
         Args: {
           p_forma: string
@@ -3118,8 +3824,8 @@ export type Database = {
         }
         Returns: undefined
       }
-      sou_gestor: { Args: never; Returns: boolean }
-      sou_sistema: { Args: never; Returns: boolean }
+      sou_gestor: { Args: Record<PropertyKey, never>; Returns: boolean }
+      sou_sistema: { Args: Record<PropertyKey, never>; Returns: boolean }
       substituir_item: {
         Args: { p_item: string; p_itens: Json }
         Returns: string
@@ -3182,6 +3888,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      troca_carrinho_aplicar: {
+        Args: { p_opcao: string; p_peca: string }
+        Returns: undefined
+      }
       troca_carrinho_definir: {
         Args: { p_opcao: string; p_peca: string }
         Returns: undefined
@@ -3223,16 +3933,20 @@ export type Database = {
         Args: { p_credito: string; p_desfazer?: boolean; p_pedido: string }
         Returns: undefined
       }
-      usuario_atual_email: { Args: never; Returns: string }
+      usuario_atual_email: { Args: Record<PropertyKey, never>; Returns: string }
       valor_linha_shopify: {
         Args: {
-          i: Database["public"]["Tables"]["pedido_itens"]["Row"]
+          i: Omit<
+            Database["public"]["Tables"]["pedido_itens"]["Row"],
+            Database["public"]["Tables"]["pedido_itens"]["ComputedFields"]
+          >
           p_linha: string
           p_qtd: number
           p_valor: number
         }
         Returns: number
       }
+      valores_nota: { Args: { p_pedido: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

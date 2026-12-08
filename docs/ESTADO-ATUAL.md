@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Cadastro v3, tela (08/12/2026) — pronta; migration `20261210090000_cadastro_v3.sql` ainda NÃO aplicada
+## Cadastro v3, tela (08/12/2026) — no ar (migration `20261210090000_cadastro_v3.sql` aplicada em 08/12)
 
 - **Variações** (`VariacoesEditor.tsx`): até 4 grupos (cartão por grupo; "Máximo de 4 variações"). Cor: chips + "Nova cor" com prévia tracejada e sigla sugerida. Pedra: Collapsible por grupo (Pedra natural, Pérola, "Zircônia, moissanite e vidro", Sintética). Personalizada: lista as salvas (valores e códigos) ou "Criar nova"; Valor + Código obrigatório ("Fica …-RD").
 - **Formulário**: passos maiores; ordem 1 Fotos, 2 Código, 3 Tipo, 4 Variações, 5 Nome, 6 Multiplicador (máscara até 99,9; valor do Bling não passa pela máscara), 7 Confira (só com variação), Localização (`Localizacao.tsx`, gaveteiro A–O + gaveta 1–12), Detalhes (pedras em Collapsible, várias; botão "Como medir" → `GuiaMedidas.tsx`, desenho SVG por tipo), Observação. Lista mostra e busca a localização.
