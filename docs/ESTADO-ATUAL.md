@@ -1,6 +1,21 @@
 # Estado atual (atualizado em 19/11/2026)
 
-## Cadastro: bolinha da cor e piercing enxuto (08/12/2026) — migration `20261211110000_cadastro_cores_hex_piercing.sql` NÃO aplicada
+## Cadastro: Olist instantânea, desenhos novos, fotos leves + R2 (08/12/2026)
+
+- **Olist instantânea (no ar; migration `20261211100000_olist_produtos.sql` aplicada, função `olist` publicada com `verify_jwt = false`):**
+  tabela `olist_produtos` (cópia do catálogo, `sumiu_em` em vez de apagar) e `olist_sincronizacao`; `cadastro_olist_conferir` (exato +
+  família por prefixo "XXX-"). Edge `olist`: `sincronizar` (x-cron-secret ou gestor) e `conferir_codigos` (tabela com menos de 30 min
+  + pai ao vivo; senão catálogo ao vivo; `ao_vivo: true` no salvar). Cron `olist-sincronizar` a cada 10 min. Tela confere 600 ms
+  depois de parar de digitar.
+  **Pendente (passo do Gustavo):** não existe `CRON_SECRET` nos segredos das funções nem `cron_secret` no Vault — o agendamento da
+  Olist e o da Shopify (de hora em hora) não rodam. Enquanto isso a conferência usa o catálogo ao vivo (~5 s na 1ª vez).
+- **Desenhos do "Como medir" (no ar):** `GuiaMedidas.tsx` refeito em traço de joalheria (anel de cima e de frente, brinco, pingente/
+  berloque, corrente/pulseira com paquímetro medindo a largura do fio = "Espessura", colar, conjunto, outro); piercing sem guia.
+- **Fotos leves + originais no R2 (branch `worktree-agent-a3bd99edf3a4fc859`, commit d7ce200, NÃO juntado):** foto reduzida a 2000 px
+  JPEG 0,85 no bucket `referencias`; original pelo Worker (`worker/`, rota `/api/originais/*`, binding R2 `ORIGINAIS` →
+  `arvenne-originais`). Só juntar na `main` depois que o Gustavo criar o bucket no Cloudflare (senão o deploy falha).
+
+## Cadastro: bolinha da cor e piercing enxuto (08/12/2026) — no ar (migration `20261211110000_cadastro_cores_hex_piercing.sql` aplicada)
 
 - `cadastro_cores.hex` (#RRGGBB) e `efeito` (`furta_cor`); todas as cores e pedras ativas já vêm com o tom. Cor ou pedra nova aceita `hex`
   opcional (seletor "Cor da bolinha"). Bolinha de 16 px (`BolinhaCor.tsx`) nos chips, cartões e detalhes.

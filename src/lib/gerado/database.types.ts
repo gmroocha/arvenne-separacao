@@ -251,7 +251,9 @@ export type Database = {
       cadastro_cores: {
         Row: {
           ativo: boolean
+          efeito: string | null
           grupo: string | null
+          hex: string | null
           id: string
           nome: string
           ordem: number
@@ -261,7 +263,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           ativo?: boolean
+          efeito?: string | null
           grupo?: string | null
+          hex?: string | null
           id?: string
           nome: string
           ordem?: number
@@ -270,7 +274,9 @@ export type Database = {
         }
         Update: {
           ativo?: boolean
+          efeito?: string | null
           grupo?: string | null
+          hex?: string | null
           id?: string
           nome?: string
           ordem?: number
@@ -1269,6 +1275,62 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      olist_produtos: {
+        Row: {
+          atualizado_em: string
+          codigo: string
+          codigo_original: string
+          id_olist: string
+          nome: string
+          situacao: string
+          sumiu_em: string | null
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          codigo: string
+          codigo_original: string
+          id_olist?: string
+          nome?: string
+          situacao?: string
+          sumiu_em?: string | null
+          tipo?: string
+        }
+        Update: {
+          atualizado_em?: string
+          codigo?: string
+          codigo_original?: string
+          id_olist?: string
+          nome?: string
+          situacao?: string
+          sumiu_em?: string | null
+          tipo?: string
+        }
+        Relationships: []
+      }
+      olist_sincronizacao: {
+        Row: {
+          erro: string | null
+          id: boolean
+          total: number
+          ultima_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          erro?: string | null
+          id?: boolean
+          total?: number
+          ultima_em?: string | null
+        }
+        Update: {
+          erro?: string | null
+          id?: boolean
+          total?: number
+          ultima_em?: string | null
+        }
+        Relationships: []
       }
       pecas_clube: {
         Row: {
@@ -3473,6 +3535,10 @@ export type Database = {
       }
       cadastro_detalhes_limpar: { Args: { d: Json }; Returns: Json }
       cadastro_excluir: { Args: { p_id: string }; Returns: undefined }
+      cadastro_olist_conferir: {
+        Args: { codigos: string[]; familias: string[] }
+        Returns: Json
+      }
       cadastro_ordem_grupo: { Args: { tipo: string }; Returns: number }
       cadastro_preco: {
         Args: { multiplicador: number }
@@ -3807,6 +3873,10 @@ export type Database = {
       sair_do_desvio: { Args: { p_pedido: string }; Returns: string }
       saldo_financeiro: { Args: { p_pedido: string }; Returns: number }
       salvar_modelo_clube: { Args: { p: Json }; Returns: Json }
+      sincronizar_olist_agendado: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       sincronizar_shopify_agendado: {
         Args: Record<PropertyKey, never>
         Returns: number
