@@ -45,34 +45,42 @@ grant select, insert, update on public.olist_produtos, public.olist_sincronizaca
 create or replace function public.cadastro_olist_conferir(codigos text[], familias text[]) returns jsonb
 language plpgsql stable security invoker set search_path = public, pg_temp as $$
 declare
-  v_enc jsonb := '[]'::jsonb;
-  v_fam text;
-  v_padrao text;
+  v_pedidos text[];
+  v_exatos jsonb;
+  v_fam jsonb;
+  v_f text;
+  v_fams text[];
   v_em timestamptz;
 begin
+  select coalesce(array_agg(distinct upper(btrim(c))), '{}') into v_pedidos from unnest(coalesce(codigos, '{}')) c where btrim(c) <> '';
+  select coalesce(array_agg(distinct upper(btrim(f))), '{}') into v_fams from unnest(coalesce(familias, '{}')) f where btrim(f) <> '';
+
   -- Exatos: o código pedido (pai ou variação), ativo ou inativo.
   select coalesce(jsonb_agg(jsonb_build_object('codigo', p.codigo_original, 'nome', p.nome, 'situacao', p.situacao,
            'tipo', p.tipo, 'id', p.id_olist) order by p.codigo), '[]'::jsonb)
-    into v_enc
+    into v_exatos
     from public.olist_produtos p
-   where p.sumiu_em is null
-     and p.codigo = any (select upper(btrim(c)) from unnest(coalesce(codigos, '{}')) c where btrim(c) <> '');
+   where p.sumiu_em is null and p.codigo = any (v_pedidos);
 
-  -- Família: o próprio código ou "XXX-..." (XXX-PAI, XXX-AMA). Escapa % e _ para o LIKE ser só prefixo. Máximo 30 por família.
-  for v_fam in select distinct upper(btrim(f)) from unnest(coalesce(familias, '{}')) f where btrim(f) <> '' loop
-    v_padrao := replace(replace(replace(v_fam, '\', '\\'), '%', '\%'), '_', '\_') || '-%';
-    v_enc := v_enc || coalesce((
-      select jsonb_agg(jsonb_build_object('codigo', x.codigo_original, 'nome', x.nome, 'situacao', x.situacao,
-               'tipo', x.tipo, 'id', x.id_olist, 'familia', v_fam) order by x.codigo)
-        from (select p.* from public.olist_produtos p
-               where p.sumiu_em is null and (p.codigo = v_fam or p.codigo like v_padrao)
-                 and not exists (select 1 from jsonb_array_elements(v_enc) e where upper(e ->> 'codigo') = p.codigo)
-               order by p.codigo limit 30) x
-    ), '[]'::jsonb);
-  end loop;
+  -- Família: o próprio código ou "XXX-..." (XXX-PAI, XXX-AMA). Escapa % e _ para o LIKE ser só prefixo; máximo 30 por família.
+  -- Um LIKE por família (padrão constante em cada chamada, então usa o índice text_pattern_ops).
+  v_fam := '[]'::jsonb;
+  if cardinality(v_fams) > 0 then
+    foreach v_f in array v_fams loop
+      v_fam := v_fam || coalesce((
+        select jsonb_agg(jsonb_build_object('codigo', x.codigo_original, 'nome', x.nome, 'situacao', x.situacao,
+                 'tipo', x.tipo, 'id', x.id_olist, 'familia', v_f) order by x.codigo)
+          from (select p.* from public.olist_produtos p
+                 where p.sumiu_em is null and (p.codigo = v_f or p.codigo like
+                       replace(replace(replace(v_f, '\', '\\'), '%', '\%'), '_', '\_') || '-%')
+                   and p.codigo <> all (v_pedidos)
+                 order by p.codigo limit 30) x
+      ), '[]'::jsonb);
+    end loop;
+  end if;
 
   select s.ultima_em into v_em from public.olist_sincronizacao s where s.id;
-  return jsonb_build_object('encontrados', v_enc, 'sincronizado_em', v_em);
+  return jsonb_build_object('encontrados', v_exatos || v_fam, 'sincronizado_em', v_em);
 end $$;
 revoke all on function public.cadastro_olist_conferir(text[], text[]) from public, anon;
 grant execute on function public.cadastro_olist_conferir(text[], text[]) to authenticated, service_role;
