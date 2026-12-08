@@ -307,8 +307,8 @@ test("detalhes do pingente e das outras categorias; trocar o tipo limpa o que n�
   await codigo(page).fill("pg-2")
   await page.getByLabel("Nome", { exact: true }).fill("Pingente")
   await page.getByLabel("Multiplicador", { exact: true }).fill("2")
-  await page.getByLabel("Peso", { exact: true }).fill("1,234") // três casas: o app não adivinha
-  await expect(page.getByText(/Confira peso/)).toBeVisible()
+  await page.getByLabel("Peso aproximado", { exact: true }).fill("1,234") // três casas: o app não adivinha
+  await expect(page.getByText(/Confira peso aproximado/)).toBeVisible()
   await expect(page.getByRole("button", { name: "Salvar produto" })).toBeDisabled()
 })
 

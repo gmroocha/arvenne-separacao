@@ -306,7 +306,7 @@ export function useListaCadastros({ busca, situacao, limite }: FiltroLista) {
       let q = supabase.from("v_cadastro_produtos").select("*").order("criado_em", { ascending: false }).limit(limite + 1)
       if (situacao) q = q.eq("situacao", situacao)
       const termo = busca.trim().replace(/[,()%*\\]/g, " ").trim()
-      if (termo) q = q.or(`codigo.ilike.%${termo}%,nome.ilike.%${termo}%`)
+      if (termo) q = q.or(`codigo.ilike.%${termo}%,nome.ilike.%${termo}%,localizacao.ilike.${termo}`)
       const { data, error } = await q
       if (error) throw new Error(msgBanco(error))
       const todos = (data ?? []) as unknown as ProdutoCadastro[]

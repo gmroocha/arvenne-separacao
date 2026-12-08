@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Camera, Images, RefreshCw, Trash2 } from "lucide-react"
 import { toast } from "sonner"
-import CameraTresFotos from "@/components/cadastro/CameraTresFotos"
 import RespDialog from "@/components/RespDialog"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -9,13 +8,14 @@ import { enviarReferencia } from "@/lib/cadastro"
 
 export type FotoRef = { url: string; caminho: string | null; enviando: boolean }
 
-// 3 quadros 3:4. "Tirar fotos" abre a câmera do app (até 3 seguidas); "Escolher da galeria" aceita várias de uma vez. Tocar numa
-// foto abre a grande, com "Refazer" e "Excluir". A foto sobe sozinha (sem compressão) para o bucket "referencias"; refazer
+// 3 quadros 3:4. Tocar num quadro vazio abre a câmera nativa do celular (input capture); "Galeria" aceita várias de uma vez e
+// preenche os quadros vazios. Tocar numa foto abre a grande, com "Refazer" (câmera nativa de novo) e "Excluir". A foto sobe sozinha (sem compressão) para o bucket "referencias"; refazer
 // manda um arquivo novo (o bucket não aceita sobrescrever).
 export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produtoId: string; fotos: (FotoRef | null)[]; aoMudar: (fotos: (FotoRef | null)[]) => void }) {
   const lista = useRef(fotos)
   useEffect(() => { lista.current = fotos }, [fotos])
-  const [camera, setCamera] = useState(false)
+  const camera = useRef<HTMLInputElement>(null)
+  const vaga = useRef(0) // o quadro que o toque escolheu
   const [aberta, setAberta] = useState<number | null>(null)
   const trocar = (i: number, f: FotoRef | null) => {
     lista.current = lista.current.map((x, n) => (n === i ? f : x))
@@ -62,7 +62,7 @@ export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produto
                 )}
               </>
             ) : (
-              <button type="button" className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`Foto ${i + 1} vazia`} onClick={() => setCamera(true)}>
+              <button type="button" className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`Foto ${i + 1} vazia`} onClick={() => { vaga.current = i; camera.current?.click() }}>
                 <Camera className="size-5" />
                 <span className="text-xs tabular-nums">Foto {i + 1}</span>
               </button>
@@ -70,29 +70,28 @@ export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produto
           </div>
         ))}
       </div>
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        aria-label="Câmera para a foto"
+        onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) void enviar(vaga.current, a) }}
+      />
       {vazias > 0 ? (
-        <div className="flex flex-col items-center gap-2">
-          <Button type="button" size="xl" className="w-full" onClick={() => setCamera(true)}>
-            <Camera /> Tirar fotos
-          </Button>
-          <Button type="button" variant="link" size="toque" asChild>
-            <label className="cursor-pointer text-muted-foreground">
-              <Images /> Escolher da galeria
+        <div className="flex flex-col items-center gap-1">
+          <p className="text-center text-xs text-muted-foreground">Toque num quadro para tirar a foto.</p>
+          <Button type="button" variant="outline" size="toque" asChild>
+            <label className="cursor-pointer">
+              <Images /> Galeria
               <input type="file" accept="image/*" multiple className="sr-only" aria-label="Escolher fotos da galeria" onChange={(e) => { adicionar([...(e.target.files ?? [])]); e.target.value = "" }} />
             </label>
           </Button>
         </div>
       ) : (
         <p className="text-center text-xs text-muted-foreground">As 3 fotos estão prontas. Toque numa para refazer ou excluir.</p>
-      )}
-
-      {camera && (
-        <CameraTresFotos
-          aberto
-          vagas={vazias}
-          aoFechar={() => setCamera(false)}
-          aoUsar={(arquivos) => { setCamera(false); adicionar(arquivos) }}
-        />
       )}
 
       <RespDialog aberto={aberta != null && !!grande} aoMudar={(a) => !a && setAberta(null)} titulo={`Foto ${(aberta ?? 0) + 1}`} descricao="Foto de referência da peça">

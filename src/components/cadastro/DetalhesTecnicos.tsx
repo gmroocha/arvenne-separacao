@@ -1,16 +1,25 @@
+import { ChevronDown } from "lucide-react"
 import { Chips } from "@/components/cadastro/Chips"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { lerDecimal, type CorLista } from "@/lib/cadastro"
 import { camposDe, gruposDePedras, pedrasDe, textoDe, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 
-// Passo 8: detalhes técnicos, tudo opcional. Medidas em campos com sufixo (mm, cm, g), duas por linha; pedra, fecho e modelo em
-// chips de escolha única; "Ajustável" num interruptor. Os campos mudam com o tipo de peça; Pedra some quando a peça varia por pedra.
+// Detalhes técnicos, tudo opcional. Medidas em campos com sufixo (mm, cm, g), duas por linha; fecho e modelo em chips de escolha
+// única; pedras em grupos que abrem e fecham (várias marcáveis); "Ajustável" num interruptor. Os campos mudam com o tipo de peça; Pedra some quando a peça varia por pedra.
 export default function DetalhesTecnicos({ categoria, variaPorPedra, valor, aoMudar, cores = [] }: { categoria: string; variaPorPedra: boolean; valor: DetalhesTexto; aoMudar: (v: DetalhesTexto) => void; cores?: CorLista[] }) {
   const campos = camposDe(categoria, variaPorPedra)
   const set = (chave: string, v: string) => aoMudar({ ...valor, [chave]: v })
-  const pedras = gruposDePedras(cores).flatMap((g) => g.pedras)
+  // Zircônia, Moissanite e Vidro são três grupos no banco, mas uma gaveta só na tela.
+  const grupos = gruposDePedras(cores).reduce<{ grupo: string; pedras: string[] }[]>((acc, g) => {
+    const nome = ["Zircônia", "Moissanite", "Vidro"].includes(g.grupo) ? "Zircônia, moissanite e vidro" : g.grupo
+    const existente = acc.find((x) => x.grupo === nome)
+    if (existente) existente.pedras.push(...g.pedras)
+    else acc.push({ grupo: nome, pedras: [...g.pedras] })
+    return acc
+  }, [])
   if (campos.length === 0) return <p className="text-sm text-muted-foreground">Escolha o tipo de peça para ver os campos.</p>
   const numeros = campos.filter((c) => c.tipo === "numero")
   return (
@@ -18,7 +27,29 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, valor, aoMu
       {campos.filter((c) => c.tipo === "pedras").map((c) => (
         <div key={c.chave} className="flex flex-col gap-2">
           <span className="text-sm font-medium">{c.rotulo}</span>
-          <Chips rotulo={c.rotulo} opcoes={pedras.map((v) => ({ valor: v }))} valor={pedrasDe(valor)} aoMudar={(v) => aoMudar({ ...valor, pedras: v as string[] })} />
+          <div className="flex flex-col gap-2">
+            {grupos.map((g) => {
+              const marcadas = pedrasDe(valor).filter((p) => g.pedras.includes(p))
+              const titulo = g.grupo
+              return (
+                <Collapsible key={g.grupo} defaultOpen={marcadas.length > 0} className="group/pedras rounded-lg border">
+                  <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:text-sm">
+                    <span className="min-w-0 flex-1 truncate">{titulo}</span>
+                    {marcadas.length > 0 && <span className="rounded-full bg-primary px-2 text-xs tabular-nums text-primary-foreground" aria-label={`${marcadas.length} marcadas`}>{marcadas.length}</span>}
+                    <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/pedras:rotate-180" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="px-3 pb-3">
+                    <Chips
+                      rotulo={g.grupo}
+                      opcoes={g.pedras.map((v) => ({ valor: v }))}
+                      valor={marcadas}
+                      aoMudar={(v) => aoMudar({ ...valor, pedras: [...pedrasDe(valor).filter((p) => !g.pedras.includes(p)), ...(v as string[])] })}
+                    />
+                  </CollapsibleContent>
+                </Collapsible>
+              )
+            })}
+          </div>
         </div>
       ))}
       {campos.filter((c) => c.tipo === "escolha").map((c) => c.tipo === "escolha" && (
@@ -36,7 +67,7 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, valor, aoMu
               <div key={c.chave} className="flex min-w-0 flex-col gap-1.5">
                 <Label htmlFor={`det-${c.chave}`} className="text-sm">{c.rotulo}</Label>
                 <InputGroup className="h-11 lg:h-9">
-                  <InputGroupInput id={`det-${c.chave}`} inputMode="decimal" autoComplete="off" className="tabular-nums" aria-invalid={ruim} value={t} onChange={(e) => set(c.chave, e.target.value)} />
+                  <InputGroupInput id={`det-${c.chave}`} inputMode="decimal" autoComplete="off" className="text-base tabular-nums md:text-base lg:text-sm" aria-invalid={ruim} value={t} onChange={(e) => set(c.chave, e.target.value)} />
                   <InputGroupAddon align="inline-end"><InputGroupText>{c.sufixo}</InputGroupText></InputGroupAddon>
                 </InputGroup>
               </div>

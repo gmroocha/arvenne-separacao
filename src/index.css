@@ -171,6 +171,12 @@
     font-weight: 600;
     }
 }
+/* iPhone dá zoom ao focar campo com menos de 16 px: no toque, nenhum campo fica abaixo disso. */
+@media (pointer: coarse) {
+  input, textarea, select {
+    font-size: max(16px, 1em);
+    }
+}
 /* Rolagem com suavização no topo e na base (no lugar do corte seco). */
 @layer utilities {
   .fade-rolagem {

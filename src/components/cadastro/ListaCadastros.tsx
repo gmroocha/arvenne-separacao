@@ -103,6 +103,7 @@ export default function ListaCadastros() {
                             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                               <Badge variant={s.variante}>{s.texto}</Badge>
                               <span className="tabular-nums">{p.qtd_variacoes} {p.qtd_variacoes === 1 ? "variação" : "variações"}</span>
+                              {p.localizacao && <Badge variant="outline" className="font-mono" aria-label={`Localização ${p.localizacao}`}>{p.localizacao}</Badge>}
                             </span>
                           </ItemContent>
                           <ItemActions><ChevronRight className="size-4 text-muted-foreground" /></ItemActions>

@@ -5,8 +5,10 @@ import { toast } from "sonner"
 import { Chips } from "@/components/cadastro/Chips"
 import DetalhesTecnicos from "@/components/cadastro/DetalhesTecnicos"
 import FotosReferencia, { type FotoRef } from "@/components/cadastro/FotosReferencia"
+import Localizacao from "@/components/cadastro/Localizacao"
 import RevisaoVariacoes from "@/components/cadastro/RevisaoVariacoes"
 import VariacoesEditor from "@/components/cadastro/VariacoesEditor"
+import GuiaMedidas from "@/components/cadastro/GuiaMedidas"
 import RespDialog from "@/components/RespDialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -17,25 +19,26 @@ import { Textarea } from "@/components/ui/textarea"
 import { useMeuMembro, useSouGestor } from "@/lib/api"
 import { blingBuscarProduto } from "@/lib/bling"
 import {
-  atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, faltaNaGrade, lerDecimal, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
+  atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
   useSalvarCadastro, variaPorPedra, type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
-import { detalhesParaEnvio, detalhesParaTela, type DetalhesTexto } from "@/lib/cadastroDetalhes"
+import { detalhesParaEnvio, detalhesParaTela, localizacaoCompleta, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 import { numeroParaTexto } from "@/lib/formato"
 import { nomePadrao } from "@/lib/nomeProduto"
 import { useDebounce } from "@/lib/useDebounce"
 
-const CAMPO = "h-11 lg:h-9"
+const CAMPO = "h-11 text-base md:text-base lg:h-9 lg:text-sm"
 type Bling = "parado" | "buscando" | "achou" | "nao" | "falhou"
 
-function Secao({ n, titulo, contagem, children }: { n: number; titulo: string; contagem?: number; children: ReactNode }) {
+function Secao({ n, titulo, contagem, acao, children }: { n: number; titulo: string; contagem?: number; acao?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="flex items-center gap-2 text-sm font-semibold">
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium tabular-nums" aria-hidden>{n}</span>
+      <h3 className="flex items-center gap-2.5 text-lg font-semibold">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold tabular-nums" aria-hidden>{n}</span>
         {titulo}
         {contagem != null && <span className="font-normal text-muted-foreground tabular-nums">({contagem})</span>}
+        {acao && <span className="ml-auto">{acao}</span>}
       </h3>
       {children}
     </section>
@@ -43,7 +46,7 @@ function Secao({ n, titulo, contagem, children }: { n: number; titulo: string; c
 }
 
 // Formulário de um produto (novo ou salvo), na ordem do trabalho: fotos, código, tipo, variações, nome, multiplicador, conferência
-// das variações, detalhes técnicos e observação. Preço e código vêm do banco; aqui só se digita o multiplicador.
+// das variações, localização, detalhes técnicos e observação. Preço e código vêm do banco; aqui só se digita o multiplicador.
 export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAberto }) {
   const navegar = useNavigate()
   const gestor = useSouGestor() ?? false
@@ -66,6 +69,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [mult, setMult] = useState(inicial ? numeroParaTexto(inicial.produto.multiplicador) : "")
   const [proprios, setProprios] = useState<Record<string, string>>(() =>
     Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.multiplicador_proprio != null).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)), numeroParaTexto(v.multiplicador_proprio)])))
+  const [localizacao, setLocalizacao] = useState(inicial?.produto.localizacao ?? "")
   const [detalhes, setDetalhes] = useState<DetalhesTexto>(() => detalhesParaTela(inicial?.produto.detalhes))
   const [repetido, setRepetido] = useState<string | null>(null)
   const [bling, setBling] = useState<Bling>("parado")
@@ -84,6 +88,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const multInvalido = !!mult.trim() && (multNumero == null || multNumero <= 0)
   const enviando = fotos.some((f) => f?.enviando)
   const porPedra = variaPorPedra(grade)
+  const temConfira = (linhas.length > 0 && grade.grupos.length > 0) || tiradas.length > 0
+  const n0 = temConfira ? 7 : 6 // número do último passo antes da Localização
 
   // Prévia dos códigos (debounce de 350 ms sobre o conteúdo, não sobre o objeto).
   const corpo = JSON.stringify(entradaPrevia(codigo, categoria, linhas))
@@ -137,12 +143,13 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     ?? (linhas.length === 0 ? "Deixe ao menos uma variação." : null)
     ?? (semCodigo ? `Falta o código de uma variação (${rotuloVariacao(semCodigo)}).` : null)
     ?? (propriosRuins ? "Confira o multiplicador das variações: número maior que zero." : null)
+    ?? (localizacao && !localizacaoCompleta(localizacao) ? "Escolha a gaveta da localização (ou toque em Limpar)." : null)
     ?? det.erro
     ?? (enviando ? "Enviando as fotos…" : null)
     ?? (previa.isError ? "Não consegui montar os códigos das variações. Confira a internet." : null)
     ?? (!previaPronta ? "Montando os códigos das variações…" : null)
 
-  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), codigo, nome, categoria, observacao, grade, mult, proprios, detalhes])
+  const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), codigo, nome, categoria, observacao, grade, mult, proprios, detalhes, localizacao])
   const [inicialSnap] = useState(instantaneo)
   const sujo = instantaneo !== inicialSnap
 
@@ -161,7 +168,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         multiplicador: multNumero,
         observacao: observacao.trim(),
         detalhes: det.envio,
-        localizacao: inicial?.produto.localizacao ?? "",
+        localizacao,
         variacoes: linhas.map((l) => ({
           atributos: atributosParaEnvio(l),
           multiplicador_proprio: proprios[l.id]?.trim() ? lerDecimal(proprios[l.id]) : null,
@@ -237,28 +244,32 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
         <Secao n={6} titulo="Multiplicador">
           <div className="flex flex-col gap-1.5">
-            <Input id="cad-mult" aria-label="Multiplicador" className="h-14 text-2xl tabular-nums md:h-12" inputMode="decimal" autoComplete="off" placeholder="0,00" aria-invalid={multInvalido} value={mult} onChange={(e) => { multEditado.current = true; setMult(e.target.value) }} />
+            <Input id="cad-mult" aria-label="Multiplicador" className="h-14 text-2xl tabular-nums md:h-12 md:text-2xl" inputMode="decimal" autoComplete="off" placeholder="0,0" aria-invalid={multInvalido} value={mult} onChange={(e) => { multEditado.current = true; setMult(mascaraMultiplicador(e.target.value)) }} />
             {multInvalido ? (
-              <p className="text-sm text-destructive">Digite um número maior que zero, com até 2 casas (ex.: 2 ou 9,41).</p>
+              <p className="text-sm text-destructive">Digite um número maior que zero, até 99,9 (ex.: 2 ou 9,4).</p>
             ) : (
               <p className="text-xs text-muted-foreground">Confira com a etiqueta.</p>
             )}
           </div>
         </Secao>
 
-        {(linhas.length > 0 && grade.grupos.length > 0) || tiradas.length > 0 ? (
+        {temConfira && (
           <Secao n={7} titulo="Confira as variações" contagem={linhas.length}>
             <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha} />
           </Secao>
-        ) : null}
+        )}
 
-        <Secao n={8} titulo="Detalhes técnicos">
+        <Secao n={n0 + 1} titulo="Localização">
+          <Localizacao valor={localizacao} aoMudar={setLocalizacao} />
+        </Secao>
+
+        <Secao n={n0 + 2} titulo="Detalhes técnicos" acao={<GuiaMedidas categoria={categoria} />}>
           <DetalhesTecnicos categoria={categoria} variaPorPedra={porPedra} valor={detalhes} aoMudar={setDetalhes} cores={cores.data ?? []} />
         </Secao>
 
-        <Secao n={9} titulo="Observação">
+        <Secao n={n0 + 3} titulo="Observação">
           <Label htmlFor="cad-obs" className="sr-only">Observação (opcional)</Label>
-          <Textarea id="cad-obs" rows={2} placeholder="Opcional" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+          <Textarea id="cad-obs" rows={2} className="text-base lg:text-sm" placeholder="Opcional" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         </Secao>
       </fieldset>
 

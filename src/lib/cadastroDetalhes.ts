@@ -111,3 +111,6 @@ export function detalhesParaEnvio(categoria: string, variaPorPedra: boolean, tex
   }
   return { envio, erro }
 }
+
+// Localização no armazém: gaveteiro A a O + gaveta 1 a 12 (ex.: C7), como o banco confere.
+export const localizacaoCompleta = (v: string) => /^[A-O]([1-9]|1[0-2])$/.test(v)

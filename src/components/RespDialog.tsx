@@ -1,7 +1,22 @@
-import type { ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
+
+// Área realmente visível (com o teclado aberto ela encolhe): o diálogo se centraliza nela, não na tela inteira.
+function useAreaVisivel(ativo: boolean): { topo: number; altura: number } | null {
+  const [area, setArea] = useState<{ topo: number; altura: number } | null>(null)
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null
+    if (!ativo || !vv) return
+    const ler = () => setArea({ topo: vv.offsetTop, altura: vv.height })
+    ler()
+    vv.addEventListener("resize", ler)
+    vv.addEventListener("scroll", ler)
+    return () => { vv.removeEventListener("resize", ler); vv.removeEventListener("scroll", ler) }
+  }, [ativo])
+  return ativo ? area : null
+}
 
 type Props = {
   aberto: boolean
@@ -15,7 +30,7 @@ type Props = {
   // O conteúdo cuida da própria rolagem (ex.: TrocaDialog): sem rolagem/respiro extra do diálogo.
   rolagemPropria?: boolean
   // Tem campo de texto. No celular a gaveta de baixo se perdia com o teclado (a gaveta nasce fora da tela, o foco
-  // arrastava a página e a altura era recalculada): aqui vira uma janela presa no topo, que o teclado não cobre.
+  // arrastava a página e a altura era recalculada): aqui vira uma janela centralizada na área visível (acima do teclado).
   teclado?: boolean
   children: ReactNode
 }
@@ -23,10 +38,15 @@ type Props = {
 // Dialog no PC, Drawer (gaveta de baixo) no celular.
 export default function RespDialog({ aberto, aoMudar, titulo, descricao, largo, medio, rolagemPropria, teclado, children }: Props) {
   const celular = useIsMobile()
+  const area = useAreaVisivel(celular && !!teclado && aberto)
   if (celular && teclado)
     return (
       <Dialog open={aberto} onOpenChange={aoMudar}>
-        <DialogContent className="top-3 max-h-[calc(100dvh-1.5rem)] translate-y-0 overflow-x-hidden overflow-y-auto">
+        <DialogContent
+          data-teclado
+          className="-translate-y-1/2 overflow-x-hidden overflow-y-auto"
+          style={area ? { top: area.topo + area.altura / 2, maxHeight: area.altura - 24 } : { top: "50%", maxHeight: "calc(100dvh - 1.5rem)" }}
+        >
           <DialogHeader className="pr-8">
             <DialogTitle>{titulo}</DialogTitle>
             <DialogDescription className={descricao ? undefined : "sr-only"}>{descricao ?? titulo}</DialogDescription>
