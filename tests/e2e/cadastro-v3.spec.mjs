@@ -128,6 +128,20 @@ test("piercing: medidas próprias, detalhes, pedras em grupos, localização na 
   await gaveta(page, "Espessura").getByRole("button", { name: "1mm", exact: true }).click()
   await gaveta(page, "Espessura").getByRole("button", { name: "Pronto (1)" }).click()
 
+  // Mouse (PC): clicar e arrastar a faixa rola para o lado, e soltar depois de arrastar não marca o cartão.
+  const gaveteiros = page.getByRole("radiogroup", { name: "Gaveteiro" })
+  const larga = await gaveteiros.evaluate((el) => el.scrollWidth > el.clientWidth + 8)
+  if (larga && !info.project.use.hasTouch) {
+    await gaveteiros.scrollIntoViewIfNeeded()
+    const caixa = await page.getByRole("radio", { name: "Gaveteiro C" }).boundingBox()
+    await page.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(caixa.x - 150, caixa.y + caixa.height / 2, { steps: 8 })
+    await page.mouse.up()
+    expect(await gaveteiros.evaluate((el) => el.scrollLeft)).toBeGreaterThan(40)
+    await expect(page.getByRole("radio", { name: "Gaveteiro C" })).toHaveAttribute("aria-checked", "false")
+  }
+
   await page.getByRole("radio", { name: "Gaveteiro O" }).click()
   await page.getByRole("radio", { name: "Gaveta 12" }).click()
 
@@ -798,9 +812,11 @@ test("irmãos no Bling: pedra no meio do nome com tamanho no fim vira o grupo Pe
   await expect(card.getByRole("list", { name: "Desta peça" }).locator("li").filter({ hasText: "32T2-07J" })).toContainText("Jaspe")
   const tipoDaVariacao = card.getByRole("combobox", { name: "Essas variações são de" })
   await expect(tipoDaVariacao).toHaveText("Pedra") // sugerido
-  // Nada fica desabilitado: todos os tipos do pingente (Cor, Pedra, medidas e Outra).
+  // Nada fica desabilitado: todos os tipos, em qualquer peça (Cor, Pedra, as medidas e Outra), cada um com o ícone.
   await tipoDaVariacao.click()
-  for (const t of ["Cor", "Pedra", "Tamanho", "Tamanho da pedra", "Criança", "Outra (modelo)"]) await expect(page.getByRole("option", { name: t, exact: true })).not.toHaveAttribute("aria-disabled", "true")
+  for (const t of ["Cor", "Pedra", "Tamanho", "Comprimento", "Espessura", "Tamanho da pedra", "Criança", "Outra (modelo)"]) await expect(page.getByRole("option", { name: t, exact: true })).not.toHaveAttribute("aria-disabled", "true")
+  await expect(page.getByRole("option", { name: "Espessura", exact: true }).locator("svg")).toBeVisible()
+  await cap(page, "irmaos-tipos-aberto", info)
   await page.keyboard.press("Escape")
   // "apatite" (Bling) é a Apatita da lista: reconhecida, com o selo da pedra.
   await marca("32T2-07A").click()

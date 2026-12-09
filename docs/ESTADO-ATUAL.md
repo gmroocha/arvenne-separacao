@@ -2,6 +2,13 @@
 
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
 
+
+## Cadastro: todos os tipos no card do Bling e arrastar com o mouse (09/12/2026) — só front
+
+- "Essas variações são de:" mostra **todos** os tipos em qualquer peça (`TIPOS_IRMAOS`: Cor, Pedra, Tamanho, Comprimento, Espessura, Tamanho da
+  pedra, Criança, Outra), cada um com o ícone do editor (`ICONES_TIPO` em `src/components/cadastro/iconesTipo.ts`).
+- Faixas com rolagem lateral (`useSombraRolagem`: chips com `linhas`, localização, filtros, FaixaRolavel): no PC, clicar e arrastar com o mouse rola;
+  soltar depois de arrastar não marca o item. Teste no e2e do piercing (gaveteiro).
 ## Cadastro: números e tipo de peça na lista (09/12/2026) — migration `20261213120000_cadastro_resumo.sql` aplicada em 09/12/2026
 
 - **Banco:** função `cadastro_resumo()` (jsonb, `security invoker`, `stable`; execute só para `authenticated`) devolve `produtos`, `variantes`, `por_categoria`

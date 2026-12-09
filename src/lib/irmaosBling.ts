@@ -1,4 +1,4 @@
-import { CATEGORIAS, CODIGO_PROPRIO_OK, idVariacao, tiposDeCor, tiposDeMedida, type Grade, type Grupo, type Tipo } from "@/lib/cadastro"
+import { CATEGORIAS, CODIGO_PROPRIO_OK, idVariacao, type Grade, type Grupo, type Tipo } from "@/lib/cadastro"
 import { codigoModelo } from "@/lib/codigoBase"
 import type { IrmaoBling } from "@/lib/codigoInfo"
 
@@ -10,17 +10,13 @@ const semAcento = (x: string) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").trim
 // Nome do grupo da variação quando o tipo é "Outra" ("Cor" e "Pedra" são tipos fixos e não podem ser nome de personalizada).
 export const GRUPO_DOS_IRMAOS = "Modelo"
 
-// De que as variações são: Cor, Pedra, uma medida da categoria (Tamanho, Comprimento, Espessura, Tamanho da pedra, Criança; o valor de cada irmão é o que
+// De que as variações são: Cor, Pedra, uma medida (Tamanho, Comprimento, Espessura, Tamanho da pedra, Criança; o valor de cada irmão é o que
 // diferencia o nome) ou "Outra" (a personalizada "Modelo").
 export type TipoIrmaos = Exclude<Tipo, "Personalizada"> | "Outra"
 export const ehCorOuPedra = (t: TipoIrmaos): t is "Cor" | "Pedra" => t === "Cor" || t === "Pedra"
 
-// Os tipos da categoria: Cor e Pedra (se a peça varia por cor), as medidas dela e Outra. Sem categoria escolhida ainda, Cor, Pedra e Outra.
-export function tiposDaCategoria(categoria: string): TipoIrmaos[] {
-  const cor: TipoIrmaos[] = categoria ? tiposDeCor(categoria) : ["Cor", "Pedra"]
-  const medidas = tiposDeMedida(categoria).filter((t): t is Exclude<typeof t, "Personalizada"> => t !== "Personalizada")
-  return [...cor, ...medidas, "Outra"]
-}
+// Todos os tipos de variação, em qualquer tipo de peça (pedido do Gustavo, 09/12/2026): Cor, Pedra, as medidas e Outra.
+export const TIPOS_IRMAOS: TipoIrmaos[] = ["Cor", "Pedra", "Tamanho", "Comprimento", "Espessura", "Tamanho da pedra", "Criança", "Outra"]
 // Cor ou pedra que a pessoa confirmou como NOVA (não está na lista), por código do irmão. `hex` = bolinha opcional; `codigo` = a sigla
 // (2 ou 3 letras) que o banco sugeriu: sem ela o banco recusa a cor nova ao salvar.
 export type NovoValor = { valor: string; hex?: string; codigo?: string }

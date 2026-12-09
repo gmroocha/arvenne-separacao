@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Label } from "@/components/ui/label"
+import { ICONES_TIPO } from "@/components/cadastro/iconesTipo"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { corDoNomeBling, ehCorOuPedra, tipoSugerido, tiposDaCategoria, valoresDeOutra, type CandidatoBling, type NovoValor, type TipoIrmaos } from "@/lib/irmaosBling"
+import { corDoNomeBling, ehCorOuPedra, tipoSugerido, TIPOS_IRMAOS, valoresDeOutra, type CandidatoBling, type NovoValor, type TipoIrmaos } from "@/lib/irmaosBling"
 
 // Bloco logo abaixo do campo Código: o Bling tem outros códigos do mesmo modelo (e do mesmo lote). A pessoa marca quais são variações desta
-// peça (já vêm marcados os do mesmo modelo com o mesmo nome), diz de que a variação é (qualquer tipo da categoria: Cor, Pedra, as medidas
+// peça (já vêm marcados os do mesmo modelo com o mesmo nome), diz de que a variação é (qualquer tipo: Cor, Pedra, as medidas
 // ou Outra; já vem a sugestão) e cria as variações, cada uma com o código dela. Cor ou Pedra com valor fora da lista: ao criar, pergunta se
 // entra como cor ou pedra nova. Os do mesmo lote que só começam igual (32T2-02, 32T2-03L) ficam recolhidos e desmarcados.
 // Ignorar o bloco não muda nada. O pai monta o bloco de novo (key) quando a lista muda, e a marcação volta à sugestão.
@@ -18,12 +19,12 @@ const semAcento = (x: string) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").trim
 
 const ROTULO: Record<string, string> = { Outra: "Outra (modelo)" }
 
-export default function IrmaosBling({ base, candidatos, cores, pedras, categoria = "", aoUsarBase, aoCriarCores, paiPara }: {
+export default function IrmaosBling({ base, candidatos, cores, pedras, aoUsarBase, aoCriarCores, paiPara }: {
   base: string
   candidatos: CandidatoBling[]
   cores: string[] // nomes das cores ativas
   pedras: string[] // nomes das pedras ativas
-  categoria?: string // o tipo de peça: decide os tipos de variação oferecidos
+  categoria?: string // não usado: todos os tipos aparecem em qualquer peça
   aoUsarBase?: () => void // some quando o código já é o modelo
   aoCriarCores?: (escolhidos: string[], tipo: TipoIrmaos, novos?: Record<string, NovoValor>) => void
   paiPara: (escolhidos: string[], tipo: TipoIrmaos) => string | null // o código que o produto terá (MODELO ou MODELO-PAI); null = não dá para montar
@@ -40,7 +41,7 @@ export default function IrmaosBling({ base, candidatos, cores, pedras, categoria
   const dasVariacoes = escolhidosC.filter((c) => c.codigo.toUpperCase() !== pai0)
   const nomes = dasVariacoes.map((c) => c.nome ?? "")
 
-  const opcoes = tiposDaCategoria(categoria)
+  const opcoes = TIPOS_IRMAOS
   const sugerido = tipoSugerido(nomes, cores, pedras)
   const tipo: TipoIrmaos = tipoManual && opcoes.includes(tipoManual) ? tipoManual : opcoes.includes(sugerido) ? sugerido : "Outra"
   const pai = escolhidos.length ? paiPara(escolhidos, tipo) : null
@@ -130,7 +131,10 @@ export default function IrmaosBling({ base, candidatos, cores, pedras, categoria
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {opcoes.map((t) => <SelectItem key={t} value={t}>{ROTULO[t] ?? t}</SelectItem>)}
+              {opcoes.map((t) => {
+                const Icone = ICONES_TIPO[t === "Outra" ? "Personalizada" : t]
+                return <SelectItem key={t} value={t}><Icone className="size-4 text-muted-foreground" />{ROTULO[t] ?? t}</SelectItem>
+              })}
             </SelectContent>
           </Select>
           {repetido ? (

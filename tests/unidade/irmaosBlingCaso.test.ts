@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { linhasDaGrade } from '../../src/lib/cadastro'
-import { candidatosBling, coresDoBling, corDoNomeBling, gradeDeIrmaos, nucleoDoNome, tipoSugerido, tiposDaCategoria } from '../../src/lib/irmaosBling'
+import { candidatosBling, coresDoBling, corDoNomeBling, gradeDeIrmaos, nucleoDoNome, tipoSugerido, TIPOS_IRMAOS } from '../../src/lib/irmaosBling'
 
 // Caso real do Bling (09/12/2026): código 32T2-07J com 7 irmãos; "quartzo verde" é a Jade da lista e "ponta de pedra" = "ponta pedra".
 const CORES = ['Cristal', 'Safira', 'Rosa opala']
@@ -63,11 +63,8 @@ test('Pedra com valor fora da lista: o confirmado como novo entra como item novo
   expect(gradeDeIrmaos(CASO, '32T2-07', CORES, pedras, 'Pedra', { '32T2-07T': { valor: 'jaspe' }, '32T2-07TQ': { valor: 'Turquesa' } })!.grade.grupos[0].tipo).toBe('Personalizada')
 })
 
-test('tipos oferecidos no card: os da categoria (Cor, Pedra, medidas) mais Outra; sem categoria, Cor, Pedra e Outra; corrente não tem cor', () => {
-  expect(tiposDaCategoria('PINGENTE')).toEqual(['Cor', 'Pedra', 'Tamanho', 'Tamanho da pedra', 'Criança', 'Outra'])
-  expect(tiposDaCategoria('ANEL')).toEqual(['Cor', 'Pedra', 'Tamanho', 'Tamanho da pedra', 'Outra'])
-  expect(tiposDaCategoria('CORRENTE')).toEqual(['Comprimento', 'Espessura', 'Outra'])
-  expect(tiposDaCategoria('')).toEqual(['Cor', 'Pedra', 'Outra'])
+test('tipos oferecidos no card: todos (Cor, Pedra, as medidas e Outra), em qualquer peça', () => {
+  expect(TIPOS_IRMAOS).toEqual(['Cor', 'Pedra', 'Tamanho', 'Comprimento', 'Espessura', 'Tamanho da pedra', 'Criança', 'Outra'])
 })
 
 test('tipo sugerido com a maioria reconhecida: Pedra mesmo com uma fora da lista (vira pedra nova ao criar); metade ou repetido continua Outra', () => {
