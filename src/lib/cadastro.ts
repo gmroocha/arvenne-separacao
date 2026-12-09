@@ -211,6 +211,36 @@ export function errosDosCodigosProprios(linhas: LinhaVariacao[], proprios: Recor
   return erros
 }
 
+// Código próprio que continua valendo quando a peça ganha outro grupo (ex.: pedra=jaspe com código 32T2-07J; a pessoa soma Tamanho e a linha vira
+// pedra=jaspe|tamanho=n°14). Sem ele o banco montaria 32T2-07-J-14; o certo é o código do irmão + o resto do montado: 32T2-07J-14.
+// Para cada linha SEM código próprio exato, procura um código próprio de um começo dos atributos dela (a ordem é a do código: pedra, cor,
+// personalizadas, medidas), do mais longo ao mais curto, e troca o prefixo montado (`pai-SIGLA`) por ele. O prefixo vem da prévia do banco
+// (`codigoDe` da chave do começo, quando essa linha existe) ou, sem ela, de `pai` + a sigla de cada atributo (`sigla`). Sem como achar o
+// prefixo no montado, a linha segue com o montado. Devolve só as linhas derivadas (id -> código); quem já tem código próprio não entra.
+export function codigosDerivados(
+  linhas: LinhaVariacao[], proprios: Record<string, string>, pai: string,
+  codigoDe: (chave: string) => string | null, sigla: (a: Atributo) => string | null,
+): Record<string, string> {
+  const dono = pai.trim().toUpperCase()
+  const saida: Record<string, string> = {}
+  for (const l of linhas) {
+    if (proprios[l.id]?.trim()) continue
+    const montado = codigoDe(l.chave)?.toUpperCase()
+    if (!montado) continue
+    for (let k = l.atributos.length - 1; k >= 1; k--) {
+      const comeco = l.atributos.slice(0, k)
+      const proprio = proprios[idVariacao(comeco)]?.trim().toUpperCase()
+      if (!proprio) continue
+      const siglas = comeco.map(sigla)
+      const prefixo = (codigoDe(chaveVariacao(comeco)) ?? (dono && siglas.every((x): x is string => !!x) ? `${dono}-${siglas.join("-")}` : null))?.toUpperCase()
+      if (!prefixo || !montado.startsWith(`${prefixo}-`)) continue
+      saida[l.id] = proprio + montado.slice(prefixo.length)
+      break
+    }
+  }
+  return saida
+}
+
 const CODIGO_OK = /^[A-Z0-9]{1,6}$/
 // O que falta para a grade valer: grupo sem valores, personalizada sem nome ou com valor sem código, nome repetido.
 export function faltaNaGrade(g: Grade): string | null {

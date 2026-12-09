@@ -1,25 +1,31 @@
 import { useState } from "react"
 import { ChevronDown, Palette } from "lucide-react"
-import { Chips } from "@/components/cadastro/Chips"
+import NovosValoresDialog from "@/components/cadastro/NovosValoresDialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { corDoNomeBling, reconhecidos, tipoSugerido, valoresDeOutra, type CandidatoBling, type TipoIrmaos } from "@/lib/irmaosBling"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { corDoNomeBling, ehCorOuPedra, tipoSugerido, tiposDaCategoria, valoresDeOutra, type CandidatoBling, type NovoValor, type TipoIrmaos } from "@/lib/irmaosBling"
 
 // Bloco logo abaixo do campo Código: o Bling tem outros códigos do mesmo modelo (e do mesmo lote). A pessoa marca quais são variações desta
-// peça (já vêm marcados os do mesmo modelo com o mesmo nome), diz de que a variação é (Cor, Pedra ou Outra; já vem a sugestão) e cria as
-// variações, cada uma com o código dela. Os do mesmo lote que só começam igual (32T2-02, 32T2-03L) ficam recolhidos e desmarcados.
+// peça (já vêm marcados os do mesmo modelo com o mesmo nome), diz de que a variação é (qualquer tipo da categoria: Cor, Pedra, as medidas
+// ou Outra; já vem a sugestão) e cria as variações, cada uma com o código dela. Cor ou Pedra com valor fora da lista: ao criar, pergunta se
+// entra como cor ou pedra nova. Os do mesmo lote que só começam igual (32T2-02, 32T2-03L) ficam recolhidos e desmarcados.
 // Ignorar o bloco não muda nada. O pai monta o bloco de novo (key) quando a lista muda, e a marcação volta à sugestão.
-const OPCOES = [{ valor: "Cor", rotulo: "Cor" }, { valor: "Pedra", rotulo: "Pedra" }, { valor: "Outra", rotulo: "Outra" }]
+const semAcento = (x: string) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase()
 
-export default function IrmaosBling({ base, candidatos, cores, pedras, aoUsarBase, aoCriarCores, paiPara }: {
+const ROTULO: Record<string, string> = { Outra: "Outra (modelo)" }
+
+export default function IrmaosBling({ base, candidatos, cores, pedras, categoria = "", aoUsarBase, aoCriarCores, paiPara }: {
   base: string
   candidatos: CandidatoBling[]
   cores: string[] // nomes das cores ativas
   pedras: string[] // nomes das pedras ativas
+  categoria?: string // o tipo de peça: decide os tipos de variação oferecidos
   aoUsarBase?: () => void // some quando o código já é o modelo
-  aoCriarCores?: (escolhidos: string[], tipo: TipoIrmaos) => void
+  aoCriarCores?: (escolhidos: string[], tipo: TipoIrmaos, novos?: Record<string, NovoValor>) => void
   paiPara: (escolhidos: string[], tipo: TipoIrmaos) => string | null // o código que o produto terá (MODELO ou MODELO-PAI); null = não dá para montar
 }) {
   const [marcados, setMarcados] = useState(() => new Set(candidatos.filter((c) => c.marcado).map((c) => c.codigo)))
@@ -34,36 +40,40 @@ export default function IrmaosBling({ base, candidatos, cores, pedras, aoUsarBas
   const dasVariacoes = escolhidosC.filter((c) => c.codigo.toUpperCase() !== pai0)
   const nomes = dasVariacoes.map((c) => c.nome ?? "")
 
-  const daCor = nomes.length > 0 && !!reconhecidos(nomes, cores)
-  const daPedra = nomes.length > 0 && !!reconhecidos(nomes, pedras)
+  const opcoes = tiposDaCategoria(categoria)
   const sugerido = tipoSugerido(nomes, cores, pedras)
-  const valido = (t: TipoIrmaos) => t === "Outra" || (t === "Cor" ? daCor : daPedra)
-  const tipo: TipoIrmaos = tipoManual && valido(tipoManual) ? tipoManual : sugerido
+  const tipo: TipoIrmaos = tipoManual && opcoes.includes(tipoManual) ? tipoManual : opcoes.includes(sugerido) ? sugerido : "Outra"
   const pai = escolhidos.length ? paiPara(escolhidos, tipo) : null
+  const lista = tipo === "Pedra" ? pedras : cores
 
-  // Valor que cada marcado terá no tipo atual (o badge da linha).
-  const outraDe = new Map(dasVariacoes.map((c, i) => [c.codigo, valoresDeOutra(dasVariacoes.map((x) => ({ codigo: x.codigo, nome: x.nome ?? "" })))[i]]))
-  const valorDe = (c: CandidatoBling): string | null => {
+  // Valor que cada marcado terá no tipo atual (o badge da linha). Em Cor ou Pedra, o que não está na lista fica "novo".
+  const outras = valoresDeOutra(dasVariacoes.map((x) => ({ codigo: x.codigo, nome: x.nome ?? "" })))
+  const outraDe = new Map(dasVariacoes.map((c, i) => [c.codigo, outras[i]]))
+  const daLista = (c: CandidatoBling) => (ehCorOuPedra(tipo) ? corDoNomeBling(c.nome ?? "", lista) : null)
+  const valorDe = (c: CandidatoBling): { texto: string; novo: boolean } | null => {
     if (!outraDe.has(c.codigo)) return null
-    if (tipo === "Outra") return outraDe.get(c.codigo) ?? null
-    return corDoNomeBling(c.nome ?? "", tipo === "Cor" ? cores : pedras)
+    if (!ehCorOuPedra(tipo)) return { texto: outraDe.get(c.codigo) ?? "", novo: false }
+    const achado = daLista(c)
+    return achado ? { texto: achado, novo: false } : { texto: outraDe.get(c.codigo) ?? "", novo: true }
   }
-
-  // Por que Cor ou Pedra não vale: o primeiro marcado que não está na lista que mais combina ("Apatite não está na lista de pedras.").
-  const avisoTipo = (() => {
-    if (!nomes.length || (daCor && daPedra)) return null
-    if (daCor || daPedra) return null
-    const naPedra = nomes.filter((n) => corDoNomeBling(n, pedras)).length
-    const naCor = nomes.filter((n) => corDoNomeBling(n, cores)).length
-    const usaPedra = naPedra >= naCor
-    const lista = usaPedra ? pedras : cores
-    const i = nomes.findIndex((n) => !corDoNomeBling(n, lista))
-    if (i < 0 || lista.length === 0) return null
-    return `${outraDe.get(dasVariacoes[i].codigo) ?? dasVariacoes[i].codigo} não está na lista de ${usaPedra ? "pedras" : "cores"}.`
+  // Os que Cor ou Pedra não reconhece: pedem confirmação como valor novo ao criar.
+  const faltantes = ehCorOuPedra(tipo) ? dasVariacoes.filter((c) => !daLista(c)).map((c) => ({ codigo: c.codigo, texto: outraDe.get(c.codigo) ?? c.codigo })) : []
+  const repetido = (() => {
+    if (!ehCorOuPedra(tipo)) return null
+    const vistos = new Set<string>()
+    for (const c of dasVariacoes) {
+      const v = daLista(c)
+      if (!v) continue
+      if (vistos.has(semAcento(v))) return v
+      vistos.add(semAcento(v))
+    }
+    return null
   })()
+  const [novosAberto, setNovosAberto] = useState(false)
 
   const trocar = (codigo: string, sim: boolean) => setMarcados((m) => { const n = new Set(m); if (sim) n.add(codigo); else n.delete(codigo); return n })
-  const botao = tipo === "Outra" ? `Criar ${dasVariacoes.length} variações` : `Criar ${dasVariacoes.length} variações de ${tipo}`
+  const botao = tipo === "Outra" ? `Criar ${dasVariacoes.length} variações` : `Criar ${dasVariacoes.length} variações de ${tipo === "Tamanho da pedra" ? "tamanho da pedra" : tipo}`
+  const criar = () => { if (faltantes.length) setNovosAberto(true); else aoCriarCores?.(escolhidos, tipo) }
 
   const linha = (c: CandidatoBling) => {
     const valor = valorDe(c)
@@ -75,7 +85,7 @@ export default function IrmaosBling({ base, candidatos, cores, pedras, aoUsarBas
             <span className="font-mono text-sm font-semibold text-foreground">{c.codigo}</span>
             <span className="line-clamp-2 text-xs text-muted-foreground">{c.nome}{c.digitado && " · digitado"}</span>
           </span>
-          {valor && <Badge variant="secondary" className="max-w-[40%] shrink-0 truncate">{valor}</Badge>}
+          {valor && <Badge variant={valor.novo ? "outline" : "secondary"} className="max-w-[40%] shrink-0 truncate">{valor.novo ? `${valor.texto} · novo` : valor.texto}</Badge>}
         </label>
       </li>
     )
@@ -114,10 +124,20 @@ export default function IrmaosBling({ base, candidatos, cores, pedras, aoUsarBas
 
       {aoCriarCores && dasVariacoes.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <p className="text-sm font-medium">Essas variações são de:</p>
-          <Chips rotulo="Essas variações são de" colunas={3} valor={tipo} aoMudar={(v) => setTipoManual((v as TipoIrmaos) || null)}
-            opcoes={OPCOES.map((o) => ({ ...o, desabilitada: !valido(o.valor as TipoIrmaos) }))} />
-          {avisoTipo && <p className="text-xs text-muted-foreground">{avisoTipo}</p>}
+          <Label htmlFor="tipo-irmaos" className="text-sm font-medium">Essas variações são de:</Label>
+          <Select value={tipo} onValueChange={(v) => setTipoManual(v as TipoIrmaos)}>
+            <SelectTrigger id="tipo-irmaos" aria-label="Essas variações são de" className="h-11 w-full text-base lg:h-9 lg:text-sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {opcoes.map((t) => <SelectItem key={t} value={t}>{ROTULO[t] ?? t}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {repetido ? (
+            <p className="text-xs text-destructive">Duas variações teriam {tipo === "Pedra" ? "a mesma pedra" : "a mesma cor"} ({repetido}). Desmarque uma ou escolha outro tipo.</p>
+          ) : faltantes.length > 0 ? (
+            <p className="text-xs text-muted-foreground">{faltantes.length === 1 ? "1 valor não está" : `${faltantes.length} valores não estão`} na lista de {tipo === "Pedra" ? "pedras" : "cores"}: ao criar, você confirma se entram como novos.</p>
+          ) : null}
         </div>
       )}
 
@@ -128,7 +148,7 @@ export default function IrmaosBling({ base, candidatos, cores, pedras, aoUsarBas
       {(aoUsarBase || (aoCriarCores && candidatos.length > 0)) && (
         <div className="flex flex-col gap-2">
           {aoCriarCores && candidatos.length > 0 && (
-            <Button type="button" className="h-auto min-h-11 w-full whitespace-normal py-2" disabled={!pai} onClick={() => aoCriarCores(escolhidos, tipo)}>{botao}</Button>
+            <Button type="button" className="h-auto min-h-11 w-full whitespace-normal py-2" disabled={!pai || !!repetido} onClick={criar}>{botao}</Button>
           )}
           {aoUsarBase && (
             <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal py-2" onClick={aoUsarBase}>
@@ -136,6 +156,11 @@ export default function IrmaosBling({ base, candidatos, cores, pedras, aoUsarBas
             </Button>
           )}
         </div>
+      )}
+      {ehCorOuPedra(tipo) && faltantes.length > 0 && (
+        <NovosValoresDialog aberto={novosAberto} aoMudar={setNovosAberto} tipo={tipo} faltantes={faltantes} daLista={lista} outraLista={tipo === "Pedra" ? cores : pedras}
+          reservados={dasVariacoes.map((c) => daLista(c)).filter((x): x is string => !!x)}
+          aoConfirmar={(novos) => { setNovosAberto(false); aoCriarCores?.(escolhidos, tipo, novos) }} />
       )}
     </div>
   )

@@ -536,7 +536,8 @@ test("cópias frescas: conferir o código não chama o Bling nem a Olist; fora d
   expect(sim.bling.chamadas.map((c) => [c.acao, c.codigo])).toEqual([["buscar_produto", "AN921"]])
   expect(sim.olist.chamadas).toEqual([])
 
-  // 4) Salvar um produto: a Olist é conferida AO VIVO (a cópia nunca vale ao salvar).
+  // 4) Salvar um produto: a conferência final não usa a cópia do app nem a memória, mas também não força tudo ao vivo (sem `ao_vivo`): a função
+  // responde as variações pela tabela local fresca e só pergunta à Olist o produto.
   await codigo(page).fill("an920")
   await codigo(page).press("Enter")
   await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Anel Fresco")
@@ -551,7 +552,7 @@ test("cópias frescas: conferir o código não chama o Bling nem a Olist; fora d
   await salvarBtn.click()
   await expect(toast(page, "AN920 salvo")).toBeVisible({ timeout: 15_000 })
   expect(sim.olist.pedidos.length).toBeGreaterThan(0)
-  expect(sim.olist.pedidos.every((p) => p.ao_vivo === true)).toBe(true)
+  expect(sim.olist.pedidos.every((p) => !("ao_vivo" in p))).toBe(true)
   expect(sim.olist.chamadas.flat()).toContain("AN920")
   expect(sim.bloqueadas).toEqual([])
 })
@@ -795,21 +796,30 @@ test("irmãos no Bling: pedra no meio do nome com tamanho no fim vira o grupo Pe
   // A linha mostra o nome inteiro (quebra de linha, sem cortar) e a pedra reconhecida.
   await expect(card.getByRole("list", { name: "Desta peça" }).locator("li").filter({ hasText: "32T2-07J" })).toContainText("Pingente ponta pedra natural jaspe p · digitado")
   await expect(card.getByRole("list", { name: "Desta peça" }).locator("li").filter({ hasText: "32T2-07J" })).toContainText("Jaspe")
-  const chips = card.getByRole("radiogroup", { name: "Essas variações são de" })
-  await expect(chips.getByRole("radio", { name: "Pedra" })).toBeChecked() // sugerido
-  await expect(chips.getByRole("radio", { name: "Cor" })).toBeDisabled()
+  const tipoDaVariacao = card.getByRole("combobox", { name: "Essas variações são de" })
+  await expect(tipoDaVariacao).toHaveText("Pedra") // sugerido
+  // Nada fica desabilitado: todos os tipos do pingente (Cor, Pedra, medidas e Outra).
+  await tipoDaVariacao.click()
+  for (const t of ["Cor", "Pedra", "Tamanho", "Tamanho da pedra", "Criança", "Outra (modelo)"]) await expect(page.getByRole("option", { name: t, exact: true })).not.toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("Escape")
   // "apatite" (Bling) é a Apatita da lista: reconhecida, com o selo da pedra.
   await marca("32T2-07A").click()
   await expect(card.getByRole("list", { name: "Desta peça" }).locator("li").filter({ hasText: /32T2-07A(?!M)/ })).toContainText("Apatita")
-  await expect(chips.getByRole("radio", { name: "Pedra" })).toBeChecked()
+  await expect(tipoDaVariacao).toHaveText("Pedra")
   await marca("32T2-07A").click()
-  // Marcar o quartzo "ver" (cortado no Bling, não está na lista) desliga a Pedra e explica; "Outra" nunca usa o nome inteiro.
+  // Marcar o quartzo "ver" (cortado no Bling, não está na lista): a Pedra continua, o valor fica "novo" e criar pergunta; cancelar não cria nada.
   await marca("32T2-07QV").click()
-  await expect(chips.getByRole("radio", { name: "Pedra" })).toBeDisabled()
-  await expect(chips.getByRole("radio", { name: "Outra" })).toBeChecked()
-  await expect(card.getByText(/não está na lista de pedras\./)).toBeVisible()
+  await expect(tipoDaVariacao).toHaveText("Pedra")
+  await expect(card.getByText(/1 valor não está na lista de pedras/)).toBeVisible()
+  await card.getByRole("button", { name: "Criar 4 variações de Pedra" }).click()
+  const novo = page.getByRole("dialog", { name: "Quartzo ver não está na lista de pedras. Adicionar como pedra nova?" })
+  await expect(novo).toBeVisible()
+  await cap(page, "irmaos-pedra-nova", info)
+  await novo.getByRole("button", { name: "Cancelar" }).click()
+  await expect(novo).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Variação Pedra" })).toHaveCount(0)
   await marca("32T2-07QV").click()
-  await expect(chips.getByRole("radio", { name: "Pedra" })).toBeChecked()
+  await expect(tipoDaVariacao).toHaveText("Pedra")
   await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
   await cap(page, "irmaos-lote", info)
   await card.getByRole("button", { name: "Criar 3 variações de Pedra" }).click()
@@ -869,6 +879,57 @@ test("código completo na gaveta de cores: prévia pai-SIGLA editável quando a 
   await page.getByRole("group", { name: "Variação Cor" }).getByRole("button", { name: "Editar Cor" }).click()
   await expect(gaveta(page, "Cores").getByLabel("Código completo de Safira")).toHaveCount(0)
   await expect(gaveta(page, "Cores").getByText("O código completo de cada combinação se muda em “Variações”.")).toBeVisible()
+})
+
+// 09/12/2026 (32T2-07J): pedra do Bling fora da lista (Turmalina) entra como pedra nova depois de confirmar no diálogo; o código do irmão
+// continua valendo quando a peça ganha Tamanho (32T2-07J-P, não 32T2-07-J-P); salvar cria a pedra na lista.
+test("irmãos no Bling: pedra fora da lista vira pedra nova no diálogo e o código do irmão sobrevive ao somar Tamanho", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(120_000)
+  await abrirNovo(page, context, baseURL)
+  await sim.banco.query("update bling_sincronizacao set ultima_em = now(), total = 4")
+  await sim.banco.query(`insert into bling_produtos (codigo, codigo_original, nome, preco, situacao, id_bling) values
+    ('32T2-07J', '32T2-07J', 'Pingente ponta pedra natural jaspe p', 9.4, 'A', '35'),
+    ('32T2-07S', '32T2-07S', 'Pingente ponta pedra natural sodalita p', 9.4, 'A', '37'),
+    ('32T2-07T', '32T2-07T', 'Pingente ponta pedra natural turmalina p', 9.4, 'A', '38'),
+    ('32T2-07TQ', '32T2-07TQ', 'PINGENTE PONTA DE PEDRA NATURAL TURQUESA', 9.4, 'A', '39')`)
+  await codigo(page).fill("32t2-07j")
+  await codigo(page).press("Enter")
+  const card = page.getByRole("group", { name: "O Bling tem outros códigos deste modelo" })
+  await expect(card).toBeVisible()
+  // "de pedra" no nome da Turquesa não atrapalha: os três vêm marcados. Tirar a Turquesa (também fora da lista) deixa só a Turmalina a confirmar.
+  for (const c of ["32T2-07J", "32T2-07S", "32T2-07T", "32T2-07TQ"]) await expect(card.getByRole("checkbox", { name: `${c} é desta peça` })).toBeChecked()
+  await card.getByRole("checkbox", { name: "32T2-07TQ é desta peça" }).click()
+  await expect(card.getByRole("combobox", { name: "Essas variações são de" })).toHaveText("Pedra") // a maioria é da lista: Pedra já vem sugerida
+  await card.getByRole("button", { name: "Criar 3 variações de Pedra" }).click()
+  const novo = page.getByRole("dialog", { name: "Turmalina não está na lista de pedras. Adicionar como pedra nova?" })
+  await expect(novo).toBeVisible()
+  await expect(novo.getByRole("textbox").first()).toHaveValue("Turmalina")
+  await cap(page, "irmaos-pedra-nova-turmalina", info)
+  await novo.getByRole("button", { name: "Adicionar e criar" }).click()
+  const grupo = page.getByRole("group", { name: "Variação Pedra" })
+  await expect(grupo).toContainText("Pedra (3)")
+  const linha = (n) => page.getByRole("button", { name: new RegExp(`^${n}`) })
+  await expect(linha("Turmalina")).toContainText("32T2-07T")
+  await expect(linha("Jaspe")).toContainText("32T2-07J")
+
+  // Somar Tamanho: o código do irmão continua na frente (32T2-07J-P), não o montado 32T2-07-J-P.
+  await page.getByRole("button", { name: "Adicionar outra variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho Medida/ }).click()
+  await gaveta(page, "Tamanho").getByRole("button", { name: "P", exact: true }).click()
+  await gaveta(page, "Tamanho").getByRole("button", { name: "Pronto (1)" }).click()
+  await expect(linha("Jaspe")).toContainText("32T2-07J-P")
+  await expect(linha("Turmalina")).toContainText("32T2-07T-P")
+  await expect(linha("Sodalita")).toContainText("32T2-07S-P")
+  await expect(linha("Jaspe")).not.toContainText("32T2-07-J-P")
+  await page.getByLabel("Nome", { exact: true }).fill("Pingente Ponta")
+  await umaFotoDoProduto(page)
+  await page.getByRole("button", { name: "Salvar produto" }).click()
+  await expect(toast(page, "32T2-07 salvo")).toBeVisible({ timeout: 15_000 })
+  const lidas = (await sim.banco.query("select codigo, codigo_proprio from cadastro_variacoes where excluido_em is null order by codigo")).rows
+  expect(lidas).toEqual([{ codigo: "32T2-07J-P", codigo_proprio: true }, { codigo: "32T2-07S-P", codigo_proprio: true }, { codigo: "32T2-07T-P", codigo_proprio: true }])
+  const pedra = (await sim.banco.query("select nome, pedra from cadastro_cores where nome = 'Turmalina'")).rows
+  expect(pedra).toEqual([{ nome: "Turmalina", pedra: true }]) // entrou na lista ao salvar
+  expect(sim.bloqueadas).toEqual([])
 })
 
 // Fotos por variação (08/12/2026): o Código é o primeiro campo; peça com variações pede as 3 fotos de cada uma (na gaveta da Confira);
