@@ -30,7 +30,7 @@ import { codigoModelo } from "@/lib/codigoBase"
 import { candidatosBling, categoriaDoNome, coresDoBling, multiplicadoresDosIrmaos, type NovoValor, type TipoIrmaos } from "@/lib/irmaosBling"
 import { supabase } from "@/lib/supabase"
 import {
-  agruparPorAparencia, atributosParaEnvio, atributosSalvos, chaveAparencia, CATEGORIAS, codigoJaCadastrado, codigosDerivados, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
+  agruparPorAparencia, atributosParaEnvio, caminhosDaVariacao, chaveFotoPropria, separarFotosSalvas, atributosSalvos, chaveAparencia, CATEGORIAS, codigoJaCadastrado, codigosDerivados, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
   useSalvarCadastro, variaPorPedra, variaPorTamanhoPedra, type Atributo, type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
@@ -77,15 +77,13 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   // Fotos por APARÊNCIA (3 quadros cada, por chaveAparencia: Cor, Pedra e Personalizada; Tamanho e outras medidas não pedem foto, então Jaspe·P, M e G
   // dividem as mesmas). Peça com aparência tem foto por aparência, a não ser que "Uma foto serve para todas" esteja ligado; peça só com medidas usa as
   // fotos do produto. Produto salvo reabre por aparência só se alguma variação tem fotos; as de cada aparência são as da 1ª variação dela.
+  // Uma variação pode ter fotos só dela (chaveFotoPropria), que passam na frente das da aparência (Jaspe·P com foto própria, M e G com as de Jaspe).
   const [fotosVar, setFotosVar] = useState<Record<string, (FotoRef | null)[]>>(() => {
-    const m: Record<string, (FotoRef | null)[]> = {}
-    for (const v of inicial?.variacoes ?? []) {
-      if (!v.referencias?.length) continue
-      const k = chaveAparencia({ atributos: atributosSalvos(v, inicial!.produto) })
-      if (k in m) continue
-      m[k] = [0, 1, 2].map((i) => (v.referencias[i] ? { url: inicial!.urls[v.referencias[i]] ?? "", caminho: v.referencias[i], enviando: false } : null))
-    }
-    return m
+    const separadas = separarFotosSalvas((inicial?.variacoes ?? []).map((v) => {
+      const atributos = atributosSalvos(v, inicial!.produto)
+      return { id: idVariacao(atributos), aparencia: chaveAparencia({ atributos }), referencias: v.referencias ?? [] }
+    }))
+    return Object.fromEntries(Object.entries(separadas).map(([k, refs]) => [k, [0, 1, 2].map((i) => (refs[i] ? { url: inicial!.urls[refs[i]] ?? "", caminho: refs[i], enviando: false } : null))]))
   })
   const [umaFoto, setUmaFoto] = useState(() => !!inicial && !inicial.variacoes.some((v) => v.referencias?.length))
   const [codigo, setCodigo] = useState(inicial?.produto.codigo ?? "")
@@ -139,7 +137,10 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const porVariacao = temAparencia && !umaFoto // cada aparência com as próprias fotos; senão (só medidas ou interruptor ligado) vale a foto do produto
   const aparencias = useMemo(() => agruparPorAparencia(linhas), [linhas])
   const enviando = fotos.some((f) => f?.enviando) || Object.values(fotosVar).some((l) => l.some((f) => f?.enviando))
-  const caminhosDe = (l: Pick<(typeof linhas)[number], "atributos">) => (fotosVar[chaveAparencia(l)] ?? []).flatMap((f) => (f?.caminho ? [f.caminho] : []))
+  const caminhosDe = (l: Pick<(typeof linhas)[number], "id" | "atributos">) => caminhosDaVariacao(fotosVar, l)
+  const caminhosDaChave = (k: string) => (fotosVar[k] ?? []).flatMap((f) => (f?.caminho ? [f.caminho] : []))
+  const doGrupo = (k: string) => caminhosDaChave(k).length
+  const propriasIncompletas = linhas.find((l) => { const n = doGrupo(chaveFotoPropria(l)); return n > 0 && n < FOTOS_POR_VARIACAO })
 
   // Prévia dos códigos (debounce de 350 ms sobre o conteúdo, não sobre o objeto).
   const corpo = JSON.stringify(entradaPrevia(codigo, categoria, linhas))
@@ -312,7 +313,13 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     ?? det.erro
     ?? (enviando ? "Enviando as fotos…" : null)
     ?? (editando ? null
-      : porVariacao ? (() => { const g = aparencias.find((x) => caminhosDe(x.linhas[0]).length < FOTOS_POR_VARIACAO); return g ? `Faltam fotos de ${g.rotulo} (${caminhosDe(g.linhas[0]).length}/${FOTOS_POR_VARIACAO}).` : null })()
+      : porVariacao ? (() => {
+        // A aparência precisa das 3 fotos, a não ser que todas as variações dela tenham fotos próprias; foto própria começada vai até 3.
+        const g = aparencias.find((x) => doGrupo(x.chave) < FOTOS_POR_VARIACAO && x.linhas.some((l) => doGrupo(chaveFotoPropria(l)) === 0))
+        if (g) return `Faltam fotos de ${g.rotulo} (${doGrupo(g.chave)}/${FOTOS_POR_VARIACAO}).`
+        const p = propriasIncompletas
+        return p ? `Faltam fotos de ${rotuloVariacao(p)} (${doGrupo(chaveFotoPropria(p))}/${FOTOS_POR_VARIACAO}).` : null
+      })()
       : fotos.some((f) => f?.caminho) ? null : "Tire ao menos uma foto.")
     ?? (previa.isError ? "Não consegui montar os códigos das variações. Confira a internet." : null)
     ?? (!previaPronta ? "Montando os códigos das variações…" : null)
@@ -359,8 +366,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           referencias: porVariacao ? caminhosDe(l) : [],
         })),
         // Por aparência, cada variação leva as fotos da sua aparência (repetidas entre os tamanhos; o banco só proíbe repetir dentro da mesma variação)
-        // e o produto fica com as da 1ª aparência (miniatura da lista e fila da foto de IA); senão, com as próprias.
-        referencias: porVariacao ? caminhosDe(linhas[0]) : fotos.flatMap((f) => (f?.caminho ? [f.caminho] : [])),
+        // e o produto fica com as da 1ª aparência (miniatura da lista e fila da foto de IA; não as fotos próprias de uma medida); senão, com as próprias.
+        referencias: porVariacao ? (doGrupo(chaveAparencia(linhas[0])) ? caminhosDaChave(chaveAparencia(linhas[0])) : caminhosDe(linhas[0])) : fotos.flatMap((f) => (f?.caminho ? [f.caminho] : [])),
       },
       {
         onSuccess: () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { agruparPorAparencia, chaveAparencia, ehGrupoDeAparencia, linhasDaGrade, prefixoComum, rotuloMedida, type Grade } from '../../src/lib/cadastro'
+import { agruparPorAparencia, caminhosDaVariacao, chaveAparencia, chaveFotoPropria, separarFotosSalvas, ehGrupoDeAparencia, linhasDaGrade, prefixoComum, rotuloMedida, type Grade } from '../../src/lib/cadastro'
 
 const grade = (pedras: string[], tamanhos: string[]): Grade => ({
   removidas: [],
@@ -39,4 +39,27 @@ test('prefixo comum dos códigos finais', () => {
   expect(prefixoComum(['32T2-07J-P', '32T2-07J-M', '32T2-07J-G'])).toBe('32T2-07J')
   expect(prefixoComum(['32T2-07J-14'])).toBe('32T2-07J-14')
   expect(prefixoComum([])).toBe('')
+})
+
+test('fotos próprias de uma medida passam na frente das da aparência; sem elas vale a aparência', () => {
+  const [jp, jm] = linhasDaGrade(grade(['Jaspe'], ['P', 'M']), 'PINGENTE')
+  const f = (c: string) => ({ caminho: c })
+  const fotos = { [chaveAparencia(jp)]: [f('j1'), f('j2'), f('j3')], [chaveFotoPropria(jp)]: [f('p1'), null, f('p2')] }
+  expect(caminhosDaVariacao(fotos, jp)).toEqual(['p1', 'p2'])
+  expect(caminhosDaVariacao(fotos, jm)).toEqual(['j1', 'j2', 'j3'])
+  expect(caminhosDaVariacao({ ...fotos, [chaveFotoPropria(jp)]: [null, null, null] }, jp)).toEqual(['j1', 'j2', 'j3'])
+})
+
+test('produto salvo reabre: as fotos mais repetidas são da aparência, a diferente vira foto própria (mesmo vindo primeiro)', () => {
+  const [jp, jm, jg] = linhasDaGrade(grade(['Jaspe'], ['P', 'M', 'G']), 'PINGENTE')
+  const ap = chaveAparencia(jp)
+  const r = separarFotosSalvas([
+    { id: jp.id, aparencia: ap, referencias: ['p1', 'p2', 'p3'] },
+    { id: jm.id, aparencia: ap, referencias: ['j1', 'j2', 'j3'] },
+    { id: jg.id, aparencia: ap, referencias: ['j1', 'j2', 'j3'] },
+  ])
+  expect(r[ap]).toEqual(['j1', 'j2', 'j3'])
+  expect(r[chaveFotoPropria(jp)]).toEqual(['p1', 'p2', 'p3'])
+  expect(r[chaveFotoPropria(jm)]).toBeUndefined()
+  expect(Object.keys(r)).toHaveLength(2)
 })

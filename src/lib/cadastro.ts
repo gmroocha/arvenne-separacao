@@ -168,6 +168,37 @@ export function agruparPorAparencia(linhas: LinhaVariacao[]): GrupoAparencia[] {
   }
   return [...mapa.values()]
 }
+// Fotos só de uma variação (09/12/2026): por padrão Jaspe·P usa as 3 fotos de Jaspe; no chip P dá para tirar fotos só dela, que passam na frente.
+export const chaveFotoPropria = (l: Pick<LinhaVariacao, "id">) => `so:${l.id}`
+// Caminhos que a variação leva: os próprios, se tiver algum; senão os da aparência.
+export function caminhosDaVariacao(fotos: Record<string, ({ caminho?: string | null } | null)[]>, l: Pick<LinhaVariacao, "id" | "atributos">): string[] {
+  const de = (k: string) => (fotos[k] ?? []).flatMap((f) => (f?.caminho ? [f.caminho] : []))
+  const proprias = de(chaveFotoPropria(l))
+  return proprias.length ? proprias : de(chaveAparencia(l))
+}
+// Ao reabrir um produto salvo: em cada aparência, as fotos que mais se repetem são as da aparência; a variação com fotos diferentes ganha fotos próprias.
+export function separarFotosSalvas(vars: { id: string; aparencia: string; referencias: string[] }[]): Record<string, string[]> {
+  const contagem = new Map<string, Map<string, { n: number; refs: string[] }>>()
+  for (const v of vars) {
+    if (!v.referencias.length) continue
+    const porAparencia = contagem.get(v.aparencia) ?? new Map()
+    contagem.set(v.aparencia, porAparencia)
+    const k = v.referencias.join("\n")
+    const atual = porAparencia.get(k)
+    if (atual) atual.n++
+    else porAparencia.set(k, { n: 1, refs: v.referencias })
+  }
+  const r: Record<string, string[]> = {}
+  for (const [aparencia, conjuntos] of contagem) {
+    let maior: { n: number; refs: string[] } | null = null
+    for (const c of conjuntos.values()) if (!maior || c.n > maior.n) maior = c
+    r[aparencia] = maior!.refs
+  }
+  for (const v of vars) {
+    if (v.referencias.length && v.id !== v.aparencia && v.referencias.join("\n") !== r[v.aparencia]?.join("\n")) r[chaveFotoPropria(v)] = v.referencias
+  }
+  return r
+}
 // Parte das medidas de uma variação ("P", "N°14 · 2 mm"); vazio quando só há aparência.
 export const rotuloMedida = (l: Pick<LinhaVariacao, "atributos">) => l.atributos.filter((a) => !ehGrupoDeAparencia(a.grupo)).map((a) => a.valor).filter(Boolean).join(" · ")
 // Começo comum de códigos finais (32T2-07J-14 e 32T2-07J-16 -> 32T2-07J), cortado numa divisória; um código só vale inteiro.

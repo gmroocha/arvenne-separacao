@@ -3,6 +3,13 @@
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
 
 
+## Cadastro: foto própria de uma medida (09/12/2026) — só front
+
+- Na Confira por aparência (pedra x P/M/G), tocar no chip da medida (ex. Jaspe · P) mostra "Fotos só de Jaspe · P": vazio = usa as 3 fotos de
+  Jaspe; com fotos, elas valem só para P (câmera pequena no chip; "Usar as de Jaspe" volta). Foto própria começada pede as 3.
+- Regra em `src/lib/cadastro.ts` (`chaveFotoPropria`, `caminhosDaVariacao`, `separarFotosSalvas`: ao reabrir, as fotos mais repetidas da pedra são
+  dela e a diferente vira própria). Produto continua com as fotos da 1ª aparência. Testes em `cadastroAparencia.test.ts` e no e2e das 7 pedras.
+
 ## Cadastro: todos os tipos no card do Bling e arrastar com o mouse (09/12/2026) — só front
 
 - "Essas variações são de:" mostra **todos** os tipos em qualquer peça (`TIPOS_IRMAOS`: Cor, Pedra, Tamanho, Comprimento, Espessura, Tamanho da

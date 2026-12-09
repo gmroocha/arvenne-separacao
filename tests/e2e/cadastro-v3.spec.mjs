@@ -1065,8 +1065,8 @@ test("uma foto serve para todas: o produto salvo assim reabre com o interruptor 
 })
 
 // Fotos por aparência (09/12/2026): Tamanho não muda a aparência. Pingente com 7 pedras x P/M/G pede 7 grupos de fotos (não 21) e cada variação
-// salva as fotos da sua pedra; anel só com números usa as fotos do produto.
-test("pingente 7 pedras x P/M/G: 7 grupos de fotos, salvas repetidas por tamanho", async ({ page, context, baseURL }, info) => {
+// salva as fotos da sua pedra (ou as próprias, se a medida tiver); anel só com números usa as fotos do produto.
+test("pingente 7 pedras x P/M/G: 7 grupos de fotos, salvas repetidas por tamanho; Jaspe · P com fotos próprias", async ({ page, context, baseURL }, info) => {
   test.setTimeout(300_000)
   await abrirNovo(page, context, baseURL)
   await codigo(page).fill("pg-7")
@@ -1107,11 +1107,24 @@ test("pingente 7 pedras x P/M/G: 7 grupos de fotos, salvas repetidas por tamanho
   await page.getByRole("heading", { name: /Variações \(\d+\)/ }).scrollIntoViewIfNeeded()
   await cap(page, "confira-7-pedras-prontas", info, { fullPage: true })
 
-  // A gaveta de uma medida não tem fotos (só código, multiplicador e tirar).
+  // A gaveta de uma medida pode ter fotos só dela (vazio = as da pedra). Jaspe · P ganha 3 fotos próprias; M e G seguem com as de Jaspe.
   await page.getByRole("button", { name: "Jaspe · P", exact: true }).click()
-  await expect(page.getByText(/Fotos desta variação/)).toHaveCount(0)
-  await expect(page.getByLabel("Multiplicador desta variação")).toBeVisible()
-  await page.keyboard.press("Escape")
+  const gp1 = page.getByRole("dialog")
+  await expect(gp1.getByText("Fotos só de Jaspe · P (0/3)")).toBeVisible()
+  await expect(gp1.getByText("Vazio = usa as fotos de Jaspe (3/3).")).toBeVisible()
+  await cap(page, "gaveta-medida-sem-fotos", info)
+  await gp1.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(30), fotoDeTeste(31)])
+  await expect(gp1.getByText("Fotos só de Jaspe · P (2/3)")).toBeVisible({ timeout: 15_000 })
+  await expect(gp1.getByRole("status", { name: /Enviando/ })).toHaveCount(0, { timeout: 60_000 })
+  await gp1.getByRole("button", { name: "Pronto", exact: true }).click()
+  await expect(page.getByText("Faltam fotos de Jaspe · P (2/3).")).toBeVisible() // foto própria começada vai até 3
+  await page.getByRole("button", { name: "Jaspe · P", exact: true }).click()
+  await gp1.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(32)])
+  await expect(gp1.getByText("Fotos só de Jaspe · P (3/3)")).toBeVisible({ timeout: 15_000 })
+  await expect(gp1.getByRole("status", { name: /Enviando/ })).toHaveCount(0, { timeout: 60_000 })
+  await cap(page, "gaveta-medida-com-fotos", info)
+  await gp1.getByRole("button", { name: "Pronto", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Jaspe · P", exact: true }).getByLabel("Fotos próprias")).toBeVisible()
 
   await salvarBtn.click()
   await expect(toast(page, "PG-7 salvo")).toBeVisible({ timeout: 15_000 })
@@ -1120,12 +1133,17 @@ test("pingente 7 pedras x P/M/G: 7 grupos de fotos, salvas repetidas por tamanho
   expect(vars.every((v) => v.referencias.length === 3)).toBe(true)
   const porPedra = new Map()
   for (const v of vars) { const k = JSON.stringify(v.referencias); porPedra.set(k, (porPedra.get(k) ?? 0) + 1) }
-  expect([...porPedra.values()]).toEqual([3, 3, 3, 3, 3, 3, 3]) // as 3 fotos se repetem nos 3 tamanhos; 7 conjuntos diferentes
+  expect([...porPedra.values()]).toEqual([1, 2, 3, 3, 3, 3, 3, 3]) // Jaspe · P com as próprias, Jaspe M e G com as de Jaspe; as outras repetem nos 3 tamanhos
   expect((await sim.one("select count(*)::int n from cadastro_fotos where excluido_em is null and tipo='referencia'")).n).toBe(3) // o produto fica com as da 1ª pedra
 
-  // Reabre: cada pedra mostra 3/3 (as fotos da 1ª variação dela).
+  // Reabre: cada pedra mostra 3/3 (as mais repetidas nela) e Jaspe · P volta com as próprias, mesmo sendo a 1ª variação.
   await page.getByRole("button", { name: "Abrir PG-7" }).click()
   await expect(page.getByLabel("3 de 3 fotos")).toHaveCount(7)
+  await page.getByRole("button", { name: "Jaspe · P", exact: true }).click()
+  await expect(page.getByRole("dialog").getByText("Fotos só de Jaspe · P (3/3)")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Jaspe · M", exact: true }).click()
+  await expect(page.getByRole("dialog").getByText("Fotos só de Jaspe · M (0/3)")).toBeVisible()
   expect(sim.bloqueadas).toEqual([])
 })
 

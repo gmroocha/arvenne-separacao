@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { BolinhaCor, BolinhaDe } from "@/components/cadastro/BolinhaCor"
-import { agruparPorAparencia, chaveAparencia, lerDecimal, mascaraMultiplicador, prefixoComum, rotuloMedida, rotuloVariacao, soCodigoProprio, tipoDoNome, type Atributo, type CorLista, type GrupoAparencia, type LinhaVariacao } from "@/lib/cadastro"
+import { agruparPorAparencia, chaveAparencia, chaveFotoPropria, lerDecimal, mascaraMultiplicador, prefixoComum, rotuloMedida, rotuloVariacao, soCodigoProprio, tipoDoNome, type Atributo, type CorLista, type GrupoAparencia, type LinhaVariacao } from "@/lib/cadastro"
 import { numeroParaTexto } from "@/lib/formato"
 
 export const FOTOS_POR_VARIACAO = 3
@@ -25,7 +25,7 @@ const exibir = (t: string) => { const n = lerDecimal(t); return n == null ? t.tr
 // Fotos (09/12/2026): só Cor, Pedra, Personalizada, Tamanho da pedra e Criança pedem foto; Tamanho, Comprimento e Espessura não. Quando a peça tem
 // os dois tipos de grupo (pingente com 7 pedras x P/M/G), a conferência é um cartão por aparência (miniatura e n/3, bolinha, nome, código-base,
 // multiplicador) com um chip por medida embaixo; tocar no cabeçalho abre as 3 fotos da aparência (valem para todas as medidas) e tocar no chip
-// abre a gaveta da variação, sem fotos. Só aparência: uma linha por variação, cada uma com as fotos da sua aparência. Só medidas: linhas sem fotos
+// abre a gaveta da variação, que pode ter fotos só dela (vazio = as da aparência; câmera pequena no chip quando tem). Só aparência: uma linha por variação, cada uma com as fotos da sua aparência. Só medidas: linhas sem fotos
 // (vale a foto do produto).
 export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, codigosDerivados, aoMudarCodigo, errosCodigo, multiplicador, proprios, aoMudarProprio, aoTirar, tiradas, aoVoltar, produtoId, fotosVar, aoMudarFotos, umaFoto, aoMudarUmaFoto, cores }: {
   linhas: LinhaVariacao[]
@@ -81,7 +81,7 @@ export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, co
           <Switch id="uma-foto" checked={umaFoto} onCheckedChange={aoMudarUmaFoto} className="mt-0.5" />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <Label htmlFor="uma-foto" className="text-sm font-medium">Uma foto serve para todas</Label>
-            <p className="text-xs text-muted-foreground">{umaFoto ? "As fotos do produto ficam no fim do formulário." : `Tire ${FOTOS_POR_VARIACAO} fotos de cada ${agrupado ? "aparência: toque no nome" : "variação: toque na linha"}.`}</p>
+            <p className="text-xs text-muted-foreground">{umaFoto ? "As fotos do produto ficam no fim do formulário." : `Tire ${FOTOS_POR_VARIACAO} fotos de cada ${agrupado ? "aparência: toque no nome. Medida com foto diferente: toque nela" : "variação: toque na linha"}.`}</p>
           </div>
         </div>
       )}
@@ -114,7 +114,7 @@ export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, co
                     return (
                       <button key={l.id} type="button" aria-label={rotuloVariacao(l)} onClick={() => setAberta(l.id)}
                         className={`flex min-w-14 flex-col items-center rounded-lg border px-2.5 py-1.5 text-center outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 ${errosCodigo[l.id] ? "border-destructive" : ""}`}>
-                        <span className="flex items-center gap-1 text-sm font-medium">{rotuloMedida(l)}{m && <span className="text-xs font-normal tabular-nums text-muted-foreground">× {exibir(m)}</span>}</span>
+                        <span className="flex items-center gap-1 text-sm font-medium">{comFotos && quantas(chaveFotoPropria(l)) > 0 && <Camera className="size-3 text-muted-foreground" aria-label="Fotos próprias" />}{rotuloMedida(l)}{m && <span className="text-xs font-normal tabular-nums text-muted-foreground">× {exibir(m)}</span>}</span>
                         <span className={`font-mono text-[11px] ${errosCodigo[l.id] ? "text-destructive" : "text-muted-foreground"}`}>{codigoFinal(l) ?? "—"}</span>
                       </button>
                     )
@@ -196,6 +196,21 @@ export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, co
       <RespDialog aberto={!!linha} aoMudar={(a) => !a && setAberta(null)} teclado titulo={(linha && codigoFinal(linha)) || (linha ? rotuloVariacao(linha) : "Variação")} descricao={linha ? rotuloVariacao(linha) : undefined}>
         {linha && (
           <div className="flex flex-col gap-4">
+            {comFotos && agrupado && (() => {
+              const k = chaveFotoPropria(linha)
+              const n = quantas(k)
+              const aparencia = grupos.find((g) => g.chave === chaveAparencia(linha))?.rotulo ?? ""
+              return (
+                <div className="flex flex-col gap-1.5">
+                  <Label>Fotos só de {rotuloVariacao(linha)} ({n}/{FOTOS_POR_VARIACAO})</Label>
+                  <FotosReferencia key={k} produtoId={produtoId} fotos={fotosDe(k)} aoMudar={(f) => aoMudarFotos(k, f)} />
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">{n ? `Valem só para ${rotuloMedida(linha)}.` : `Vazio = usa as fotos de ${aparencia} (${quantas(chaveAparencia(linha))}/${FOTOS_POR_VARIACAO}).`}</p>
+                    {n > 0 && <Button type="button" variant="ghost" size="toque" className="shrink-0" onClick={() => aoMudarFotos(k, quadrosVazios())}>Usar as de {aparencia}</Button>}
+                  </div>
+                </div>
+              )
+            })()}
             {comFotos && !agrupado && (
               <div className="flex flex-col gap-1.5">
                 <Label>Fotos desta variação ({quantas(chaveAparencia(linha))}/{FOTOS_POR_VARIACAO})</Label>
