@@ -53,7 +53,7 @@ function Numero({ rotulo, valor, legenda }: { rotulo: string; valor: number | un
   )
 }
 
-// A página /cadastro: os números (produtos e variantes), quem cadastrou (só gestor), e a lista dos produtos (mais novos primeiro, por dia),
+// A página /cadastro: os números (produtos e variantes), quem cadastrou (toda a equipe), e a lista dos produtos (mais novos primeiro, por dia),
 // com busca, filtro de tipo de peça, filtro de situação e "Ver mais". Os números são sempre do total; quem conta é o banco (`cadastro_resumo`).
 // Tocar abre o produto; quem não pode editar abre só para ver. No celular o "Cadastrar produto" fica fixo no rodapé.
 export default function ListaCadastros() {

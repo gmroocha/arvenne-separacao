@@ -2,14 +2,14 @@
 
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
 
-## Cadastro: números e tipo de peça na lista (09/12/2026) — migration `20261213120000_cadastro_resumo.sql` NÃO aplicada (espera o "sim" do Gustavo)
+## Cadastro: números e tipo de peça na lista (09/12/2026) — migration `20261213120000_cadastro_resumo.sql` aplicada em 09/12/2026
 
 - **Banco:** função `cadastro_resumo()` (jsonb, `security invoker`, `stable`; execute só para `authenticated`) devolve `produtos`, `variantes`, `por_categoria`
-  e, só para o gestor, `por_pessoa` (funcionária recebe null; `hoje` = criados hoje no fuso de São Paulo). **Variantes** = variações distintas de cada
+  e `por_pessoa` para toda a equipe (decisão de 09/12/2026; `hoje` = criados hoje no fuso de São Paulo). **Variantes** = variações distintas de cada
   produto SEM contar o grupo Tamanho quando a peça é ANEL (anel com 3 pedras x 5 números = 3; anel só com números = 1); peça sem variação = 1; produto e
   variação excluídos não contam. Medida com 2.000 produtos e 10.000 variações (PGlite): cerca de 20 ms.
 - **Tela** (`ListaCadastros.tsx`, hook `useResumoCadastro`, filtro `categoria` em `useListaCadastros`): dois números grandes (Produtos e Variantes, sempre do
-  total), bloco "Quem cadastrou" (só gestor; avatar, nome, produtos e variantes, selo "+N hoje"), busca, chips de tipo de peça (com o número de produtos) e
+  total), bloco "Quem cadastrou" (toda a equipe; avatar, nome, produtos e variantes, selo "+N hoje"), busca, chips de tipo de peça (com o número de produtos) e
   chips de situação; os dois filtros se combinam. Sem a migration aplicada os números ficam em carregando e os chips de tipo só mostram "Todos"; a lista continua funcionando.
 - Testes: `tests/banco/cadastro.test.mjs` (anel x pedras, anel só números, pingente, sem variação, excluído, gestor x funcionária, volume) e a lista em `tests/e2e/cadastro.spec.mjs`.
 

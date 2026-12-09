@@ -1293,7 +1293,7 @@ test('resumo: Tamanho só é ignorado no anel (em outra peça conta); produto ex
   expect(await resumo()).toMatchObject({ produtos: 2, variantes: 3 + 1 })
 })
 
-test('resumo: gestor vê por_pessoa (ordem decrescente, hoje no fuso de São Paulo); funcionária recebe null', async () => {
+test('resumo: toda a equipe vê por_pessoa (ordem decrescente, hoje no fuso de São Paulo)', async () => {
   await ana()
   await salvarGrade('RP1', 'ANEL', [[pedra('Jaspe'), at('Tamanho', 'N°14')], [pedra('Apatita'), at('Tamanho', 'N°14')]])
   await salvarGrade('RP2', 'BRINCO', [[]])
@@ -1304,7 +1304,7 @@ test('resumo: gestor vê por_pessoa (ordem decrescente, hoje no fuso de São Pau
   await db.exec(`update cadastro_produtos set criado_em = now() - interval '3 days' where codigo = 'RP2'`)
   await ana()
   const comoFunc = await resumo()
-  expect(comoFunc.por_pessoa).toBeNull()
+  expect(comoFunc.por_pessoa.map((x) => [x.nome, x.produtos])).toEqual([['ana', 2], ['bia', 1]])
   expect(comoFunc).toMatchObject({ produtos: 3, variantes: 2 + 1 + 1 })
   await gestor()
   const r = await resumo()

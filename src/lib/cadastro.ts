@@ -376,7 +376,7 @@ export function useListaCadastros({ busca, situacao, categoria = "", limite }: F
 }
 
 // Números do alto da lista (sempre do total, não mudam com filtro). Tudo é contado no banco (`cadastro_resumo`): "variantes" não conta
-// o número do anel; `por_pessoa` só vem para o gestor (funcionária recebe null).
+// o número do anel; `por_pessoa` vem para toda a equipe.
 export type ResumoCadastro = {
   produtos: number
   variantes: number
