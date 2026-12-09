@@ -22,7 +22,10 @@ export function fimDoNome(nome: string): string {
 const capitalizar = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t)
 
 const TAMANHOS = new Set(["pp", "p", "m", "g", "gg", "eg"])
-const palavrasDe = (texto: string) => semAcento(texto).split(/[^a-z0-9]+/).filter(Boolean)
+// Grafias diferentes da mesma cor/pedra (o Bling escreve "apatite"; a lista tem "Apatita"). Decisão do Gustavo, 09/12/2026.
+const SINONIMOS: Record<string, string> = { apatite: "apatita" }
+const sinonimo = (palavra: string) => SINONIMOS[palavra] ?? palavra
+const palavrasDe = (texto: string) => semAcento(texto).split(/[^a-z0-9]+/).filter(Boolean).map(sinonimo)
 const semTamanho = (palavras: string[]) => { const p = [...palavras]; while (p.length > 1 && TAMANHOS.has(p[p.length - 1])) p.pop(); return p }
 
 // A cor ou pedra da lista (`cores` = nomes ativos) que o nome do Bling traz, em QUALQUER posição ("Pingente ponta pedra natural jaspe p" ->
@@ -142,9 +145,9 @@ export function coresDoBling(codigo: string, blingDoCodigo: { nome: string } | n
 // M, G, GG). "PINGENTE GOTA - JADE" e "Pingente gota quartzo rosa" dão "pingente gota"; "PINGENTE MEIA LUA P" dá "pingente meia lua".
 export function nucleoDoNome(nome: string, coresEPedras: string[]): string {
   const t = fimDoNome(nome) !== nome.trim() ? nome.trim().slice(0, nome.trim().lastIndexOf(" - ")) : nome
-  let x = ` ${semAcento(t).replace(/[^a-z0-9]+/g, " ")} `
+  let x = ` ${palavrasDe(t).join(" ")} `
   for (const c of [...coresEPedras].sort((a, b) => b.length - a.length)) {
-    const w = semAcento(c).replace(/[^a-z0-9]+/g, " ").trim()
+    const w = palavrasDe(c).join(" ")
     if (w) x = x.split(` ${w} `).join(" ")
   }
   return x.replace(/ (pp|p|m|g|gg|eg) /g, " ").replace(/ (pp|p|m|g|gg|eg) /g, " ").replace(/\s+/g, " ").trim()

@@ -798,12 +798,17 @@ test("irmãos no Bling: pedra no meio do nome com tamanho no fim vira o grupo Pe
   const chips = card.getByRole("radiogroup", { name: "Essas variações são de" })
   await expect(chips.getByRole("radio", { name: "Pedra" })).toBeChecked() // sugerido
   await expect(chips.getByRole("radio", { name: "Cor" })).toBeDisabled()
-  // Marcar a apatite (não está na lista de pedras) desliga a Pedra e explica; "Outra" nunca usa o nome inteiro.
+  // "apatite" (Bling) é a Apatita da lista: reconhecida, com o selo da pedra.
   await marca("32T2-07A").click()
+  await expect(card.getByRole("list", { name: "Desta peça" }).locator("li").filter({ hasText: /32T2-07A(?!M)/ })).toContainText("Apatita")
+  await expect(chips.getByRole("radio", { name: "Pedra" })).toBeChecked()
+  await marca("32T2-07A").click()
+  // Marcar o quartzo "ver" (cortado no Bling, não está na lista) desliga a Pedra e explica; "Outra" nunca usa o nome inteiro.
+  await marca("32T2-07QV").click()
   await expect(chips.getByRole("radio", { name: "Pedra" })).toBeDisabled()
   await expect(chips.getByRole("radio", { name: "Outra" })).toBeChecked()
-  await expect(card.getByText("Apatite não está na lista de pedras.")).toBeVisible()
-  await marca("32T2-07A").click()
+  await expect(card.getByText(/não está na lista de pedras\./)).toBeVisible()
+  await marca("32T2-07QV").click()
   await expect(chips.getByRole("radio", { name: "Pedra" })).toBeChecked()
   await card.evaluate((el) => el.scrollIntoView({ block: "center" }))
   await cap(page, "irmaos-lote", info)

@@ -157,7 +157,7 @@ const PEDRAS_LOTE = ['Amazonita', 'Jaspe', 'Sodalita', 'Apatita']
 test('pedra no meio do nome com tamanho no fim: sugere Pedra e cria Jaspe, Amazonita e Sodalita (nunca o nome inteiro)', () => {
   expect(tipoSugerido(LOTE.map((i) => i.nome), CORES, PEDRAS_LOTE)).toBe('Pedra')
   expect(tipoSugerido(['BRINCO - SAFIRA', 'BRINCO - CRISTAL'], CORES, PEDRAS_LOTE)).toBe('Cor')
-  expect(tipoSugerido(['Pingente ponta apatite p', 'Pingente ponta jaspe p'], CORES, PEDRAS_LOTE)).toBe('Outra')
+  expect(tipoSugerido(['Pingente ponta granada p', 'Pingente ponta jaspe p'], CORES, PEDRAS_LOTE)).toBe('Outra')
   expect(tipoSugerido([], CORES, PEDRAS_LOTE)).toBe('Outra')
   const r = coresDoBling('32T2-07J', { nome: LOTE[1].nome }, [LOTE[0], LOTE[2]], CORES, { pedras: PEDRAS_LOTE, escolhidos: LOTE.map((i) => i.codigo) })!
   expect(r.pai).toBe('32T2-07')
@@ -193,4 +193,13 @@ test('multiplicador pelo preço do Bling: produto = preço mais comum (empate: o
   // Arredonda a 1 casa; fora de 0 a 99,9 ou ausente é ignorado.
   expect(multiplicadoresDosIrmaos({ '32T2-07AM': 9.44, '32T2-07J': 150 }, '32T2-07J', { a: ids.a, j: ids.j })).toEqual({ produto: 9.4, proprios: {} })
   expect(multiplicadoresDosIrmaos({}, '32T2-07J', ids)).toEqual({ produto: null, proprios: {} })
+})
+
+test('apatite (grafia do Bling) é a mesma pedra que Apatita (lista): reconhece e começa marcada junto com as outras do modelo', () => {
+  const pedras = ['Apatita', 'Jaspe', 'Amazonita']
+  expect(corDoNomeBling('Pingente ponta pedra natural apatite p', pedras)).toBe('Apatita')
+  expect(nucleoDoNome('Pingente ponta pedra natural apatite p', pedras)).toBe(nucleoDoNome('Pingente ponta pedra natural jaspe p', pedras))
+  const c = candidatosBling('32T2-07J', { nome: 'Pingente ponta pedra natural jaspe p' },
+    [{ codigo: '32T2-07A', nome: 'Pingente ponta pedra natural apatite p' }], pedras)
+  expect(c.find((x) => x.codigo === '32T2-07A')?.marcado).toBe(true)
 })
