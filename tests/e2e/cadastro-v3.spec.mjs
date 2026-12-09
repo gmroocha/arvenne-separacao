@@ -810,6 +810,7 @@ test("irmãos no Bling: pedra no meio do nome com tamanho no fim vira o grupo Pe
   await card.getByRole("button", { name: "Criar 3 variações de Pedra" }).click()
 
   await expect(codigo(page)).toHaveValue("32T2-07") // o campo não fica vazio
+  await expect(page.getByText(/não existe no Bling/)).toHaveCount(0) // o modelo montado pelas variações não é um produto do Bling
   const grupo = page.getByRole("group", { name: "Variação Pedra" })
   await expect(grupo).toContainText("Pedra (3)")
   for (const c of ["Jaspe", "Amazonita", "Sodalita"]) await expect(grupo.getByText(c, { exact: true })).toBeVisible()

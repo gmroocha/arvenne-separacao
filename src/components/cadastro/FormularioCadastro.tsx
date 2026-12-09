@@ -228,7 +228,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const carregando = blingAtual === "buscando" || (!!olistAtual && !olist.data && !olistFalhou)
   const avisosDoCodigo = (
     <>
-      {blingAtual === "nao" && <AvisoCodigo><Cod c={codigoAtual} /> não existe no Bling</AvisoCodigo>}
+      {blingAtual === "nao" && cardFechado !== codigoAtual && <AvisoCodigo><Cod c={codigoAtual} /> não existe no Bling</AvisoCodigo>}
       {blingAtual === "falhou" && <AvisoCodigo acao={{ rotulo: "Tentar de novo", aoClicar: () => void conferirCodigo(codigo, true) }}>Não consegui falar com o Bling</AvisoCodigo>}
       {olistAtual && paiNaOlist && <AvisoCodigo><Cod c={codigoAtual} /> já está na Olist</AvisoCodigo>}
       {olistAtual && !paiNaOlist && varsNaOlist.length > 0 && (
