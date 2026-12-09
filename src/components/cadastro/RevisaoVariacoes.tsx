@@ -20,10 +20,11 @@ const exibir = (t: string) => { const n = lerDecimal(t); return n == null ? t.tr
 // (apagado quando é o do produto; normal com um ponto quando a variação tem o dela). Tocar abre a gaveta para mudar o
 // multiplicador daquela variação, escrever o código completo dela (o fornecedor não tem variante: cada cor é um código, ex. BRP0091A) ou
 // tirá-la. O multiplicador vai cru para o banco; venda e custo são dele.
-export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, aoMudarCodigo, errosCodigo, multiplicador, proprios, aoMudarProprio, aoTirar, tiradas, aoVoltar, produtoId, fotosVar, aoMudarFotos, umaFoto, aoMudarUmaFoto }: {
+export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, codigosDerivados, aoMudarCodigo, errosCodigo, multiplicador, proprios, aoMudarProprio, aoTirar, tiradas, aoVoltar, produtoId, fotosVar, aoMudarFotos, umaFoto, aoMudarUmaFoto }: {
   linhas: LinhaVariacao[]
   codigoDe: (chave: string) => string | null // o código montado (pai-SIGLA), do banco
   codigosProprios: Record<string, string> // código completo escrito pela pessoa, por id da variação
+  codigosDerivados: Record<string, string> // código próprio de um começo da variação + o resto do montado (32T2-07J + -14), por id da variação
   aoMudarCodigo: (id: string, texto: string | null) => void
   errosCodigo: Record<string, string>
   multiplicador: string // o do produto, como a pessoa digitou
@@ -44,9 +45,9 @@ export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, ao
   const proprio = linha ? proprios[linha.id] : undefined
   const invalido = proprio !== undefined && proprio.trim() !== "" && (lerDecimal(proprio) ?? 0) <= 0
   const codigoProprio = linha ? codigosProprios[linha.id] : undefined
-  const montado = (linha && codigoDe(linha.chave)) || ""
+  const montado = (linha && (codigosDerivados[linha.id] || codigoDe(linha.chave))) || ""
   const erroCodigo = linha ? errosCodigo[linha.id] : undefined
-  const codigoFinal = (l: LinhaVariacao) => codigosProprios[l.id]?.trim().toUpperCase() || codigoDe(l.chave)
+  const codigoFinal = (l: LinhaVariacao) => codigosProprios[l.id]?.trim().toUpperCase() || codigosDerivados[l.id] || codigoDe(l.chave)
 
   const fotosDe = (id: string) => fotosVar[id] ?? quadrosVazios()
   const quantas = (id: string) => fotosDe(id).filter((f) => f?.caminho || f?.enviando).length
@@ -69,7 +70,7 @@ export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, ao
             const tem = p !== undefined && p.trim() !== ""
             const rotulo = rotuloVariacao(l)
             const codigo = codigoFinal(l)
-            const doFornecedor = !!codigosProprios[l.id]?.trim()
+            const doFornecedor = !!codigosProprios[l.id]?.trim() || !!codigosDerivados[l.id]
             const n = quantas(l.id)
             const primeira = fotosDe(l.id).find((f) => f?.url)
             return (

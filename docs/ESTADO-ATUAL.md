@@ -1,4 +1,24 @@
-# Estado atual (atualizado em 08/12/2026)
+# Estado atual (atualizado em 09/12/2026)
+
+## Cadastro: tipo da variação do Bling em lista, pedra fora da lista, código ao somar variação e salvar mais rápido (09/12/2026) — só front, sem migration; função Edge `olist` NÃO precisa de deploy
+
+- **Card do Bling** (`IrmaosBling.tsx`): "Essas variações são de:" virou um Select com todos os tipos da categoria (`tiposDaCategoria`: Cor e Pedra se a
+  peça varia por cor, as medidas e "Outra (modelo)"); nada desabilitado. Medida = grupo fixo, o valor de cada irmão é o que diferencia o nome e cada
+  variação guarda o código do irmão (`gradeDeIrmaos`/`coresDoBling` aceitam qualquer `TipoIrmaos`). A sugestão inicial (`tipoSugerido`) vira Cor ou Pedra
+  também quando MAIS DA METADE dos nomes é da lista e nenhum valor repete (o resto vira novo ao criar); metade ou menos continua "Outra".
+- **Valor fora da lista** (`NovosValoresDialog.tsx`): com Cor ou Pedra, o botão Criar segue ativo; ao tocar abre um diálogo (um só, listando todos) "Turmalina não
+  está na lista de pedras. Adicionar como pedra nova?" com nome editável, bolinha opcional e a sigla sugerida pelo banco (é ela que vai no item: sem sigla o
+  banco recusa cor/pedra nova). Confirmar = item novo na grade (`NovoValor`); cancelar não cria nada. O banco cria a pedra na lista ao salvar.
+- **Sinônimos** (`irmaosBling.ts`): "quartzo verde" = Jade (frase de várias palavras, `FRASES`), além de apatite = Apatita. O miolo do nome ignora
+  "de/da/do/das/dos" e agora vem marcado também o irmão cujo miolo é o do digitado + palavras a mais (a pedra que não está na lista).
+- **Bug do código ao somar variação** (`codigosDerivados` em `cadastro.ts`): o código próprio é por `idVariacao`; ao somar Tamanho a linha vira
+  `pedra=jaspe|tamanho=...` e o banco montava `32T2-07-J-P`. Agora a linha sem código exato herda o código próprio do começo dos atributos (pedra, cor,
+  personalizada; a ordem do código) e troca o prefixo montado: `32T2-07J-P`. Vale no envio, na Revisão, na conferência Olist e nos erros. Limite: só o
+  começo da ordem do código (um código próprio de medida, ou de cor quando há pedra antes, não é derivado).
+- **Salvar lento:** o `gravar()` chamava a Olist com `ao_vivo` (uma chamada por código, 60/min, mais o catálogo inteiro). Agora `conferirNaOlist(..., { aoSalvar: true })`
+  ignora a memória e a cópia do app, mas não força ao vivo: a função usa a tabela `olist_produtos` fresca para as variações e só pergunta o produto à Olist
+  (1 chamada); tabela velha/ausente = tudo ao vivo, como antes. Como a função já fazia isso quando não vinha `ao_vivo`, não precisa de deploy. Fotos: já
+  sobem ao escolher (o Salvar só espera `enviando`); `cadastro_salvar` não tem gatilho nem chamada externa, só dois laços sobre as variações.
 
 ## Cadastro: refinamento do card do Bling, seções e sombras (08/12/2026) — só front, sem migration
 

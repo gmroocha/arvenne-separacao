@@ -53,16 +53,20 @@ async function daCopiaLocal(pedido: string[], pedidoFam: string[]): Promise<bool
 }
 
 // `familias`: códigos de produto cuja família inteira (XXX, XXX-...) não pode existir na Olist.
-// `aoVivo` (usado ao salvar): ignora a memória de 10 min e manda a função conferir tudo direto na Olist.
-export async function conferirNaOlist(codigos: string[], familias: string[] = [], aoVivo = false): Promise<ConferenciaOlist> {
+// `aoSalvar` (última conferência antes de gravar): ignora a memória de 10 min e a cópia do app, mas NÃO força tudo ao vivo: a função Edge
+// responde as variações pela tabela `olist_produtos` (quando fresca, < 30 min) e só pergunta à Olist o código do produto (1 chamada). Tabela
+// velha ou ausente: a função confere tudo ao vivo, como antes. `aoVivo` (raro): manda conferir tudo direto na Olist, sem tabela.
+export async function conferirNaOlist(codigos: string[], familias: string[] = [], opcoes: { aoVivo?: boolean; aoSalvar?: boolean } = {}): Promise<ConferenciaOlist> {
+  const { aoVivo = false, aoSalvar = false } = opcoes
+  const semMemoria = aoVivo || aoSalvar
   const lista = [...new Set(codigos.map(normalizar).filter(Boolean))]
   const fams = [...new Set(familias.map(normalizar).filter(Boolean))]
   const agora = Date.now()
-  const velho = (k: string) => { const m = memoria.get(k); return aoVivo || !m || agora - m.em > VALIDADE }
+  const velho = (k: string) => { const m = memoria.get(k); return semMemoria || !m || agora - m.em > VALIDADE }
   let faltam = lista.filter(velho)
   let famFaltam = fams.filter((f) => velho("F:" + f))
-  // Cópia local fresca responde sem nenhuma chamada à Olist (ao salvar, `aoVivo`, nunca usa a cópia).
-  if (!aoVivo && (faltam.length || famFaltam.length) && (await daCopiaLocal(faltam, famFaltam))) { faltam = []; famFaltam = [] }
+  // Cópia local fresca responde sem nenhuma chamada à Olist (ao salvar, a cópia do app não vale: o produto vai ao vivo na função).
+  if (!semMemoria && (faltam.length || famFaltam.length) && (await daCopiaLocal(faltam, famFaltam))) { faltam = []; famFaltam = [] }
   // Lotes de até 100 códigos; as famílias vão no primeiro (a função exige ao menos um código: sem nenhum, vão as próprias famílias).
   const lotes: string[][] = []
   for (let i = 0; i < faltam.length; i += LOTE) lotes.push(faltam.slice(i, i + LOTE))

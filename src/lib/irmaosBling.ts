@@ -1,4 +1,4 @@
-import { CATEGORIAS, CODIGO_PROPRIO_OK, idVariacao, type Grade, type Grupo } from "@/lib/cadastro"
+import { CATEGORIAS, CODIGO_PROPRIO_OK, idVariacao, tiposDeCor, tiposDeMedida, type Grade, type Grupo, type Tipo } from "@/lib/cadastro"
 import { codigoModelo } from "@/lib/codigoBase"
 import type { IrmaoBling } from "@/lib/codigoInfo"
 
@@ -10,7 +10,20 @@ const semAcento = (x: string) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").trim
 // Nome do grupo da variação quando o tipo é "Outra" ("Cor" e "Pedra" são tipos fixos e não podem ser nome de personalizada).
 export const GRUPO_DOS_IRMAOS = "Modelo"
 
-export type TipoIrmaos = "Cor" | "Pedra" | "Outra"
+// De que as variações são: Cor, Pedra, uma medida da categoria (Tamanho, Comprimento, Espessura, Tamanho da pedra, Criança; o valor de cada irmão é o que
+// diferencia o nome) ou "Outra" (a personalizada "Modelo").
+export type TipoIrmaos = Exclude<Tipo, "Personalizada"> | "Outra"
+export const ehCorOuPedra = (t: TipoIrmaos): t is "Cor" | "Pedra" => t === "Cor" || t === "Pedra"
+
+// Os tipos da categoria: Cor e Pedra (se a peça varia por cor), as medidas dela e Outra. Sem categoria escolhida ainda, Cor, Pedra e Outra.
+export function tiposDaCategoria(categoria: string): TipoIrmaos[] {
+  const cor: TipoIrmaos[] = categoria ? tiposDeCor(categoria) : ["Cor", "Pedra"]
+  const medidas = tiposDeMedida(categoria).filter((t): t is Exclude<typeof t, "Personalizada"> => t !== "Personalizada")
+  return [...cor, ...medidas, "Outra"]
+}
+// Cor ou pedra que a pessoa confirmou como NOVA (não está na lista), por código do irmão. `hex` = bolinha opcional; `codigo` = a sigla
+// (2 ou 3 letras) que o banco sugeriu: sem ela o banco recusa a cor nova ao salvar.
+export type NovoValor = { valor: string; hex?: string; codigo?: string }
 
 // Texto depois do último " - " do nome do Bling ("ANEL GOTA - AMARELO" -> "AMARELO"); sem " - ", o nome inteiro.
 export function fimDoNome(nome: string): string {
@@ -23,9 +36,21 @@ const capitalizar = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1).t
 
 const TAMANHOS = new Set(["pp", "p", "m", "g", "gg", "eg"])
 // Grafias diferentes da mesma cor/pedra (o Bling escreve "apatite"; a lista tem "Apatita"). Decisão do Gustavo, 09/12/2026.
+// Também há sinônimos de várias palavras: "quartzo verde" é a "Jade" da lista (decisão do Gustavo, 09/12/2026).
 const SINONIMOS: Record<string, string> = { apatite: "apatita" }
+const FRASES: { de: string[]; para: string }[] = [{ de: ["quartzo", "verde"], para: "jade" }]
 const sinonimo = (palavra: string) => SINONIMOS[palavra] ?? palavra
-const palavrasDe = (texto: string) => semAcento(texto).split(/[^a-z0-9]+/).filter(Boolean).map(sinonimo)
+function trocarFrases(palavras: string[]): string[] {
+  const saida: string[] = []
+  for (let i = 0; i < palavras.length; i++) {
+    const f = FRASES.find((x) => x.de.every((w, k) => palavras[i + k] === w))
+    if (f) { saida.push(f.para); i += f.de.length - 1 } else saida.push(palavras[i])
+  }
+  return saida
+}
+const palavrasDe = (texto: string) => trocarFrases(semAcento(texto).split(/[^a-z0-9]+/).filter(Boolean).map(sinonimo))
+// Ligações que não diferenciam um nome do outro ("ponta de pedra" = "ponta pedra").
+const LIGACOES = new Set(["de", "da", "do", "das", "dos"])
 const semTamanho = (palavras: string[]) => { const p = [...palavras]; while (p.length > 1 && TAMANHOS.has(p[p.length - 1])) p.pop(); return p }
 
 // A cor ou pedra da lista (`cores` = nomes ativos) que o nome do Bling traz, em QUALQUER posição ("Pingente ponta pedra natural jaspe p" ->
@@ -39,11 +64,19 @@ export function corDoNomeBling(nome: string, cores: string[]): string | null {
   return ordem.find((o) => tem(o.w))?.c ?? null
 }
 
-// Tipo sugerido para o grupo: todos os nomes com cor da lista (sem repetir) -> Cor; todos com pedra -> Pedra; senão Outra.
+// Tipo sugerido para o grupo: todos os nomes com cor da lista (sem repetir) -> Cor; todos com pedra -> Pedra; mais da metade com cor ou com pedra
+// da lista -> esse tipo (o que falta vira cor/pedra nova ao criar); senão Outra.
 export function tipoSugerido(nomes: string[], cores: string[], pedras: string[]): TipoIrmaos {
   if (!nomes.length) return "Outra"
   if (reconhecidos(nomes, cores)) return "Cor"
   if (reconhecidos(nomes, pedras)) return "Pedra"
+  // Só conta quando nenhum valor se repete (dois "cristal" não dão variações diferentes).
+  const conta = (lista: string[]) => {
+    const achados = lista.length ? nomes.map((n) => corDoNomeBling(n, lista)).filter((x): x is string => !!x) : []
+    return new Set(achados.map(semAcento)).size === achados.length ? achados.length : 0
+  }
+  const c = conta(cores), p = conta(pedras)
+  if (Math.max(c, p) * 2 > nomes.length) return p >= c ? "Pedra" : "Cor"
   return "Outra"
 }
 
@@ -62,8 +95,10 @@ export function valoresDeOutra(lista: { codigo: string; nome: string }[]): strin
   const cortadas = todas.map((ps) => { const q = [...ps]; while (q.length > 1 && TAMANHOS.has(chave(q[q.length - 1]))) q.pop(); return q })
   const comuns = cortadas.length > 1 ? cortadas[0].map(chave).filter((w) => w && cortadas.every((ps) => ps.some((p) => chave(p) === w))) : []
   return cortadas.map((ps, n) => {
-    const resto = cortadas.length > 1 ? ps.filter((p) => !comuns.includes(chave(p))).join(" ") : ""
-    return capitalizar(resto.slice(0, 40).trim()) || lista[n].codigo
+    const sobra = cortadas.length > 1 ? ps.filter((p) => !comuns.includes(chave(p))) : []
+    while (sobra.length && LIGACOES.has(chave(sobra[0]))) sobra.shift() // "DE TURQUESA" -> "Turquesa"
+    while (sobra.length && LIGACOES.has(chave(sobra[sobra.length - 1]))) sobra.pop()
+    return capitalizar(sobra.join(" ").slice(0, 40).trim()) || lista[n].codigo
   })
 }
 
@@ -75,11 +110,25 @@ function sufixo(codigo: string, base: string): string {
 
 export type GradeDeIrmaos = { grade: Grade; codigos: Record<string, string> }
 
+// Cor ou pedra de cada irmão (na ordem de `nomes`): a da lista que o nome traz ou a que a pessoa confirmou como nova (`novos`, por código).
+// Null quando algum não tem valor ou quando dois ficam com o mesmo.
+function valoresDeCorOuPedra(lista: { codigo: string; nome: string }[], nomesDaLista: string[], novosPorCodigo: Record<string, NovoValor>): NovoValor[] | null {
+  const novos = Object.fromEntries(Object.entries(novosPorCodigo).map(([c, v]) => [c.trim().toUpperCase(), v]))
+  const achados = lista.map((i) => {
+    const novo = novos[i.codigo]
+    if (novo?.valor.trim()) return { ...novo, valor: novo.valor.trim() }
+    const da = nomesDaLista.length ? corDoNomeBling(i.nome, nomesDaLista) : null
+    return da ? { valor: da } : null
+  })
+  if (!achados.every((a): a is NovoValor => !!a)) return null
+  return new Set(achados.map((a) => semAcento(a.valor))).size === achados.length ? achados : null
+}
+
 // Uma variação por irmão do Bling, cada uma com o CÓDIGO PRÓPRIO do irmão. `tipo` (escolhido na tela; sem ele, o sugerido): Cor ou Pedra usam a
-// cor/pedra da lista que o nome traz (só quando todos foram reconhecidos e nenhum repete); Outra vira a personalizada "Modelo" com o que
-// diferencia cada nome. `pai` = código do produto na tela (nunca vira variação: o banco não aceita variação com o código do produto).
-// Sem irmão aproveitável, null.
-export function gradeDeIrmaos(irmaos: IrmaoBling[], pai: string, cores: string[], pedras: string[] = [], tipo?: TipoIrmaos): GradeDeIrmaos | null {
+// cor/pedra da lista que o nome traz (ou a nova que a pessoa confirmou em `novos`; só quando todas têm valor e nenhuma repete); uma medida da
+// categoria (Tamanho, Comprimento...) e Outra usam o que diferencia cada nome (Outra vira a personalizada "Modelo"). `pai` = código do produto
+// na tela (nunca vira variação: o banco não aceita variação com o código do produto). Sem irmão aproveitável, null.
+export function gradeDeIrmaos(irmaos: IrmaoBling[], pai: string, cores: string[], pedras: string[] = [], tipo?: TipoIrmaos, novos: Record<string, NovoValor> = {}): GradeDeIrmaos | null {
   const dono = pai.trim().toUpperCase()
   const base = codigoModelo(dono)
   const vistos = new Set<string>()
@@ -90,13 +139,16 @@ export function gradeDeIrmaos(irmaos: IrmaoBling[], pai: string, cores: string[]
 
   const nomes = lista.map((i) => i.nome)
   const pedido = tipo ?? tipoSugerido(nomes, cores, pedras)
-  const achados = pedido === "Cor" ? reconhecidos(nomes, cores) : pedido === "Pedra" ? reconhecidos(nomes, pedras) : null
+  const achados = ehCorOuPedra(pedido) ? valoresDeCorOuPedra(lista, pedido === "Cor" ? cores : pedras, novos) : null
   const codigos: Record<string, string> = {}
   let grupo: Grupo
-  if (achados && pedido !== "Outra") {
-    grupo = { tipo: pedido, nome: "", itens: lista.map((_, n) => ({ valor: achados[n], codigo: "" })) }
-    lista.forEach((i, n) => { codigos[idVariacao([{ grupo: pedido, valor: achados[n] }])] = i.codigo })
+  if (achados && ehCorOuPedra(pedido)) {
+    grupo = { tipo: pedido, nome: "", itens: achados.map((a) => ({ valor: a.valor, codigo: a.codigo ?? "", ...(a.hex ? { hex: a.hex } : {}) })) }
+    lista.forEach((i, n) => { codigos[idVariacao([{ grupo: pedido, valor: achados[n].valor }])] = i.codigo })
   } else {
+    // Medida da categoria: o grupo é fixo e cada irmão é um valor, sem código por item (a medida tem código próprio no banco).
+    const medida = pedido !== "Outra" && !ehCorOuPedra(pedido) ? pedido : null
+    const nomeDoGrupo = medida ?? GRUPO_DOS_IRMAOS
     const usadosValor = new Set<string>()
     const usadosCodigo = new Set<string>()
     const valores = valoresDeOutra(lista)
@@ -104,13 +156,16 @@ export function gradeDeIrmaos(irmaos: IrmaoBling[], pai: string, cores: string[]
       let valor = valores[n]
       if (usadosValor.has(semAcento(valor))) valor = `${valor} ${i.codigo}`.slice(0, 40)
       usadosValor.add(semAcento(valor))
-      let codigo = sufixo(i.codigo, base) || `V${n + 1}`
-      for (let k = 2; usadosCodigo.has(codigo); k++) codigo = `${codigo.slice(0, 4)}${k}`
-      usadosCodigo.add(codigo)
-      codigos[idVariacao([{ grupo: GRUPO_DOS_IRMAOS, valor }])] = i.codigo
+      let codigo = ""
+      if (!medida) {
+        codigo = sufixo(i.codigo, base) || `V${n + 1}`
+        for (let k = 2; usadosCodigo.has(codigo); k++) codigo = `${codigo.slice(0, 4)}${k}`
+        usadosCodigo.add(codigo)
+      }
+      codigos[idVariacao([{ grupo: nomeDoGrupo, valor }])] = i.codigo
       return { valor, codigo }
     })
-    grupo = { tipo: "Personalizada", nome: GRUPO_DOS_IRMAOS, itens }
+    grupo = medida ? { tipo: medida, nome: "", itens } : { tipo: "Personalizada", nome: GRUPO_DOS_IRMAOS, itens }
   }
   return { grade: { grupos: [grupo], removidas: [] }, codigos }
 }
@@ -128,7 +183,7 @@ export type CoresDoBling = GradeDeIrmaos & { pai: string }
 // da Olist. Modelo sem cor no nome continua sendo o código do produto. `blingDoCodigo` = o produto do Bling com o código digitado
 // (null quando não existe). `escolhidos`: só esses códigos viram variação (a pessoa marca no card quais são desta peça).
 export function coresDoBling(codigo: string, blingDoCodigo: { nome: string } | null, irmaos: IrmaoBling[], cores: string[],
-  { pedras = [], escolhidos, tipo }: { pedras?: string[]; escolhidos?: string[]; tipo?: TipoIrmaos } = {}): CoresDoBling | null {
+  { pedras = [], escolhidos, tipo, novos }: { pedras?: string[]; escolhidos?: string[]; tipo?: TipoIrmaos; novos?: Record<string, NovoValor> } = {}): CoresDoBling | null {
   const digitado = codigo.trim().toUpperCase()
   const base = codigoModelo(digitado)
   if (!base) return null
@@ -137,7 +192,7 @@ export function coresDoBling(codigo: string, blingDoCodigo: { nome: string } | n
     .filter((i) => !marcados || marcados.has(i.codigo.trim().toUpperCase()))
   const daBase = familia.find((i) => i.codigo.trim().toUpperCase() === base)
   const pai = daBase && nomeTemCor(daBase.nome ?? "", [...cores, ...pedras]) ? `${base}-PAI` : base
-  const r = gradeDeIrmaos(familia.filter((i) => i.codigo.trim().toUpperCase() !== `${base}-PAI`), pai, cores, pedras, tipo)
+  const r = gradeDeIrmaos(familia.filter((i) => i.codigo.trim().toUpperCase() !== `${base}-PAI`), pai, cores, pedras, tipo, novos)
   return r ? { ...r, pai } : null
 }
 
@@ -150,14 +205,16 @@ export function nucleoDoNome(nome: string, coresEPedras: string[]): string {
     const w = palavrasDe(c).join(" ")
     if (w) x = x.split(` ${w} `).join(" ")
   }
-  return x.replace(/ (pp|p|m|g|gg|eg) /g, " ").replace(/ (pp|p|m|g|gg|eg) /g, " ").replace(/\s+/g, " ").trim()
+  // "ponta de pedra" e "ponta pedra" são o mesmo miolo: as ligações saem (depois das cores, que podem ter "de" no nome: "olho de tigre").
+  return x.replace(/ (pp|p|m|g|gg|eg) /g, " ").replace(/ (pp|p|m|g|gg|eg) /g, " ").replace(/ (de|da|do|das|dos) /g, " ").replace(/ (de|da|do|das|dos) /g, " ").replace(/\s+/g, " ").trim()
 }
 
 export type CandidatoBling = IrmaoBling & { desta: boolean; marcado: boolean; digitado?: boolean }
 
 // O que o card mostra: o código digitado (quando está no Bling) e os irmãos. `desta` = mesmo modelo do código (32T2-07, 32T2-07Q para
 // 32T2-07J); o resto é só do mesmo lote (32T2-02, 32T2-03L) e começa desmarcado. Dos que são do modelo, começa marcado quem tem o
-// mesmo miolo de nome do código digitado (sem nome para comparar, todos do modelo).
+// mesmo miolo de nome do código digitado, ou o dele seguido de mais palavras (a pedra que não está na lista: "... natural turmalina");
+// sem nome para comparar, todos do modelo.
 export function candidatosBling(codigo: string, blingDoCodigo: { nome: string } | null, irmaos: IrmaoBling[], coresEPedras: string[]): CandidatoBling[] {
   const digitado = codigo.trim().toUpperCase()
   const modelo = codigoModelo(digitado)
@@ -166,7 +223,7 @@ export function candidatosBling(codigo: string, blingDoCodigo: { nome: string } 
   return lista.map((i) => {
     const desta = codigoModelo(i.codigo) === modelo
     const nucleo = nucleoDoNome(i.nome ?? "", coresEPedras)
-    return { ...i, desta, marcado: desta && (!ref || !nucleo || nucleo === ref) }
+    return { ...i, desta, marcado: desta && (!ref || !nucleo || nucleo === ref || nucleo.startsWith(`${ref} `)) }
   }).sort((a, b) => Number(b.desta) - Number(a.desta))
 }
 

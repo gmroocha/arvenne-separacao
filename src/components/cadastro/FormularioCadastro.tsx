@@ -27,12 +27,12 @@ import { blingBuscarProduto } from "@/lib/bling"
 import { conferirNaOlist, guardarDaCopia, useConferenciaOlist } from "@/lib/olist"
 import { consultarCodigoInfo, copiaFresca, useCodigoInfo, VALIDADE_COPIA_BLING } from "@/lib/codigoInfo"
 import { codigoModelo } from "@/lib/codigoBase"
-import { candidatosBling, categoriaDoNome, coresDoBling, multiplicadoresDosIrmaos, type TipoIrmaos } from "@/lib/irmaosBling"
+import { candidatosBling, categoriaDoNome, coresDoBling, multiplicadoresDosIrmaos, type NovoValor, type TipoIrmaos } from "@/lib/irmaosBling"
 import { supabase } from "@/lib/supabase"
 import {
-  atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
+  atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, codigosDerivados, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
-  useSalvarCadastro, variaPorPedra, variaPorTamanhoPedra, type Grade, type ProdutoAberto,
+  useSalvarCadastro, variaPorPedra, variaPorTamanhoPedra, type Atributo, type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
 import { chavesDeMedida, detalhesAoAbrir, detalhesDaPeca, localizacaoCompleta, medidasDe, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 import { numeroParaTexto } from "@/lib/formato"
@@ -199,8 +199,12 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
   const codigoAtual = codigo.trim().toUpperCase()
   // Código próprio vale no lugar do montado; os que o banco recusaria (formato, igual ao do produto, repetido) ficam marcados.
-  const errosCodigo = errosDosCodigosProprios(linhas, codigosProprios, codigoAtual, previa.codigoDe)
-  const codigoFinal = (l: (typeof linhas)[number]) => codigosProprios[l.id]?.trim().toUpperCase() || previa.codigoDe(l.chave)
+  // Código próprio que segue valendo quando a peça ganha outro grupo (pedra=jaspe com 32T2-07J; ao somar Tamanho, a linha vira 32T2-07J-14).
+  const siglaDe = (a: Atributo) => a.codigo.trim().toUpperCase() || previa.sugerido(a.grupo, a.valor) || previa.codigoSalvo(a.grupo, a.valor)
+  const derivados = codigosDerivados(linhas, codigosProprios, codigoAtual, previa.codigoDe, siglaDe)
+  const efetivos = { ...derivados, ...codigosProprios } // o que vale por linha: o próprio (exato) ou o derivado dele
+  const errosCodigo = errosDosCodigosProprios(linhas, efetivos, codigoAtual, previa.codigoDe)
+  const codigoFinal = (l: (typeof linhas)[number]) => efetivos[l.id]?.trim().toUpperCase() || previa.codigoDe(l.chave)
   const primeiroErroCodigo = linhas.find((l) => errosCodigo[l.id])
 
   // Olist: o código do produto e o de cada variação (o próprio, se a pessoa escreveu um) não podem existir lá (nem inativos). Produto que já foi para a Olist não confere.
@@ -255,11 +259,11 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const soCores = (cores.data ?? []).filter((c) => !c.pedra).map((c) => c.nome)
   const soPedras = (cores.data ?? []).filter((c) => c.pedra).map((c) => c.nome)
   const candidatos = irmaos.length ? candidatosBling(codigoAtual, blingDoDigitado, irmaos, [...soCores, ...soPedras]) : []
-  const montarCores = (escolhidos: string[], tipo?: TipoIrmaos) => coresDoBling(codigoAtual, blingDoDigitado, irmaos, soCores, { pedras: soPedras, escolhidos, tipo })
+  const montarCores = (escolhidos: string[], tipo?: TipoIrmaos, novos?: Record<string, NovoValor>) => coresDoBling(codigoAtual, blingDoDigitado, irmaos, soCores, { pedras: soPedras, escolhidos, tipo, novos })
   const mostrarIrmaos = !editando && !somenteVer && !!codigoAtual && blingCodigo === codigoAtual && cardFechado !== codigoAtual && (irmaos.length > 0 || baseDoCodigo !== codigoAtual)
   const usarBase = () => { setCodigo(baseDoCodigo); void conferirCodigo(baseDoCodigo, true) }
-  const criarCores = async (escolhidos: string[], tipo: TipoIrmaos) => {
-    const g = montarCores(escolhidos, tipo)
+  const criarCores = async (escolhidos: string[], tipo: TipoIrmaos, novos?: Record<string, NovoValor>) => {
+    const g = montarCores(escolhidos, tipo, novos)
     if (!g) return
     const antes = codigoAtual
     // O tipo de peça vem antes da grade: trocarCategoria só tira da grade o que a peça não pode ter.
@@ -312,11 +316,12 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     setErro(null)
     if (falta || multNumero == null || conferindoAoSalvar) return
     const cod = codigo.trim().toUpperCase()
-    // Última conferência na Olist antes de gravar (usa o que já foi conferido nos últimos minutos; o que faltar, pergunta agora).
+    // Última conferência na Olist antes de gravar: não usa o que foi conferido antes; a função responde as variações pela tabela local (quando
+    // fresca) e só pergunta à Olist o código do produto.
     if (conferirOlist) {
       setConferindoAoSalvar(true)
       try {
-        const r = await conferirNaOlist([cod, ...linhas.map(codigoFinal).filter((c): c is string => !!c)], familiasOlist, true)
+        const r = await conferirNaOlist([cod, ...linhas.map(codigoFinal).filter((c): c is string => !!c)], familiasOlist, { aoSalvar: true })
         if (r.encontrados.length) return setErro(`Já existe na Olist: ${r.encontrados.map((p) => p.codigo).join(", ")}. Nada foi salvo.`)
         if (r.falhas.length) return setErro("Não consegui conferir na Olist. Nada foi salvo; tente de novo.")
       } catch {
@@ -339,7 +344,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         localizacao,
         variacoes: linhas.map((l, i) => ({
           atributos: atributosParaEnvio(l),
-          ...(codigosProprios[l.id]?.trim() ? { codigo: codigosProprios[l.id].trim().toUpperCase() } : {}),
+          ...(efetivos[l.id]?.trim() ? { codigo: efetivos[l.id].trim().toUpperCase() } : {}),
           multiplicador_proprio: proprios[l.id]?.trim() ? lerDecimal(proprios[l.id]) : null,
           detalhes: det.variantes[i],
           referencias: porVariacao ? caminhosDe(l) : [],
@@ -385,8 +390,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
             </div>
             {avisosDoCodigo}
             {mostrarIrmaos && (
-              <IrmaosBling key={`${codigoAtual}:${candidatos.map((c) => c.codigo).join(",")}`} base={baseDoCodigo} candidatos={candidatos} cores={soCores} pedras={soPedras}
-                aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={(e, t) => void criarCores(e, t)} paiPara={(e, t) => montarCores(e, t)?.pai ?? null} />
+              <IrmaosBling key={`${codigoAtual}:${candidatos.map((c) => c.codigo).join(",")}`} base={baseDoCodigo} candidatos={candidatos} cores={soCores} pedras={soPedras} categoria={categoria}
+                aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={(e, t, n) => void criarCores(e, t, n)} paiPara={(e, t) => montarCores(e, t)?.pai ?? null} />
             )}
             <LeitorCodigo aberto={leitorAberto} aoFechar={() => setLeitorAberto(false)} aoUsar={(c) => { setLeitorAberto(false); void conferirCodigo(c, true) }} />
             {repetido && (
@@ -407,7 +412,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           {temConfira && (
             <>
               <Separator />
-              <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha}
+              <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} codigosProprios={codigosProprios} codigosDerivados={derivados} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha}
                 produtoId={id} fotosVar={fotosVar} aoMudarFotos={mudarFotosVar} umaFoto={umaFoto} aoMudarUmaFoto={setUmaFoto} />
             </>
           )}
