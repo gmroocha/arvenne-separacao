@@ -2,6 +2,20 @@
 
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
 
+## Cadastro: salvar como rascunho (09/12/2026) — **migration `20261213130000_cadastro_rascunhos.sql` NÃO aplicada**
+
+- Rodapé do formulário: **"Rascunho"** (contorno) ao lado de **"Salvar produto"** (inalterado: continua exigindo tudo). "Rascunho" guarda o formulário
+  como está, sem exigir nada, e volta para `/cadastro` ("Rascunho salvo"). Ao sair com mudanças, o diálogo ganha "Salvar rascunho". Rascunho
+  aberto (`/cadastro/rascunho/:id`) tem "Descartar rascunho" (só esconde, com confirmação). Produto já salvo não tem o botão.
+- Lista `/cadastro`: bloco "Rascunhos (n)" no topo (some vazio e quando há busca ou filtro); o gestor vê de quem é. **Selos de situação renomeados**
+  (só texto; os valores no banco não mudam): `rascunho` = "Sem fotos" (produto salvo com menos de 3 fotos), `aguardando_foto` = **"Cadastrado"** (verde: para
+  quem cadastra, acabou), `foto_pronta` = "Foto IA pronta". A faixa de chips "Situação" saiu: no lugar há um Select "Situação: Todas" (cada item com uma linha
+  explicando) **só para o gestor**; a funcionária vê só os tipos e os rascunhos.
+- Banco: tabela `cadastro_rascunhos` (`id` = o id das fotos `cadastro/<id>/`, `dados` jsonb com o formulário inteiro, `codigo`/`nome` copiados). RLS: quem fez e o
+  gestor; sem DELETE. Funções `cadastro_rascunho_salvar` / `cadastro_rascunho_descartar` e `cadastro_codigo_em_rascunho` (nome de quem tem o código, para o
+  aviso amarelo "Este código está no rascunho de Fulana"; rascunho **não reserva** o código). Gatilho após inserir em `cadastro_produtos` esconde o rascunho de
+  mesmo id (mesma transação). Rascunho não entra em `cadastro_resumo` nem em nenhuma view de produto. `cadastro_salvar` e as travas de `cadastro_produtos` não mudaram.
+- Testes: `tests/banco/cadastro.test.mjs` (seção "Rascunhos") e 4 e2e em `tests/e2e/cadastro-v3.spec.mjs`.
 
 ## Cadastro: aviso amarelo no nome com variação (09/12/2026) — só front
 

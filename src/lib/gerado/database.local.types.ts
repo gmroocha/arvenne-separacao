@@ -382,6 +382,39 @@ type Adicoes = {
       }
       Relationships: []
     }
+    cadastro_rascunhos: {
+      Row: {
+        id: string
+        dados: Json
+        codigo: string | null
+        nome: string | null
+        criado_por: string | null
+        criado_em: string
+        atualizado_em: string
+        excluido_em: string | null
+      }
+      Insert: {
+        id: string
+        dados: Json
+        codigo?: string | null
+        nome?: string | null
+        criado_por?: string | null
+        criado_em?: string
+        atualizado_em?: string
+        excluido_em?: string | null
+      }
+      Update: {
+        id?: string
+        dados?: Json
+        codigo?: string | null
+        nome?: string | null
+        criado_por?: string | null
+        criado_em?: string
+        atualizado_em?: string
+        excluido_em?: string | null
+      }
+      Relationships: []
+    }
     cadastro_valores_personalizados: {
       Row: {
         id: string
@@ -1300,6 +1333,7 @@ type Adicoes = {
     bling_situacao: { Args: Record<PropertyKey, never>; Returns: { conectado: boolean | null; contato_definido: boolean | null; contato_nome: string | null; expira_em: string | null }[] }
     cadastro_atributos_legado: { Args: { cor: string | null; codigo_cor: string | null; tamanho: string | null; nome_grade: string | null; grade_cor: string | null }; Returns: Json | null }
     cadastro_chave_texto: { Args: { t: string | null }; Returns: string | null }
+    cadastro_codigo_em_rascunho: { Args: { p_codigo: string | null; p_ignorar?: string | null }; Returns: string | null }
     cadastro_codigo_filho: { Args: { codigo_pai: string | null; codigo_cor: string | null; tamanho: string | null }; Returns: string | null }
     cadastro_codigo_info: { Args: { codigo: string | null }; Returns: Json | null }
     cadastro_codigo_medida: { Args: { tamanho: string | null }; Returns: string | null }
@@ -1311,6 +1345,8 @@ type Adicoes = {
     cadastro_preco: { Args: { multiplicador: number | null }; Returns: { venda: number | null; custo: number | null }[] }
     cadastro_previa: { Args: { dados: Json | null }; Returns: Json | null }
     cadastro_previa_legado: { Args: { dados: Json | null }; Returns: Json | null }
+    cadastro_rascunho_descartar: { Args: { p_id: string | null }; Returns: undefined | null }
+    cadastro_rascunho_salvar: { Args: { p_id: string | null; p_dados: Json | null }; Returns: undefined | null }
     cadastro_resumo: { Args: Record<PropertyKey, never>; Returns: Json | null }
     cadastro_salvar: { Args: { dados: Json | null }; Returns: string | null }
     cadastro_sem_acento: { Args: { t: string | null }; Returns: string | null }
@@ -1357,6 +1393,7 @@ type Adicoes = {
     somar_pedido: { Args: { p_pedido: string | null; p_principal: string | null }; Returns: undefined | null }
     sou_sistema: { Args: Record<PropertyKey, never>; Returns: boolean | null }
     termometro_etapa: { Args: { p_status: string | null; p_horas: number | null }; Returns: string | null }
+    tg_cadastro_rascunho_some: { Args: Record<PropertyKey, never>; Returns: string | null }
     tg_itens_limpa_por: { Args: Record<PropertyKey, never>; Returns: string | null }
     troca_carrinho_aplicar: { Args: { p_peca: string | null; p_opcao: string | null }; Returns: undefined | null }
     valores_nota: { Args: { p_pedido: string | null }; Returns: Json | null }

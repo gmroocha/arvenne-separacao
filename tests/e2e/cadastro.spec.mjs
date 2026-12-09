@@ -16,6 +16,11 @@ const semRolagemLateral = async (page) => expect(await page.evaluate(() => docum
 const foto = (n) => ({ name: `ref-${n}.png`, mimeType: "image/png", buffer: Buffer.concat([png(120, 160, [220 - n * 20, 205, 190], [140, 120 + n * 10, 100]), Buffer.alloc(n === 1 ? 3 * 1024 * 1024 : 10)]) })
 const toast = (page, texto) => page.getByRole("region", { name: /Notifications/ }).getByText(texto)
 const codigo = (page) => page.getByLabel("Código", { exact: true })
+// Filtro de situação: um Select ("Situação: Todas"); cada item tem o nome e uma linha explicando.
+async function situacao(page, nome) {
+  await page.getByRole("combobox", { name: "Situação" }).click()
+  await page.getByRole("option", { name: new RegExp(`^${nome}`) }).click()
+}
 const cadastrar = (page) => page.getByRole("button", { name: "Cadastrar produto" })
 const cap = (page, nome, info, opcoes) => capturarTemas(page, `cadastro2-${nome}`, info, opcoes)
 
@@ -103,24 +108,31 @@ test("lista: vazia, com busca e filtro, por dia, e o botão leva ao formulário"
   await expect(page.getByRole("button", { name: /^Abrir / })).toHaveCount(1)
   await expect(page.getByRole("button", { name: "Abrir CO-31" })).toBeVisible()
   await expect(page.getByTestId("numero-produtos")).toContainText("5") // os números não mudam com o filtro
-  await page.getByRole("radiogroup", { name: "Situação" }).getByRole("radio", { name: "Aprovado" }).click()
+  await situacao(page, "Aprovado")
   await expect(page.getByText("Nada encontrado")).toBeVisible()
-  await page.getByRole("radiogroup", { name: "Situação" }).getByRole("radio", { name: "Todos" }).click()
+  await situacao(page, "Todas")
   await tipos.getByRole("radio", { name: "Todos os tipos" }).click()
   await expect(page.getByRole("button", { name: /^Abrir / })).toHaveCount(5)
   await expect(page.getByRole("region", { name: "Hoje" }).getByRole("button")).toHaveCount(2)
   await expect(page.getByRole("region", { name: "Ontem" }).getByRole("button")).toHaveCount(2)
-  await expect(page.getByRole("button", { name: "Abrir AN-100" })).toContainText("Aguardando foto")
+  await expect(page.getByRole("button", { name: "Abrir AN-100" })).toContainText("Cadastrado")
   await expect(page.getByRole("button", { name: "Abrir AN-100" })).toContainText("6 variações")
   await expect(page.getByRole("button", { name: "Abrir PG-7" })).toContainText("1 variação")
   await expect(page.getByRole("button", { name: "Abrir AN-100" }).locator("img")).toBeVisible() // miniatura por URL assinada
   await semRolagemLateral(page)
   await cap(page, "lista", info, { fullPage: true })
   // Filtro de situação e busca (por código ou por nome).
-  await page.getByRole("radiogroup", { name: "Situação" }).getByRole("radio", { name: "Aprovado" }).click()
+  await situacao(page, "Aprovado")
   await expect(page.getByRole("button", { name: /^Abrir / })).toHaveCount(1)
   await expect(page.getByRole("button", { name: "Abrir PG-7" })).toBeVisible()
-  await page.getByRole("radiogroup", { name: "Situação" }).getByRole("radio", { name: "Todos" }).click()
+  await expect(page.getByRole("combobox", { name: "Situação" })).toContainText("Situação: Aprovado")
+  await situacao(page, "Todas")
+  await expect(page.getByRole("combobox", { name: "Situação" })).toContainText("Situação: Todas")
+  await page.getByRole("combobox", { name: "Situação" }).click()
+  await expect(page.getByRole("option", { name: /^Cadastrado/ })).toContainText("Salvo pronto; a foto de IA vem depois")
+  await expect(page.getByRole("option")).toHaveCount(6)
+  await cap(page, "situacao-aberto", info)
+  await page.keyboard.press("Escape")
   await page.getByLabel("Buscar por código ou nome").fill("zircônia")
   await expect(page.getByRole("button", { name: /^Abrir / })).toHaveCount(2)
   await page.getByLabel("Buscar por código ou nome").fill("zzz")
@@ -268,7 +280,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await expect(page).toHaveURL(/\/cadastro$/)
   const item = page.getByRole("button", { name: "Abrir AN-100" })
   await expect(item).toContainText("Anel Liso de Prata 925")
-  await expect(item).toContainText("Aguardando foto") // 3 fotos de referência
+  await expect(item).toContainText("Cadastrado") // 3 fotos de referência
   await expect(item).toContainText("6 variações")
 
   const p = await sim.one("select id, codigo, nome, categoria, multiplicador::float m, situacao, nome_grade, grade_cor, detalhes from cadastro_produtos")
@@ -485,6 +497,10 @@ test("funcionária cadastra e edita o que criou; peça de outra pessoa abre só 
   await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(page.getByRole("button", { name: "Abrir CO-1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Abrir CO-1" })).toContainText("Sem fotos") // só 1 foto: o selo antigo, agora com este nome
+  await expect(page.getByRole("combobox", { name: "Situação" })).toHaveCount(0) // o filtro de situação é só do gestor
+  await expect(page.getByRole("radiogroup", { name: "Tipo de peça" })).toBeVisible()
+  await cap(page, "lista-funcionaria", info, { fullPage: true })
   const outra = (await sim.one("insert into equipe(nome, papel) values ('Outra pessoa','funcionaria') returning id")).id
   await semear(sim, { criadoPor: outra })
   await page.reload()

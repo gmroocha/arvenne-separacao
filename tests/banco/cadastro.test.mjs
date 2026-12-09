@@ -1344,3 +1344,114 @@ test('volume: cadastro_resumo com 2.000 produtos e 10.000 variações responde e
   expect(r.variantes).toBe(500 * 2 + 1500 * 5)
   expect(Math.min(...tempos)).toBeLessThan(150)
 })
+
+// ---------------------------------------------------------------------------
+// Rascunhos do cadastro (migration 20261213130000): "Rascunho" guarda o formulário sem exigir nada
+// ---------------------------------------------------------------------------
+const rascunhar = (id, dados = {}) => one('select cadastro_rascunho_salvar($1, $2::jsonb)', [id, JSON.stringify({ codigo: 'rx1', nome: 'Anel em obra', ...dados })])
+const rascunhos = async () => (await db.query('select id, codigo, nome, criado_por from cadastro_rascunhos order by criado_em')).rows
+const eu = async (email) => (await one('select id from equipe where email=$1', [email])).id
+
+test('rascunho: grava só com o que tiver (código em maiúscula, nome), atualiza no mesmo id e guarda o JSON inteiro', async () => {
+  await ana()
+  const id = randomUUID()
+  await one('select cadastro_rascunho_salvar($1, $2::jsonb)', [id, JSON.stringify({ codigo: ' bx9 ', fotos: ['cadastro/x/a.jpg', null, null] })])
+  expect(await rascunhos()).toEqual([{ id, codigo: 'BX9', nome: null, criado_por: await eu('ana@arvenne.test') }])
+  await rascunhar(id, { codigo: 'bx9', nome: 'Brinco', grade: { grupos: [], removidas: [] } })
+  const r = await one('select * from cadastro_rascunhos where id=$1', [id])
+  expect(r).toMatchObject({ codigo: 'BX9', nome: 'Brinco', excluido_em: null })
+  expect(r.dados.grade).toEqual({ grupos: [], removidas: [] })
+  expect((await rascunhos())).toHaveLength(1)
+  await recusa(() => one("select cadastro_rascunho_salvar($1, '[]'::jsonb)", [randomUUID()]), /formato inválido/)
+})
+
+test('rascunho: a funcionária só vê e mexe nos próprios; o gestor vê todos (e edita sem trocar o dono); descartar só esconde', async () => {
+  await ana()
+  const daAna = randomUUID()
+  await rascunhar(daAna, { codigo: 'a1' })
+  await bia()
+  const daBia = randomUUID()
+  await rascunhar(daBia, { codigo: 'b1' })
+  expect((await rascunhos()).map((r) => r.codigo)).toEqual(['B1'])
+  // Bia não grava por cima, não descarta e não muda direto o rascunho da Ana.
+  await recusa(() => rascunhar(daAna, { codigo: 'hack' }), /row-level security|já foi salvo|violates/)
+  await recusa(() => one('select cadastro_rascunho_descartar($1)', [daAna]), /não encontrado/)
+  expect((await db.query("update cadastro_rascunhos set nome='Hack' where id=$1 returning id", [daAna])).rows).toHaveLength(0)
+  await gestor()
+  expect((await rascunhos()).map((r) => r.codigo).sort()).toEqual(['A1', 'B1'])
+  await rascunhar(daAna, { codigo: 'a1', nome: 'Ajustado pelo gestor' })
+  expect(await one('select nome, criado_por from cadastro_rascunhos where id=$1', [daAna])).toEqual({ nome: 'Ajustado pelo gestor', criado_por: await eu('ana@arvenne.test') })
+  await one('select cadastro_rascunho_descartar($1)', [daBia])
+  expect((await rascunhos()).map((r) => r.codigo)).toEqual(['A1'])
+  await db.exec('reset role')
+  expect((await one('select excluido_em is not null as ok from cadastro_rascunhos where id=$1', [daBia])).ok).toBe(true) // some, mas fica no banco
+  await ana()
+  await one('select cadastro_rascunho_descartar($1)', [daAna]) // a dona descarta o dela
+  expect(await rascunhos()).toEqual([])
+  await recusa(() => one('select cadastro_rascunho_descartar($1)', [daAna]), /não encontrado/)
+})
+
+test('rascunho: anon nada; sem DELETE nem para o gestor; login sem cadastro no Time não vê nem grava', async () => {
+  await ana()
+  await rascunhar(randomUUID())
+  await gestor()
+  await recusa(() => one('delete from cadastro_rascunhos'), /permission denied/)
+  await ana()
+  await recusa(() => one('delete from cadastro_rascunhos'), /permission denied/)
+  await db.exec('reset role')
+  await db.exec('set local role anon')
+  await recusa(() => one('select * from cadastro_rascunhos'), /permission denied/)
+  await recusa(() => one("select cadastro_rascunho_salvar(gen_random_uuid(), '{}'::jsonb)"), /permission denied/)
+  await recusa(() => one("select cadastro_rascunho_descartar(gen_random_uuid())"), /permission denied/)
+  await recusa(() => one("select cadastro_codigo_em_rascunho('X')"), /permission denied/)
+  await db.exec('reset role')
+  await db.exec(`select set_config('request.jwt.claims','${JSON.stringify({ email: 'estranha@fora.test', role: 'authenticated' })}',true); set local role authenticated`)
+  expect((await one('select count(*)::int as n from cadastro_rascunhos')).n).toBe(0)
+  await recusa(() => rascunhar(randomUUID()), /Só a equipe/)
+  expect(await one("select cadastro_codigo_em_rascunho('RX1') as n")).toEqual({ n: null })
+  await db.exec('reset role')
+})
+
+test('rascunho: salvar o produto pronto com o mesmo id esconde o rascunho (na mesma transação); com outro id não mexe', async () => {
+  await ana()
+  const id = randomUUID()
+  const outro = randomUUID()
+  await rascunhar(id, { codigo: 'brp178' })
+  await rascunhar(outro, { codigo: 'zz1' })
+  expect(await rascunhos()).toHaveLength(2)
+  await salvar(produto({ id }))
+  expect((await rascunhos()).map((r) => r.id)).toEqual([outro])
+  await db.exec('reset role')
+  expect((await one('select excluido_em is not null as ok from cadastro_rascunhos where id=$1', [id])).ok).toBe(true)
+  await ana()
+  // O produto já existe: o rascunho com esse id não volta.
+  await recusa(() => rascunhar(id), /já foi salvo/)
+  expect((await rascunhos()).map((r) => r.id)).toEqual([outro])
+})
+
+test('rascunho: não entra em cadastro_resumo nem nas views do catálogo e não reserva o código', async () => {
+  await gestor()
+  await rascunhar(randomUUID(), { codigo: 'brp178' })
+  expect(await resumo()).toEqual({ produtos: 0, variantes: 0, por_categoria: [], por_pessoa: [] })
+  expect((await one('select count(*)::int as n from v_cadastro_produtos')).n).toBe(0)
+  await salvar(produto()) // o mesmo código sai como produto: o rascunho não trava
+  expect(await resumo()).toMatchObject({ produtos: 1 })
+})
+
+test('cadastro_codigo_em_rascunho: devolve o nome de quem tem o código no rascunho (igual sem maiúscula), ignora o próprio id e os descartados', async () => {
+  await ana()
+  const id = randomUUID()
+  await rascunhar(id, { codigo: 'brp178' })
+  await bia()
+  const nome = async (c, ignorar = null) => (await one('select cadastro_codigo_em_rascunho($1, $2) as n', [c, ignorar])).n
+  expect(await nome('BRP178')).toBe('ana') // a Bia não vê o rascunho da Ana, mas é avisada de quem é
+  expect(await nome(' brp178 ')).toBe('ana')
+  expect(await nome('BRP179')).toBeNull()
+  expect(await nome('')).toBeNull()
+  expect((await rascunhos())).toEqual([])
+  await ana()
+  expect(await nome('BRP178', id)).toBeNull() // o próprio rascunho não conta
+  await one('select cadastro_rascunho_descartar($1)', [id])
+  await bia()
+  expect(await nome('BRP178')).toBeNull()
+})

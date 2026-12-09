@@ -4,6 +4,7 @@ import { msgBanco } from "@/lib/api"
 import { fotoLeve } from "@/lib/fotoReducao"
 import { enviarOriginal, type ResultadoOriginal } from "@/lib/originais"
 import type { Json } from "@/lib/gerado/database.types"
+import type { DetalhesTexto } from "@/lib/cadastroDetalhes"
 
 // Cadastro de produtos (/cadastro). A tela não calcula dinheiro nem código: venda e custo vêm do banco (cadastro_preco,
 // v_cadastro_variacoes) e o código de cada variação vem da prévia (cadastro_previa). Aqui ficam só as regras da grade
@@ -361,9 +362,9 @@ export function gradeDeVariacoes(vars: VariacaoSalva[], produto: { categoria: st
 }
 
 export const SITUACAO: Record<string, { texto: string; variante: "secondary" | "warning" | "success" | "outline" }> = {
-  rascunho: { texto: "Rascunho", variante: "secondary" },
-  aguardando_foto: { texto: "Aguardando foto", variante: "warning" },
-  foto_pronta: { texto: "Foto pronta", variante: "success" },
+  rascunho: { texto: "Sem fotos", variante: "secondary" }, // produto salvo com menos de 3 fotos (só os antigos); não confundir com o rascunho do formulário
+  aguardando_foto: { texto: "Cadastrado", variante: "success" }, // para quem cadastra, acabou; a foto de IA vem depois (o valor no banco segue aguardando_foto)
+  foto_pronta: { texto: "Foto IA pronta", variante: "success" },
   aprovado: { texto: "Aprovado", variante: "success" },
   na_olist: { texto: "Na Olist", variante: "outline" },
 }
@@ -663,4 +664,96 @@ export function useExcluirCadastro() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["cadastro"] }),
   })
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rascunho do formulário (botão "Rascunho"): o formulário inteiro em JSON na tabela cadastro_rascunhos, sem exigir nada. Fotos vão como
+// caminhos no bucket "referencias" (as URLs são assinadas ao abrir). Rascunho não é produto: não conta nos números e não reserva o código.
+// Quem vê: quem fez e o gestor. Ao salvar o produto pronto com o mesmo id, o banco esconde o rascunho sozinho.
+
+export type DadosRascunho = {
+  fotos: (string | null)[]
+  fotosVar: Record<string, (string | null)[]>
+  umaFoto: boolean
+  codigo: string
+  nome: string
+  categoria: string
+  observacao: string
+  grade: Grade
+  mult: string
+  proprios: Record<string, string>
+  codigosProprios: Record<string, string>
+  detalhes: DetalhesTexto
+  porMedida: Record<string, DetalhesTexto>
+  localizacao: string
+}
+export type RascunhoCadastro = { id: string; codigo: string | null; nome: string | null; criado_por: string | null; atualizado_em: string; dados: DadosRascunho }
+export type RascunhoDaLista = RascunhoCadastro & { mini: string | null }
+
+// A primeira foto que o rascunho tem (a do produto ou a da primeira aparência): serve de miniatura.
+export const primeiraFotoDoRascunho = (d: Partial<DadosRascunho> | null | undefined): string | null =>
+  (d?.fotos ?? []).find((c): c is string => !!c) ?? Object.values(d?.fotosVar ?? {}).flat().find((c): c is string => !!c) ?? null
+const caminhosDoRascunho = (d: Partial<DadosRascunho>): string[] => [...new Set([...(d.fotos ?? []), ...Object.values(d.fotosVar ?? {}).flat()].filter((c): c is string => !!c))]
+
+const COLUNAS_RASCUNHO = "id,codigo,nome,criado_por,atualizado_em,dados"
+
+// Rascunhos de quem está logado (o gestor vê os de todos), do mexido mais recentemente para o mais antigo, com a miniatura já assinada.
+export function useRascunhos() {
+  return useQuery({
+    queryKey: ["cadastro", "rascunhos"],
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<RascunhoDaLista[]> => {
+      const { data, error } = await supabase.from("cadastro_rascunhos").select(COLUNAS_RASCUNHO).is("excluido_em", null).order("atualizado_em", { ascending: false }).limit(100)
+      if (error) throw new Error(msgBanco(error))
+      const itens = (data ?? []) as unknown as RascunhoCadastro[]
+      const primeiras = itens.map((r) => primeiraFotoDoRascunho(r.dados))
+      const urls = await assinar([...new Set(primeiras.filter((c): c is string => !!c))]).catch(() => ({}) as Record<string, string>)
+      return itens.map((r, i) => ({ ...r, mini: primeiras[i] ? urls[primeiras[i]!] ?? null : null }))
+    },
+  })
+}
+
+export type RascunhoAberto = { rascunho: RascunhoCadastro; urls: Record<string, string> }
+export function useRascunhoAberto(id: string | null) {
+  return useQuery({
+    queryKey: ["cadastro", "rascunho", id],
+    enabled: !!id,
+    gcTime: 0,
+    queryFn: async (): Promise<RascunhoAberto> => {
+      const { data, error } = await supabase.from("cadastro_rascunhos").select(COLUNAS_RASCUNHO).eq("id", id!).is("excluido_em", null).limit(1)
+      if (error) throw new Error(msgBanco(error))
+      const rascunho = (data ?? [])[0] as unknown as RascunhoCadastro | undefined
+      if (!rascunho) throw new Error("Rascunho não encontrado (já foi salvo como produto ou descartado).")
+      return { rascunho, urls: await assinar(caminhosDoRascunho(rascunho.dados)) }
+    },
+  })
+}
+
+export function useSalvarRascunho() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, dados }: { id: string; dados: DadosRascunho }) => {
+      const { error } = await supabase.rpc("cadastro_rascunho_salvar", { p_id: id, p_dados: dados as unknown as Json })
+      if (error) throw new Error(msgBanco(error))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["cadastro"] }),
+  })
+}
+
+export function useDescartarRascunho() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc("cadastro_rascunho_descartar", { p_id: id })
+      if (error) throw new Error(msgBanco(error))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["cadastro"] }),
+  })
+}
+
+// O código está no rascunho de outra pessoa? Devolve o nome dela (o rascunho não reserva o código: é só um aviso). `ignorarId`: o rascunho aberto.
+export async function codigoEmRascunho(codigo: string, ignorarId?: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("cadastro_codigo_em_rascunho", { p_codigo: codigo.trim().toUpperCase(), p_ignorar: ignorarId })
+  if (error) throw new Error(msgBanco(error))
+  return (data as string | null) ?? null
 }
