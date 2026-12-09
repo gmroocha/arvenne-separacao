@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 09/12/2026)
 
-> **Pendente:** migration `20261213110000_cadastro_turmalina.sql` (Turmalina, Pedra natural, sigla TU) espera o "sim" do Gustavo para o `db push`.
+> Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
 
 ## Cadastro: tipo da variação do Bling em lista, pedra fora da lista, código ao somar variação e salvar mais rápido (09/12/2026) — só front, sem migration; função Edge `olist` NÃO precisa de deploy
 
