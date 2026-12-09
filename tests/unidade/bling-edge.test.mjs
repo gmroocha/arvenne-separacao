@@ -6,10 +6,11 @@ const sim = vi.hoisted(() => ({ handler: null, gestor: true, tabelas: {}, doUsua
 
 // Query builder em memória: o bastante para os encadeamentos que a função usa.
 function consulta(banco, tabela, onEscrever) {
-  const q = { op: 'select', dados: null, filtros: [], ordem: null, max: null, retorna: false, conflito: null }
+  const q = { op: 'select', dados: null, filtros: [], ordem: null, max: null, faixa: null, retorna: false, conflito: null }
   const linhas = () => {
     let r = (banco[tabela] ??= []).filter((l) => q.filtros.every((f) => f(l)))
     if (q.ordem) r = [...r].sort((a, b) => (a[q.ordem] < b[q.ordem] ? 1 : -1))
+    if (q.faixa) r = r.slice(q.faixa[0], q.faixa[1] + 1)
     return q.max ? r.slice(0, q.max) : r
   }
   const executar = () => {
@@ -43,6 +44,7 @@ function consulta(banco, tabela, onEscrever) {
     in: (c, v) => { q.filtros.push((l) => v.includes(l[c])); return b },
     order: (c) => { q.ordem = c; return b },
     limit: (n) => { q.max = n; return b },
+    range: (de, ate) => { q.faixa = [de, ate]; return b },
     maybeSingle: async () => ({ data: linhas()[0] ?? null, error: null }),
     then: (ok, ruim) => Promise.resolve(executar()).then(ok, ruim),
   }

@@ -13,6 +13,26 @@
   FaixaRolavel, Chips com `linhas`, Localização, abas dos detalhes e filtros da lista.
 - Pendente: o nome do produto continua o do código digitado (ex.: "... jaspe p"); a pessoa ajusta.
 
+## Banco mais leve: sincronizações só gravam o que mudou e selos da barra lateral com limite (08/12/2026) — sem migration; funções Edge `olist`, `bling` e `catalogo-sync` precisam de deploy
+
+- **Olist, Bling e catálogo do site** (`supabase/functions/_shared/diferenca.ts`, `olist-tabela.ts`, `bling-tabela.ts`, `catalogo-sync`): cada rodada lê
+  o que já está no banco (uma vez, de 1.000 em 1.000) e grava só o que é novo, mudou ou voltou ao catálogo. "Sumiu" agora é a lista de códigos
+  ativos no banco que não vieram na lista completa (`sumiu_em` só nesses; nada é apagado), não mais `atualizado_em < início`. Consequência: em
+  `olist_produtos`/`bling_produtos`/`catalogo_site`, `atualizado_em` passa a ser "quando mudou de verdade" (a ordem "Recentes" do Catálogo fica
+  melhor). Bling em partes (lista que não coube em 100 s): o ciclo continua gravando tudo com o carimbo do ciclo e marca sumidos por carimbo no
+  fim, porque as linhas iguais das partes anteriores não seriam vistas de outro jeito; só a passada única (a normal) é diferencial. Catálogo
+  completo: apaga do cache quem não veio (por lista de ids, não por `atualizado_em`).
+- **Selos da barra lateral** (`src/lib/consultaLimitada.ts`): `contagens_pedidos` (15 s) e `contagem_repetidas` (30 s) leem no máximo uma vez por
+  intervalo por aparelho; pedido dentro do prazo devolve o valor guardado e agenda UMA releitura no fim (o selo não fica velho). O selo "Enviar
+  rastreio" deixou de ler `v_pedidos_operacao` (100 linhas com acerto, regras e termômetro só para contar): agora é um `count` direto em `pedidos`
+  (`usePendentesRastreio` devolve o número).
+- **Tempo real:** já era um canal só (Broadcast privado "pedidos", aberto no `Layout`, fechado ao sair); o `postgres_changes` saiu em 22/11. As
+  205 mil leituras do WAL na medição são dessa época (acumulam em `pg_stat_statements`); sem mudança.
+- **Funções caras (`troca_painel`, `alterar_item`, `valores_nota`, `marcar_pecas`, `creditos_do_pedido`, `v_pedidos`):** medidas com o volume de
+  `tests/banco/volume.mjs` (PGlite): 3 a 50 ms, `troca_painel` 11 ms, `v_pedidos` por id 30 ms (12 ms de planejamento + 7 de execução). Não reproduz
+  os 631 ms da produção, então nenhuma mudança sem ganho medido. Tentativa descartada: `horas_uteis` em SQL puro ficou 3 a 5 vezes mais lenta que a
+  plpgsql atual (0,1 ms por chamada). Para avançar é preciso `EXPLAIN ANALYZE` no banco real (leitura) das chamadas lentas.
+
 ## Cadastro: modelo do código, escolher as variantes do Bling, pedras, código único e localização em cartões (08/12/2026) — no ar (migration aplicada em 08/12/2026)
 
 - **Modelo do código:** `codigoModelo` (`src/lib/codigoBase.ts`) = `codigo_modelo()` no banco (tabela `tests/dados/codigoModelo.json`): trecho depois

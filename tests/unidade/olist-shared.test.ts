@@ -3,7 +3,7 @@ import { conferirComTabela, sincronizarCatalogo, type BancoOlist, type LinhaOlis
 import { buscarCodigo, conferirCodigos, daFamilia, esquecerCatalogo, MAX_PAGINAS, URL_PESQUISA, type FetchFn } from "../../supabase/functions/_shared/olist.ts"
 
 // Olist de mentira (formato da API v2 conferido em 08/12/2026): nada de rede nem de token real.
-type P = { codigo: string; nome?: string; situacao?: string; tipoVariacao?: string }
+type P = { id?: string; codigo: string; nome?: string; situacao?: string; tipoVariacao?: string }
 const sem = { retorno: { status: "Erro", status_processamento: 2, codigo_erro: 20, erros: [{ erro: "A consulta não retornou registros" }] } }
 const resp = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } })
 
@@ -117,14 +117,16 @@ test("família: catálogo que não carrega vai para `falhas` (nunca 'não existe
 
 // ---- Tabela local (olist_produtos): sincronizar e conferir rápido ----
 function bancoDeMentira() {
+  const gravacoes: number[] = []
   const linhas = new Map<string, Omit<LinhaOlist, "sumiu_em"> & { sumiu_em: string | null }>()
   const sinc: { ultima_em?: string; total?: number; erro: string | null }[] = []
   const banco: BancoOlist = {
-    gravarLote: async (ls) => { for (const l of ls) linhas.set(l.codigo, { ...l }) },
-    marcarSumidos: async (antes) => { for (const l of linhas.values()) if (!l.sumiu_em && l.atualizado_em < antes) l.sumiu_em = "agora" },
+    gravarLote: async (ls) => { gravacoes.push(ls.length); for (const l of ls) linhas.set(l.codigo, { ...l }) },
+    lerExistentes: async () => [...linhas.values()].map((l) => ({ ...l })),
+    marcarSumidos: async (codigos) => { for (const c of codigos) { const l = linhas.get(c); if (l && !l.sumiu_em) l.sumiu_em = "agora" } },
     gravarSincronizacao: async (s) => { sinc.push(s) },
   }
-  return { banco, linhas, sinc }
+  return { banco, linhas, sinc, gravacoes }
 }
 
 test("sincronizar: grava o catálogo em lote (código normalizado), marca sumiu_em de quem saiu e nunca apaga; volta a nulo se reaparece", async () => {
@@ -144,6 +146,33 @@ test("sincronizar: grava o catálogo em lote (código normalizado), marca sumiu_
   esquecerCatalogo()
   await sincronizarCatalogo(olist(FAM).f, "t", banco, nada, () => new Date("2026-12-11T10:20:00Z"))
   expect(linhas.get("BRP0094-AMA")?.sumiu_em).toBeNull()
+})
+
+test("sincronizar só grava o que mudou: rodada igual não grava nada; nome novo e produto novo gravam só esses; sumiu e voltou regrava", async () => {
+  const { banco, linhas, gravacoes } = bancoDeMentira()
+  const FIXO = FAM.map((p, i) => ({ ...p, id: `id${i}` })) // a Olist de mentira numera pela posição na página: id fixo para não parecer mudança
+  esquecerCatalogo()
+  await sincronizarCatalogo(olist(FIXO).f, "t", banco, nada, () => new Date("2026-12-11T10:00:00Z"))
+  expect(gravacoes).toEqual([FIXO.length])
+  gravacoes.length = 0
+  esquecerCatalogo()
+  await sincronizarCatalogo(olist(FIXO).f, "t", banco, nada, () => new Date("2026-12-11T10:10:00Z"))
+  expect(gravacoes).toEqual([]) // nada mudou: nenhuma gravação
+  expect(linhas.get("BRP0094-AMA")!.atualizado_em).toBe("2026-12-11T10:00:00.000Z")
+  // Um nome mudou, um produto é novo, um saiu.
+  esquecerCatalogo()
+  const mudou = FIXO.filter((p) => p.codigo !== "BRP0094-AMA").map((p) => (p.codigo === "BRP0094-CRI" ? { ...p, nome: "Nome novo" } : p)).concat({ id: "idN", codigo: "NOVO-1", nome: "Novo" } as never)
+  await sincronizarCatalogo(olist(mudou).f, "t", banco, nada, () => new Date("2026-12-11T10:20:00Z"))
+  expect(gravacoes).toEqual([2])
+  expect(linhas.get("BRP0094-CRI")!.nome).toBe("Nome novo")
+  expect(linhas.get("NOVO-1")).toBeTruthy()
+  expect(linhas.get("BRP0094-AMA")!.sumiu_em).toBeTruthy()
+  // Voltou: regrava só ela.
+  gravacoes.length = 0
+  esquecerCatalogo()
+  await sincronizarCatalogo(olist(FIXO.concat({ id: "idN", codigo: "NOVO-1", nome: "Novo" } as never).map((p) => (p.codigo === "BRP0094-CRI" ? { ...p, nome: "Nome novo" } : p))).f, "t", banco, nada, () => new Date("2026-12-11T10:30:00Z"))
+  expect(gravacoes).toEqual([1])
+  expect(linhas.get("BRP0094-AMA")!.sumiu_em).toBeNull()
 })
 
 test("sincronizar: catálogo que falha NÃO mexe na tabela (nem marca sumiu_em), só anota o erro", async () => {

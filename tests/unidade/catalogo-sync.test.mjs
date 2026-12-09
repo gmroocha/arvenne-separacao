@@ -1,18 +1,22 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest"
 
 // Função Edge catalogo-sync com Shopify e Supabase simulados: nada sai da máquina.
-const sim = vi.hoisted(() => ({ respostas: [], gravado: [], apagado: [], marcador: null, handler: null }))
+const sim = vi.hoisted(() => ({ respostas: [], gravado: [], apagado: [], marcador: null, handler: null, banco: new Map() }))
 vi.mock("../../supabase/functions/_shared/http.ts", () => ({
   admin: () => ({
     from: (tabela) => ({
       upsert: async (linhas) => {
         if (tabela === "catalogo_sincronizacao") sim.marcador = linhas
-        else sim.gravado.push(...linhas)
+        else { sim.gravado.push(...linhas); for (const l of linhas) sim.banco.set(l.variant_id, { ...l }) }
         return { error: null }
       },
+      // O app lê o que já existe para gravar só o que mudou (por lote de ids) e, na completa, lista tudo para achar o que sumiu.
+      select: () => ({
+        in: async (_c, ids) => ({ data: ids.filter((i) => sim.banco.has(i)).map((i) => sim.banco.get(i)), error: null }),
+        order: () => ({ range: async (de, ate) => ({ data: [...sim.banco.values()].slice(de, ate + 1).map((l) => ({ variant_id: l.variant_id })), error: null }) }),
+      }),
       delete: () => ({
-        in: async (_c, ids) => { sim.apagado.push(...ids); return { error: null } },
-        lt: () => ({ select: async () => ({ data: [], error: null }) }),
+        in: async (_c, ids) => { sim.apagado.push(...ids); for (const i of ids) sim.banco.delete(i); return { error: null } },
       }),
     }),
   }),
@@ -83,4 +87,22 @@ test('V46: incremental não aninha 25 produtos por 100 variantes em uma consulta
  const r=await chamar({desde:'2026-11-12T10:00:00Z'})
  expect(r.erro).toBeUndefined()
  expect(sim.marcador).not.toBeNull()
+})
+
+test('só grava o que mudou: sincronização completa repetida não grava nada; preço novo grava só a variante; a que sumiu da Shopify sai do cache', async () => {
+  sim.banco.clear(); sim.gravado = []; sim.apagado = []; sim.marcador = null; sim.respostas = []
+  const pagina = (nodes) => () => ({ productVariants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: nodes.map((n) => ({ ...n, product: produto })) } })
+  sim.respostas.push(pagina([variante(1), variante(2), variante(3)]))
+  const r1 = await chamar({})
+  expect(r1).toMatchObject({ modo: 'completo', variantes: 3, removidas: 0 })
+  expect(sim.gravado.map((l) => l.variant_id)).toEqual([1, 2, 3])
+  sim.gravado = []
+  sim.respostas.push(pagina([variante(1), variante(2), variante(3)]))
+  await chamar({})
+  expect(sim.gravado).toEqual([]) // tudo igual: nenhuma gravação
+  sim.respostas.push(pagina([variante(1), { ...variante(2), price: '12.50' }])) // 3 saiu da Shopify, 2 mudou de preço
+  const r3 = await chamar({})
+  expect(sim.gravado.map((l) => [l.variant_id, l.preco])).toEqual([[2, 12.5]])
+  expect(sim.apagado).toEqual([3])
+  expect(r3.removidas).toBe(1)
 })

@@ -28,7 +28,7 @@ import {
   dataHoje, ErroBling, juntarItens, limparCodigo, linhasDoJunto, MAX_LINHAS, nomeSituacao, observacaoPedido, podeAlterar, precisaRenovar,
   renovarToken, totalDasLinhas, totalDoJunto, trocarCodigo, urlAutorizar, type Conexao, type FetchFn, type PedidoBling, type ProdutoBling,
 } from "../_shared/bling.ts"
-import { sincronizarProdutos, type BancoBling } from "../_shared/bling-tabela.ts"
+import { sincronizarProdutos, type BancoBling, type ExistenteBling } from "../_shared/bling-tabela.ts"
 
 type Item = { sku?: unknown; codigo?: unknown; qtd?: unknown; valor?: unknown }
 type Corpo = {
@@ -178,8 +178,20 @@ function bancoBling(sb: Admin): BancoBling {
       if (error) throw new Error(error.message)
       return (data ?? { pagina_proxima: 1, ciclo_inicio: null, ciclo_total: 0 }) as { pagina_proxima: number; ciclo_inicio: string | null; ciclo_total: number }
     },
+    lerExistentes: async () => {
+      const todas: ExistenteBling[] = []
+      for (let de = 0; ; de += 1000) {
+        const r = await sb.from("bling_produtos").select("codigo, codigo_original, nome, preco, situacao, id_bling, sumiu_em").order("codigo").range(de, de + 999)
+        if (r.error) throw new Error(r.error.message)
+        todas.push(...(r.data as ExistenteBling[]))
+        if (r.data.length < 1000) return todas
+      }
+    },
     gravarLote: async (linhas) => ok(await sb.from("bling_produtos").upsert(linhas, { onConflict: "codigo" })),
-    marcarSumidos: async (antesDe) => ok(await sb.from("bling_produtos").update({ sumiu_em: new Date().toISOString() }).is("sumiu_em", null).lt("atualizado_em", antesDe)),
+    marcarSumidos: async (codigos, quando) => {
+      for (let i = 0; i < codigos.length; i += 200) ok(await sb.from("bling_produtos").update({ sumiu_em: quando }).is("sumiu_em", null).in("codigo", codigos.slice(i, i + 200)))
+    },
+    marcarSumidosAntesDe: async (antesDe) => ok(await sb.from("bling_produtos").update({ sumiu_em: new Date().toISOString() }).is("sumiu_em", null).lt("atualizado_em", antesDe)),
     gravarSincronizacao: async (s) => ok(await sb.from("bling_sincronizacao").update(s).eq("id", true)),
   }
 }
