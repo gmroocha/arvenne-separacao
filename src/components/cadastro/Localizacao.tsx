@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react"
+import { useEffect } from "react"
 import { Button } from "@/components/ui/button"
+import { useSombraRolagem } from "@/hooks/use-sombra-rolagem"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 
@@ -11,16 +12,15 @@ const CARTAO =
 
 // Uma fileira de cartões (todas as letras ou todos os números), arrastando para o lado. O escolhido aparece na fileira ao abrir.
 function Fileira({ rotulo, opcoes, valor, aoMudar, desligada }: { rotulo: string; opcoes: string[]; valor: string; aoMudar: (v: string) => void; desligada?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null)
+  const { aoMontar, el: grupo, style } = useSombraRolagem<HTMLDivElement>()
   useEffect(() => {
-    const c = ref.current
-    const el = c?.querySelector<HTMLElement>("[data-state=on]")
-    if (c && el) c.scrollLeft = el.offsetLeft - (c.clientWidth - el.clientWidth) / 2 // só a fileira rola, a página não
-  }, []) // só ao abrir (produto salvo): tocar num cartão não recentra a fileira
+    const alvo = grupo?.querySelector<HTMLElement>("[data-state=on]")
+    if (grupo && alvo) grupo.scrollTo({ left: alvo.offsetLeft - (grupo.clientWidth - alvo.clientWidth) / 2 }) // só a fileira rola, a página não
+  }, [grupo]) // só ao abrir (produto salvo): tocar num cartão não recentra a fileira
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span className="text-sm font-medium">{rotulo}</span>
-      <ToggleGroup ref={ref} type="single" variant="outline" spacing={2} aria-label={rotulo} disabled={desligada} value={valor} onValueChange={(v) => v && aoMudar(v)}
+      <ToggleGroup ref={aoMontar} style={style} type="single" variant="outline" spacing={2} aria-label={rotulo} disabled={desligada} value={valor} onValueChange={(v) => v && aoMudar(v)}
         className="relative -mx-1 flex w-auto justify-start overflow-x-auto overscroll-x-contain px-1 pb-2 snap-x">
         {opcoes.map((o) => (
           <ToggleGroupItem key={o} value={o} aria-label={`${rotulo} ${o}`} className={CARTAO}>{o}</ToggleGroupItem>

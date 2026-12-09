@@ -7,6 +7,8 @@ export const fotoDeTeste = (n = 1) => ({ name: `ref-${n}.png`, mimeType: "image/
 // Produto novo precisa de foto: liga "Uma foto serve para todas" (se a peça tem variações) e manda uma foto pela galeria.
 export async function umaFotoDoProduto(page) {
   const chave = page.getByRole("switch", { name: "Uma foto serve para todas" })
+  // Sem o campo da galeria o interruptor (dentro de Variações) ainda está aparecendo: espera um pouco.
+  if (!(await page.getByLabel("Escolher fotos da galeria").count())) await chave.waitFor({ timeout: 3000 }).catch(() => {})
   if ((await chave.count()) && (await chave.getAttribute("aria-checked")) === "false") await chave.click()
   const galeria = page.getByLabel("Escolher fotos da galeria")
   if (await galeria.count()) await galeria.setInputFiles([fotoDeTeste(1)]) // sem o campo, as 3 vagas já estão cheias

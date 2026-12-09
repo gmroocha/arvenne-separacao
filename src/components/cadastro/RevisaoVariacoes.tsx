@@ -16,7 +16,7 @@ export const quadrosVazios = (): (FotoRef | null)[] => Array.from({ length: FOTO
 export type Tirada = { id: string; rotulo: string }
 const exibir = (t: string) => { const n = lerDecimal(t); return n == null ? t.trim() : numeroParaTexto(n) }
 
-// Passo 7: "Confira as variações". Uma linha por variação: rótulo e código (do banco) à esquerda, "× multiplicador" à direita
+// Conferência das variações (dentro da seção "Variações"). Uma linha por variação: rótulo e código (do banco) à esquerda, "× multiplicador" à direita
 // (apagado quando é o do produto; normal com um ponto quando a variação tem o dela). Tocar abre a gaveta para mudar o
 // multiplicador daquela variação, escrever o código completo dela (o fornecedor não tem variante: cada cor é um código, ex. BRP0091A) ou
 // tirá-la. O multiplicador vai cru para o banco; venda e custo são dele.

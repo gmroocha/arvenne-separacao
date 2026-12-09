@@ -4,6 +4,7 @@ import { ChevronRight, ImageOff, PackagePlus, Plus } from "lucide-react"
 import { Chips } from "@/components/cadastro/Chips"
 import { CampoBusca } from "@/components/comum/CampoBusca"
 import { ErroConsulta } from "@/components/comum/ErroConsulta"
+import { useSombraRolagem } from "@/hooks/use-sombra-rolagem"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -32,6 +33,7 @@ function rotuloDia(iso: string): string {
 // A página /cadastro: a lista dos produtos cadastrados (mais novos primeiro, por dia), com busca, filtro de situação e "Ver mais".
 // Tocar abre o produto; quem não pode editar abre só para ver. No celular o "Cadastrar produto" fica fixo no rodapé.
 export default function ListaCadastros() {
+  const { aoMontar: montarFiltros, style: sombraFiltros } = useSombraRolagem<HTMLDivElement>()
   const navegar = useNavigate()
   const [busca, setBusca] = useState("")
   const [filtro, setFiltro] = useState("todos")
@@ -61,7 +63,7 @@ export default function ListaCadastros() {
         </Button>
       </div>
       <CampoBusca valor={busca} aoMudar={(v) => { setBusca(v); setLimite(POR_PAGINA) }} placeholder="Buscar por código ou nome" carregando={lista.isFetching && !lista.isLoading} />
-      <div className="-mx-3 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:mx-0 md:px-0">
+      <div ref={montarFiltros} style={sombraFiltros} className="sem-barra -mx-3 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:mx-0 md:px-0">
         <Chips compacto rotulo="Situação" className="w-max flex-nowrap" opcoes={FILTROS} valor={filtro} aoMudar={(v) => { setFiltro((v as string) || "todos"); setLimite(POR_PAGINA) }} />
       </div>
 

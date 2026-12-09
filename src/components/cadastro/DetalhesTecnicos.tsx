@@ -8,6 +8,7 @@ import SeletorPedras from "@/components/cadastro/SeletorPedras"
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { useSombraRolagem } from "@/hooks/use-sombra-rolagem"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { lerDecimal, type CorLista } from "@/lib/cadastro"
 import { camposDe, ehCampoDeMedida, gruposDePedras, medidasDe, medidasOpcionaisDe, pedrasDe, textoDe, type DetalhesTexto } from "@/lib/cadastroDetalhes"
@@ -30,6 +31,8 @@ type Props = {
 export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTamanhoPedra = false, valor, aoMudar, cores = [], chaves = [], porMedida = {}, aoMudarMedida }: Props) {
   const campos = camposDe(categoria, variaPorPedra, variaPorTamanhoPedra)
   const divide = chaves.length > 0
+  const { aoMontar: montarAbas, style: sombraAbas } = useSombraRolagem<HTMLDivElement>()
+  const [temPedra, setTemPedra] = useState(() => pedrasDe(valor).length > 0)
   const [aba, setAba] = useState("")
   const abaAtual = chaves.includes(aba) ? aba : chaves[0]
   // Medidas opcionais (piercing): aparecem as que a pessoa adicionou e as que o produto salvo já tem (em qualquer aba).
@@ -75,14 +78,22 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTam
     <div className="flex flex-col gap-5">
       {variaPorPedra && <p className="text-sm text-muted-foreground">Pedra: vem da variação.</p>}
       {campos.filter((c) => c.tipo === "pedras").map((c) => (
-        <div key={c.chave} className="flex flex-col gap-2">
-          <span className="text-sm font-medium">{c.rotulo}</span>
-          <SeletorPedras
-            grupos={grupos}
-            marcadas={pedrasDe(valor)}
-            opcao={(v) => ({ valor: v, nome: v, rotulo: <span className="inline-flex items-center gap-2"><BolinhaDe nome={v} cores={cores} />{v}</span> })}
-            aoMudar={(escopo, v) => aoMudar({ ...valor, pedras: [...pedrasDe(valor).filter((p) => !escopo.includes(p)), ...v] })}
-          />
+        <div key={c.chave} className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="det-tem-pedra">Tem pedra</Label>
+            <Switch id="det-tem-pedra" checked={temPedra} onCheckedChange={(v) => { setTemPedra(v); if (!v) aoMudar({ ...valor, pedras: [] }) }} />
+          </div>
+          {temPedra && (
+            <>
+              <span className="text-sm font-medium">{c.rotulo}</span>
+              <SeletorPedras
+                grupos={grupos}
+                marcadas={pedrasDe(valor)}
+                opcao={(v) => ({ valor: v, nome: v, rotulo: <span className="inline-flex items-center gap-2"><BolinhaDe nome={v} cores={cores} />{v}</span> })}
+                aoMudar={(escopo, v) => aoMudar({ ...valor, pedras: [...pedrasDe(valor).filter((p) => !escopo.includes(p)), ...v] })}
+              />
+            </>
+          )}
         </div>
       ))}
       {campos.filter((c) => c.tipo === "escolha").map((c) => c.tipo === "escolha" && (
@@ -94,7 +105,7 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTam
       {numeros.length > 0 && (divide ? (
         <Tabs value={abaAtual} onValueChange={setAba} className="gap-3">
           <p className="text-sm font-medium">Medidas de cada variação</p>
-          <div className="-mx-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
+          <div ref={montarAbas} style={sombraAbas} className="sem-barra -mx-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
             <TabsList variant="line" aria-label="Medida" className="h-11 w-max min-w-full justify-start lg:h-9">
               {chaves.map((k) => <TabsTrigger key={k} value={k} className="flex-none px-3 text-base data-active:font-semibold lg:text-sm">{k}</TabsTrigger>)}
             </TabsList>

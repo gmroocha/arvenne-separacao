@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { useMeuMembro, useSouGestor } from "@/lib/api"
@@ -26,7 +27,8 @@ import { blingBuscarProduto } from "@/lib/bling"
 import { conferirNaOlist, guardarDaCopia, useConferenciaOlist } from "@/lib/olist"
 import { consultarCodigoInfo, copiaFresca, useCodigoInfo, VALIDADE_COPIA_BLING } from "@/lib/codigoInfo"
 import { codigoModelo } from "@/lib/codigoBase"
-import { candidatosBling, coresDoBling } from "@/lib/irmaosBling"
+import { candidatosBling, categoriaDoNome, coresDoBling, multiplicadoresDosIrmaos, type TipoIrmaos } from "@/lib/irmaosBling"
+import { supabase } from "@/lib/supabase"
 import {
   atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
@@ -58,8 +60,8 @@ function Secao({ n, titulo, contagem, acao, children }: { n: number; titulo: str
   )
 }
 
-// Formulário de um produto (novo ou salvo), na ordem do trabalho: código, tipo, variações, nome, multiplicador, conferência
-// das variações, localização, detalhes técnicos, observação e fotos (do produto, ou de cada variação na gaveta da conferência). Preço e código vêm do banco; aqui só se digita o multiplicador.
+// Formulário de um produto (novo ou salvo), na ordem do trabalho: código, tipo, variações (com a conferência e as fotos de cada uma logo
+// abaixo), nome, multiplicador, localização, detalhes técnicos, fotos do produto e, por último, a observação. Preço e código vêm do banco; aqui só se digita o multiplicador.
 export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAberto }) {
   const navegar = useNavigate()
   const gestor = useSouGestor() ?? false
@@ -83,6 +85,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const nomeEditado = useRef(editando)
   const multEditado = useRef(editando)
   const [categoria, setCategoria] = useState(inicial?.produto.categoria ?? "")
+  const categoriaRef = useRef(categoria)
+  useEffect(() => { categoriaRef.current = categoria }, [categoria])
   const [observacao, setObservacao] = useState(inicial?.produto.observacao ?? "")
   const [grade, setGrade] = useState<Grade>(() => (inicial ? gradeDeVariacoes(inicial.variacoes, inicial.produto) : gradeVazia()))
   const [mult, setMult] = useState(inicial ? numeroParaTexto(inicial.produto.multiplicador) : "")
@@ -123,7 +127,6 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const porPedra = variaPorPedra(grade)
   const porTamanhoPedra = variaPorTamanhoPedra(grade)
   const temConfira = (linhas.length > 0 && grade.grupos.length > 0) || tiradas.length > 0
-  const n0 = temConfira ? 6 : 5 // número do último passo antes da Localização
   const comVariacoes = linhas.some((l) => l.atributos.length > 0)
   const porVariacao = comVariacoes && !umaFoto // cada variação com as próprias fotos; senão vale a foto do produto
   const enviando = fotos.some((f) => f?.enviando) || Object.values(fotosVar).some((l) => l.some((f) => f?.enviando))
@@ -139,6 +142,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const mudarGrade = (g: Grade) => setGrade(g)
   const escolherCategoria = (valor: string) => {
     if (!valor || valor === categoria) return
+    categoriaRef.current = valor
     setCategoria(valor)
     setGrade((g) => trocarCategoria(g, valor))
   }
@@ -179,6 +183,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
       if (r.encontrado) {
         if (r.nome && !nomeEditado.current) { setNome(nomePadrao(r.nome)); setNomeDoBling(true) }
         if (r.preco != null && r.preco > 0 && !multEditado.current) setMult(numeroParaTexto(Math.round(r.preco * 100) / 100))
+        const daPeca = categoriaDoNome(r.nome ?? "") // o nome do Bling começa pelo tipo ("Pingente ponta..."): só preenche se ainda está vazio
+        if (daPeca && !categoriaRef.current) escolherCategoria(daPeca)
         setBling("achou")
       } else setBling("nao")
     } catch {
@@ -249,17 +255,32 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const soCores = (cores.data ?? []).filter((c) => !c.pedra).map((c) => c.nome)
   const soPedras = (cores.data ?? []).filter((c) => c.pedra).map((c) => c.nome)
   const candidatos = irmaos.length ? candidatosBling(codigoAtual, blingDoDigitado, irmaos, [...soCores, ...soPedras]) : []
-  const montarCores = (escolhidos: string[]) => coresDoBling(codigoAtual, blingDoDigitado, irmaos, soCores, { pedras: soPedras, escolhidos })
+  const montarCores = (escolhidos: string[], tipo?: TipoIrmaos) => coresDoBling(codigoAtual, blingDoDigitado, irmaos, soCores, { pedras: soPedras, escolhidos, tipo })
   const mostrarIrmaos = !editando && !somenteVer && !!codigoAtual && blingCodigo === codigoAtual && cardFechado !== codigoAtual && (irmaos.length > 0 || baseDoCodigo !== codigoAtual)
   const usarBase = () => { setCodigo(baseDoCodigo); void conferirCodigo(baseDoCodigo, true) }
-  const criarCores = (escolhidos: string[]) => {
-    const g = montarCores(escolhidos)
+  const criarCores = async (escolhidos: string[], tipo: TipoIrmaos) => {
+    const g = montarCores(escolhidos, tipo)
     if (!g) return
-    setGrade(g.grade)
+    const antes = codigoAtual
+    // O tipo de peça vem antes da grade: trocarCategoria só tira da grade o que a peça não pode ter.
+    setGrade(categoriaRef.current ? trocarCategoria(g.grade, categoriaRef.current) : g.grade)
     setCodigosProprios(g.codigos)
     setCardFechado(g.pai)
     // O produto passa a ter o código do modelo (ou MODELO-PAI quando o modelo também é uma cor): confere de novo na Olist.
-    if (g.pai !== codigoAtual) void conferirCodigo(g.pai, true)
+    setCodigo(g.pai)
+    if (g.pai !== antes) void conferirCodigo(g.pai, true)
+    // Multiplicador: o preço do Bling é o multiplicador. Uma leitura só; se falhar, segue sem (a pessoa digita).
+    try {
+      const lidos = [...new Set([...Object.values(g.codigos), antes])].map((c) => c.toUpperCase())
+      const { data, error } = await supabase.from("bling_produtos").select("codigo, preco").in("codigo", lidos).is("sumiu_em", null)
+      if (error || !data) return
+      const m = multiplicadoresDosIrmaos(Object.fromEntries(data.map((r) => [String(r.codigo).toUpperCase(), Number(r.preco)])), antes, g.codigos)
+      if (m.produto != null && !multEditado.current) {
+        setMult(numeroParaTexto(m.produto))
+        multEditado.current = true // a conferência do código novo não sobrescreve
+      }
+      if (Object.keys(m.proprios).length) setProprios((p) => ({ ...p, ...Object.fromEntries(Object.entries(m.proprios).map(([id, n]) => [id, numeroParaTexto(n)])) }))
+    } catch { /* sem o preço do Bling, a pessoa digita o multiplicador */ }
   }
   const chavesMedida = useMemo(() => chavesDeMedida(linhas), [linhas])
   const det = detalhesDaPeca({ categoria, linhas, variaPorPedra: porPedra, variaPorTamanhoPedra: porTamanhoPedra, geral: detalhes, porMedida })
@@ -364,8 +385,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
             </div>
             {avisosDoCodigo}
             {mostrarIrmaos && (
-              <IrmaosBling key={`${codigoAtual}:${candidatos.map((c) => c.codigo).join(",")}`} base={baseDoCodigo} candidatos={candidatos}
-                aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={criarCores} paiPara={(e) => montarCores(e)?.pai ?? null} />
+              <IrmaosBling key={`${codigoAtual}:${candidatos.map((c) => c.codigo).join(",")}`} base={baseDoCodigo} candidatos={candidatos} cores={soCores} pedras={soPedras}
+                aoUsarBase={baseDoCodigo !== codigoAtual ? usarBase : undefined} aoCriarCores={(e, t) => void criarCores(e, t)} paiPara={(e, t) => montarCores(e, t)?.pai ?? null} />
             )}
             <LeitorCodigo aberto={leitorAberto} aoFechar={() => setLeitorAberto(false)} aoUsar={(c) => { setLeitorAberto(false); void conferirCodigo(c, true) }} />
             {repetido && (
@@ -380,9 +401,16 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           <Chips rotulo="Tipo de peça" colunas={3} opcoes={CATEGORIAS.map(([valor, rotulo]) => ({ valor, rotulo }))} valor={categoria} aoMudar={(v) => escolherCategoria(v as string)} />
         </Secao>
 
-        <Secao n={3} titulo="Variações">
+        <Secao n={3} titulo="Variações" contagem={temConfira ? linhas.length : undefined}>
           <VariacoesEditor categoria={categoria} grade={grade} aoMudar={mudarGrade} cores={cores.data ?? []} sugerido={previa.sugerido}
             codigoPai={codigo} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} />
+          {temConfira && (
+            <>
+              <Separator />
+              <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha}
+                produtoId={id} fotosVar={fotosVar} aoMudarFotos={mudarFotosVar} umaFoto={umaFoto} aoMudarUmaFoto={setUmaFoto} />
+            </>
+          )}
         </Secao>
 
         <Secao n={4} titulo="Nome">
@@ -403,33 +431,26 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           </div>
         </Secao>
 
-        {temConfira && (
-          <Secao n={6} titulo="Confira as variações" contagem={linhas.length}>
-            <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} codigosProprios={codigosProprios} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha}
-              produtoId={id} fotosVar={fotosVar} aoMudarFotos={mudarFotosVar} umaFoto={umaFoto} aoMudarUmaFoto={setUmaFoto} />
-          </Secao>
-        )}
-
-        <Secao n={n0 + 1} titulo="Localização">
+        <Secao n={6} titulo="Localização">
           <Localizacao valor={localizacao} aoMudar={setLocalizacao} />
         </Secao>
 
-        <Secao n={n0 + 2} titulo="Detalhes técnicos" acao={<GuiaMedidas categoria={categoria} />}>
+        <Secao n={7} titulo="Detalhes técnicos" acao={<GuiaMedidas categoria={categoria} />}>
           <DetalhesTecnicos categoria={categoria} variaPorPedra={porPedra} variaPorTamanhoPedra={porTamanhoPedra} valor={detalhes} aoMudar={setDetalhes} cores={cores.data ?? []}
             chaves={chavesMedida} porMedida={porMedida} aoMudarMedida={(chave, campo, texto) => setPorMedida((m) => ({ ...m, [chave]: { ...(m[chave] ?? medidasDe(detalhes)), [campo]: texto } }))} />
         </Secao>
 
-        <Secao n={n0 + 3} titulo="Observação">
-          <Label htmlFor="cad-obs" className="sr-only">Observação (opcional)</Label>
-          <Textarea id="cad-obs" rows={2} className="text-base lg:text-sm" placeholder="Opcional" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
-        </Secao>
-
-        <Secao n={n0 + 4} titulo="Fotos do produto">
+        <Secao n={8} titulo="Fotos do produto">
           {porVariacao ? (
-            <p className="text-sm text-muted-foreground">As fotos estão em cada variação, em &ldquo;Confira as variações&rdquo;. Para usar uma foto só, ligue &ldquo;Uma foto serve para todas&rdquo;.</p>
+            <p className="text-sm text-muted-foreground">As fotos estão em cada variação, em &ldquo;Variações&rdquo;. Para usar uma foto só, ligue &ldquo;Uma foto serve para todas&rdquo;.</p>
           ) : (
             <FotosReferencia produtoId={id} fotos={fotos} aoMudar={setFotos} />
           )}
+        </Secao>
+
+        <Secao n={9} titulo="Observação">
+          <Label htmlFor="cad-obs" className="sr-only">Observação (opcional)</Label>
+          <Textarea id="cad-obs" rows={2} className="text-base lg:text-sm" placeholder="Opcional" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         </Secao>
       </fieldset>
 

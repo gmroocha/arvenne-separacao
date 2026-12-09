@@ -1,5 +1,18 @@
 # Estado atual (atualizado em 08/12/2026)
 
+## Cadastro: refinamento do card do Bling, seções e sombras (08/12/2026) — só front, sem migration
+
+- **Card do Bling redesenhado** (`IrmaosBling.tsx`): sem Alert; linhas com código e nome completo (quebra, sem cortar) e selo com o valor reconhecido;
+  "Essas variações são de" Cor, Pedra ou Outra (sugestão por `tipoSugerido`; Cor/Pedra desligam quando algum marcado não está na lista, com aviso);
+  botões empilhados "Criar N variações de Pedra" e "Só usar MODELO como código".
+- **`irmaosBling.ts`:** `corDoNomeBling` acha cor/pedra em qualquer posição e ignora tamanho no fim; "Outra" vira a personalizada "Modelo" com o que
+  sobra do nome sem o miolo comum (nunca o nome inteiro); `categoriaDoNome` preenche o tipo de peça pelo nome do Bling; `multiplicadoresDosIrmaos`
+  leva o preço do Bling (mais comum = produto, diferente = próprio da variação), lido com uma consulta a `bling_produtos` ao criar.
+- **Formulário:** ordem fixa Código, Tipo, Variações (com a conferência e as fotos por variação dentro), Nome, Multiplicador, Localização, Detalhes,
+  Fotos do produto, Observação. Detalhes técnicos: interruptor "Tem pedra". Hook `useSombraRolagem` (degradê só no lado com mais conteúdo) em
+  FaixaRolavel, Chips com `linhas`, Localização, abas dos detalhes e filtros da lista.
+- Pendente: o nome do produto continua o do código digitado (ex.: "... jaspe p"); a pessoa ajusta.
+
 ## Cadastro: modelo do código, escolher as variantes do Bling, pedras, código único e localização em cartões (08/12/2026) — no ar (migration aplicada em 08/12/2026)
 
 - **Modelo do código:** `codigoModelo` (`src/lib/codigoBase.ts`) = `codigo_modelo()` no banco (tabela `tests/dados/codigoModelo.json`): trecho depois

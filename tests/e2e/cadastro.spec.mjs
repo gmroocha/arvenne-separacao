@@ -131,8 +131,8 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
 
   // 3 Tipo de peça; 4 Variações (peça única até adicionar).
   await expect(page.getByText("Peça única, sem variação.")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Adicionar variação" })).toBeDisabled() // antes do tipo de peça
-  await page.getByRole("radiogroup", { name: "Tipo de peça" }).getByRole("radio", { name: "Anel" }).click()
+  // O nome do Bling ("Anel Liso...") já escolhe o tipo de peça sozinho.
+  await expect(page.getByRole("radiogroup", { name: "Tipo de peça" }).getByRole("radio", { name: "Anel" })).toBeChecked()
   await expect(page.getByRole("button", { name: "Adicionar variação" })).toBeEnabled()
   await page.getByRole("button", { name: "Adicionar variação" }).click()
   const g1 = gaveta(page, "Que variação?")
@@ -167,7 +167,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await cap(page, "cards-variacao", info)
 
   // 7 Confira as variações: 6 linhas com o código vindo do banco, todas × 10.
-  await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(6)")
+  await expect(page.getByRole("heading", { name: /Variações \(\d+\)/ })).toContainText("(6)")
   const linha = (rotulo) => page.getByRole("button", { name: new RegExp(`^${rotulo}`) })
   await expect(linha("Safira · N°14")).toContainText("AN-100-SF-14")
   await expect(linha("Rubi · N°16")).toContainText("AN-100-RU-16")
@@ -183,11 +183,11 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   // Tirar uma variação: sai da lista e fica em "Tiradas".
   await linha("Rubi · N°12").click()
   await gaveta(page, "AN-100-RU-12").getByRole("button", { name: "Tirar esta variação" }).click()
-  await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(5)")
+  await expect(page.getByRole("heading", { name: /Variações \(\d+\)/ })).toContainText("(5)")
   await page.getByRole("button", { name: "Tiradas (1)" }).click()
   await expect(page.getByText("Rubi · N°12")).toBeVisible()
   await page.getByRole("button", { name: "Voltar Rubi · N°12" }).click()
-  await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(6)")
+  await expect(page.getByRole("heading", { name: /Variações \(\d+\)/ })).toContainText("(6)")
   await linha("Rubi · N°12").scrollIntoViewIfNeeded()
   await cap(page, "revisao", info)
 
@@ -213,6 +213,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await page.getByRole("radio", { name: "Gaveta 7" }).click()
   await expect(page.getByTestId("localizacao-valor")).toHaveText("C7")
   await cap(page, "localizacao", info)
+  await page.getByRole("switch", { name: "Tem pedra" }).click()
   await page.getByRole("radio", { name: /^Sintéticas/ }).click() // abre o grupo das pedras nos detalhes
   await page.getByRole("toolbar", { name: "Sintéticas" }).getByRole("button", { name: "Zircônia", exact: true }).click()
   await page.getByRole("switch", { name: "Ajustável" }).click()
@@ -438,7 +439,7 @@ test("produto salvo na versão anterior continua abrindo e salvando", async ({ p
   await expect(page.getByRole("group", { name: "Variação Cor" })).toContainText("Rubi")
   await expect(page.getByRole("group", { name: "Variação Tamanho" })).toContainText("50cm")
   await expect(page.getByRole("button", { name: /^Safira · 50cm/ })).toContainText("CO-5-SF-50")
-  await expect(page.getByRole("heading", { name: /Confira as variações/ })).toContainText("(3)") // Rubi 50cm nunca existiu
+  await expect(page.getByRole("heading", { name: /Variações \(\d+\)/ })).toContainText("(3)") // Rubi 50cm nunca existiu
   await page.getByLabel("Observação (opcional)").fill("revisado")
   await page.getByRole("button", { name: "Salvar alterações" }).click()
   await expect(toast(page, "CO-5 salvo")).toBeVisible()

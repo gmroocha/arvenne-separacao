@@ -204,7 +204,7 @@ const CAMPO_CODIGO = "h-11 min-w-0 text-base font-mono uppercase lg:h-9 lg:text-
 
 // Código completo da variação (ex. BRP0091-CR) editável: vale quando o fornecedor tem um código só para aquela cor (BRP0091A). Só aparece
 // quando a cor ou pedra é a ÚNICA variação da peça: aí o valor sozinho é a variação inteira (`idVariacao` só com ele). Com mais de uma
-// variação a edição na gaveta não alcança nenhuma combinação: cada uma se muda em "Confira as variações".
+// variação a edição na gaveta não alcança nenhuma combinação: cada uma se muda em "Variações".
 type Completo = { unica: boolean; pai: string; proprios: Record<string, string>; aoMudar: (id: string, texto: string | null) => void; erros: Record<string, string> }
 
 // Código de cada cor, pedra ou valor marcado: rótulo e UM campo (já vem o sugerido; mude só se a etiqueta tiver outro). Quando a cor ou
@@ -280,7 +280,7 @@ function ListaCodigos({ itens, tipo, cores, sugerido, mudar, completo }: { itens
           </div>
         )
       })}
-      {!completo.unica && <p className="text-xs text-muted-foreground">O código completo de cada combinação se muda em “Confira as variações”.</p>}
+      {!completo.unica && <p className="text-xs text-muted-foreground">O código completo de cada combinação se muda em “Variações”.</p>}
     </div>
   )
 }

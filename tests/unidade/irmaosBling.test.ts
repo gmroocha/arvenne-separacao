@@ -1,20 +1,24 @@
 import { expect, test } from 'vitest'
 import { errosDosCodigosProprios, linhasDaGrade, type LinhaVariacao } from '../../src/lib/cadastro'
-import { candidatosBling, coresDoBling, corDoNomeBling, fimDoNome, gradeDeIrmaos, GRUPO_DOS_IRMAOS, nomeTemCor, nucleoDoNome } from '../../src/lib/irmaosBling'
+import { candidatosBling, categoriaDoNome, coresDoBling, corDoNomeBling, fimDoNome, gradeDeIrmaos, GRUPO_DOS_IRMAOS, multiplicadoresDosIrmaos, nomeTemCor, nucleoDoNome, tipoSugerido } from '../../src/lib/irmaosBling'
 
 // Irmãos do Bling (mesma base do código): a cor sai do fim do nome e cada variação guarda o código do irmão como código próprio.
+const PEDRAS = ['Jade', 'Quartzo rosa', 'Ágata', 'Ônix']
 const CORES = ['Cristal', 'Safira', 'Rosa opala', 'Rosé', 'Água-marinha', 'Citrino']
 
-test('cor do nome do Bling: depois do último " - " ou as últimas palavras que batem com a lista (sem acento e sem diferenciar maiúscula)', () => {
+test('cor do nome do Bling: a da lista em qualquer posição, sem acento nem maiúscula, ignorando o tamanho do fim; a mais longa ganha', () => {
   expect(corDoNomeBling('BRINCO GOTA - CRISTAL', CORES)).toBe('Cristal')
   expect(corDoNomeBling('Brinco Gota - cristal', CORES)).toBe('Cristal')
   expect(corDoNomeBling('BRINCO GOTA SAFIRA', CORES)).toBe('Safira') // última palavra
   expect(corDoNomeBling('BRINCO GOTA ROSA OPALA', CORES)).toBe('Rosa opala') // duas palavras
   expect(corDoNomeBling('BRINCO - ROSE', CORES)).toBe('Rosé') // sem acento
   expect(corDoNomeBling('BRINCO - AGUA-MARINHA', CORES)).toBe('Água-marinha')
-  expect(corDoNomeBling('BRINCO CITRINO - 14MM', CORES)).toBeNull() // a lista só olha o fim do nome
+  expect(corDoNomeBling('BRINCO CITRINO - 14MM', CORES)).toBe('Citrino') // qualquer posição
   expect(corDoNomeBling('BRINCO GOTA - AMARELO', CORES)).toBeNull() // fora da lista
   expect(corDoNomeBling('', CORES)).toBeNull()
+  expect(corDoNomeBling('Pingente ponta pedra natural jaspe p', ['Jaspe', ...PEDRAS])).toBe('Jaspe') // tamanho no fim
+  expect(corDoNomeBling('Pingente gota quartzo rosa', ['Quartzo', 'Quartzo rosa'])).toBe('Quartzo rosa') // a mais longa
+  expect(corDoNomeBling('Pingente jadeite', ['Jade'])).toBeNull() // palavra inteira
   expect(fimDoNome('A - B - AMARELO ')).toBe('AMARELO')
   expect(fimDoNome('SEM TRACO')).toBe('SEM TRACO')
 })
@@ -31,7 +35,7 @@ test('irmãos com cor da lista: grupo Cor, uma entrada por irmão e o código do
   expect(linhas.map((l) => [l.atributos[0].valor, r.codigos[l.id]])).toEqual([['Safira', 'BRP0091A'], ['Cristal', 'BRP0091R']])
 })
 
-test('alguma cor fora da lista (ou repetida): personalizada "Cores" com o fim do nome e um código curto tirado do código do irmão', () => {
+test('alguma cor fora da lista (ou repetida): personalizada "Modelo" com o que diferencia o nome (nunca o nome inteiro) e um código curto tirado do código do irmão', () => {
   const r = gradeDeIrmaos([
     { codigo: 'BRP0091A', nome: 'BRINCO GOTA - AMARELO' }, // é o código do produto: fora
     { codigo: 'BRP0091R', nome: 'BRINCO GOTA - CRISTAL' },
@@ -39,13 +43,13 @@ test('alguma cor fora da lista (ou repetida): personalizada "Cores" com o fim do
   ], 'BRP0091A', CORES)!
   expect(r.grade.grupos).toHaveLength(1)
   expect(r.grade.grupos[0]).toMatchObject({ tipo: 'Personalizada', nome: GRUPO_DOS_IRMAOS })
-  expect(r.grade.grupos[0].itens).toEqual([{ valor: 'Cristal', codigo: 'R' }, { valor: 'Brinco gota', codigo: 'ZZ' }])
+  expect(r.grade.grupos[0].itens).toEqual([{ valor: 'Cristal', codigo: 'R' }, { valor: 'BRP0091-ZZ', codigo: 'ZZ' }]) // nada sobra: o código do irmão
   const linhas = linhasDaGrade(r.grade, 'BRINCO')
   expect(linhas.map((l) => r.codigos[l.id])).toEqual(['BRP0091R', 'BRP0091-ZZ'])
   // Mesma cor em dois irmãos: não dá para usar o grupo Cor.
   const d = gradeDeIrmaos([{ codigo: 'X10A', nome: 'P - CRISTAL' }, { codigo: 'X10B', nome: 'P - CRISTAL' }], 'X10', CORES)!
   expect(d.grade.grupos[0].tipo).toBe('Personalizada')
-  expect(d.grade.grupos[0].itens.map((i) => i.valor)).toEqual(['Cristal', 'Cristal X10B'])
+  expect(d.grade.grupos[0].itens.map((i) => i.valor)).toEqual(['X10A', 'X10B'])
   expect(d.grade.grupos[0].itens.map((i) => i.codigo)).toEqual(['A', 'B'])
 })
 
@@ -105,7 +109,6 @@ test('criar as cores: base sem cor no nome continua o código do produto; códig
 })
 
 // V-cadastro 08/12/2026 (print do 32T2-07J): o lote 32T2 tem 21 produtos diferentes; só o mesmo modelo (32T2-07) com o mesmo nome é desta peça.
-const PEDRAS = ['Jade', 'Quartzo rosa', 'Ágata', 'Ônix']
 test('miolo do nome: sem cor, pedra, tamanho e o que vem depois do último " - "', () => {
   expect(nucleoDoNome('PINGENTE GOTA - JADE', [...CORES, ...PEDRAS])).toBe('pingente gota')
   expect(nucleoDoNome('Pingente gota quartzo rosa', [...CORES, ...PEDRAS])).toBe('pingente gota')
@@ -142,4 +145,52 @@ test('criar só as escolhidas: modelo vira o código do produto (ou MODELO-PAI) 
   const s = coresDoBling('32T2-07J', { nome: 'PINGENTE GOTA JADE' }, irmaos, CORES, { pedras: PEDRAS, escolhidos: ['32T2-07J', '32T2-07Q'] })!
   expect(s.pai).toBe('32T2-07')
   expect(Object.values(s.codigos).sort()).toEqual(['32T2-07J', '32T2-07Q'])
+})
+
+// Bling de 08/12/2026 (32T2-07J): o nome termina em tamanho "p" e a pedra fica no meio; o grupo virava "Cores" com o nome inteiro.
+const LOTE = [
+  { codigo: '32T2-07AM', nome: 'Pingente ponta pedra natural amazonita p' },
+  { codigo: '32T2-07J', nome: 'Pingente ponta pedra natural jaspe p' },
+  { codigo: '32T2-07S', nome: 'Pingente ponta pedra natural sodalita p' },
+]
+const PEDRAS_LOTE = ['Amazonita', 'Jaspe', 'Sodalita', 'Apatita']
+test('pedra no meio do nome com tamanho no fim: sugere Pedra e cria Jaspe, Amazonita e Sodalita (nunca o nome inteiro)', () => {
+  expect(tipoSugerido(LOTE.map((i) => i.nome), CORES, PEDRAS_LOTE)).toBe('Pedra')
+  expect(tipoSugerido(['BRINCO - SAFIRA', 'BRINCO - CRISTAL'], CORES, PEDRAS_LOTE)).toBe('Cor')
+  expect(tipoSugerido(['Pingente ponta apatite p', 'Pingente ponta jaspe p'], CORES, PEDRAS_LOTE)).toBe('Outra')
+  expect(tipoSugerido([], CORES, PEDRAS_LOTE)).toBe('Outra')
+  const r = coresDoBling('32T2-07J', { nome: LOTE[1].nome }, [LOTE[0], LOTE[2]], CORES, { pedras: PEDRAS_LOTE, escolhidos: LOTE.map((i) => i.codigo) })!
+  expect(r.pai).toBe('32T2-07')
+  expect(r.grade.grupos[0]).toMatchObject({ tipo: 'Pedra', nome: '' })
+  expect(r.grade.grupos[0].itens.map((i) => i.valor)).toEqual(['Jaspe', 'Amazonita', 'Sodalita'])
+})
+test('tipo Outra: grupo "Modelo" com o que sobra do nome sem o miolo comum e sem o tamanho; nunca o nome inteiro', () => {
+  const r = gradeDeIrmaos([...LOTE, { codigo: '32T2-07A', nome: 'Pingente ponta pedra natural apatite p' }], '32T2-07', CORES, PEDRAS_LOTE, 'Outra')!
+  expect(r.grade.grupos[0]).toMatchObject({ tipo: 'Personalizada', nome: GRUPO_DOS_IRMAOS })
+  expect(r.grade.grupos[0].itens.map((i) => i.valor)).toEqual(['Amazonita', 'Jaspe', 'Sodalita', 'Apatite'])
+  // Cor pedida mas nem todos reconhecidos: cai em Outra, ainda sem o nome inteiro.
+  const c = gradeDeIrmaos(LOTE, '32T2-07', CORES, PEDRAS_LOTE, 'Cor')!
+  expect(c.grade.grupos[0].tipo).toBe('Personalizada')
+  expect(c.grade.grupos[0].itens.every((i) => i.valor.length < 15)).toBe(true)
+  // Um só marcado: nada sobra, vale o código do irmão.
+  expect(gradeDeIrmaos([LOTE[1]], '32T2-07', CORES, PEDRAS_LOTE, 'Outra')!.grade.grupos[0].itens[0].valor).toBe('32T2-07J')
+})
+test('categoria pela primeira palavra do nome do Bling', () => {
+  expect(categoriaDoNome('Pingente ponta pedra natural jaspe p')).toBe('PINGENTE')
+  expect(categoriaDoNome('PINGENTES de prata')).toBe('PINGENTE')
+  expect(categoriaDoNome('Brincos argola')).toBe('BRINCO')
+  expect(categoriaDoNome('Anéis solitário')).toBe('ANEL')
+  expect(categoriaDoNome('Colares')).toBe('COLAR')
+  expect(categoriaDoNome('Outro item')).toBeNull()
+  expect(categoriaDoNome('Argola grande')).toBeNull()
+  expect(categoriaDoNome('')).toBeNull()
+})
+test('multiplicador pelo preço do Bling: produto = preço mais comum (empate: o do digitado); preço diferente vira próprio', () => {
+  const ids = { a: '32T2-07AM', j: '32T2-07J', s: '32T2-07S', t: '32T2-07T' }
+  expect(multiplicadoresDosIrmaos({ '32T2-07AM': 9.4, '32T2-07J': 9.4, '32T2-07S': 7, '32T2-07T': 0 }, '32T2-07J', ids)).toEqual({ produto: 9.4, proprios: { s: 7 } })
+  // Empate 1 a 1: vale o do digitado.
+  expect(multiplicadoresDosIrmaos({ '32T2-07AM': 5, '32T2-07J': 6 }, '32t2-07j', { a: ids.a, j: ids.j })).toEqual({ produto: 6, proprios: { a: 5 } })
+  // Arredonda a 1 casa; fora de 0 a 99,9 ou ausente é ignorado.
+  expect(multiplicadoresDosIrmaos({ '32T2-07AM': 9.44, '32T2-07J': 150 }, '32T2-07J', { a: ids.a, j: ids.j })).toEqual({ produto: 9.4, proprios: {} })
+  expect(multiplicadoresDosIrmaos({}, '32T2-07J', ids)).toEqual({ produto: null, proprios: {} })
 })
