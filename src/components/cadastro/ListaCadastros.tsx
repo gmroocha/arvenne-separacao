@@ -12,13 +12,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { CATEGORIAS, SITUACAO, POR_PAGINA, useListaCadastros, useMiniaturas, useResumoCadastro, type ProdutoCadastro } from "@/lib/cadastro"
+import { useEquipe, useSouGestor } from "@/lib/api"
+import { CATEGORIAS, SITUACAO, POR_PAGINA, useListaCadastros, useMiniaturas, useRascunhos, useResumoCadastro, type ProdutoCadastro } from "@/lib/cadastro"
 import { useDebounce } from "@/lib/useDebounce"
 
-const FILTROS = [
-  { valor: "todos", rotulo: "Todos" }, { valor: "rascunho", rotulo: "Rascunho" }, { valor: "aguardando_foto", rotulo: "Aguardando foto" },
-  { valor: "foto_pronta", rotulo: "Foto pronta" }, { valor: "aprovado", rotulo: "Aprovado" }, { valor: "na_olist", rotulo: "Na Olist" },
+// Filtro de situação (só o gestor): o app muda a situação sozinho (ninguém marca à mão); a linha pequena explica quando. O rascunho do formulário não entra: é o bloco do alto.
+const SITUACOES = [
+  { valor: "todos", rotulo: "Todas", explica: null },
+  { valor: "rascunho", rotulo: "Sem fotos", explica: "Salvo sem as 3 fotos (produtos antigos)" },
+  { valor: "aguardando_foto", rotulo: "Cadastrado", explica: "Salvo pronto; a foto de IA vem depois" },
+  { valor: "foto_pronta", rotulo: "Foto IA pronta", explica: "Falta aprovar" },
+  { valor: "aprovado", rotulo: "Aprovado", explica: "Pronto para a Olist" },
+  { valor: "na_olist", rotulo: "Na Olist", explica: "Já criado na Olist" },
 ]
 
 const diaLocal = (d: Date) => d.toLocaleDateString("sv-SE")
@@ -31,6 +38,8 @@ function rotuloDia(iso: string): string {
   if (diaLocal(d) === diaLocal(ontem)) return "Ontem"
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
 }
+
+const horaLocal = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
 const ROTULO_CATEGORIA: Record<string, string> = Object.fromEntries(CATEGORIAS)
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
@@ -65,6 +74,9 @@ export default function ListaCadastros() {
   const termo = useDebounce(busca, 300)
   const lista = useListaCadastros({ busca: termo, situacao: filtro === "todos" ? "" : filtro, categoria: categoria === "todos" ? "" : categoria, limite })
   const resumo = useResumoCadastro().data
+  const gestor = useSouGestor() ?? false
+  const equipe = useEquipe().data
+  const rascunhos = useRascunhos().data ?? []
   const pessoas = resumo?.por_pessoa ?? []
   const tipos = useMemo(() => [
     { valor: "todos", rotulo: <>Todos <span className="tabular-nums opacity-70">{resumo?.produtos ?? ""}</span></>, nome: "Todos os tipos" },
@@ -82,6 +94,7 @@ export default function ListaCadastros() {
   }, [itens])
   const novo = () => navegar("/cadastro/novo")
   const filtrando = !!termo.trim() || filtro !== "todos" || categoria !== "todos"
+  const mostrarRascunhos = rascunhos.length > 0 && !filtrando // com busca ou filtro a lista fala só dos produtos
   const vazio = !lista.isLoading && !lista.isError && itens.length === 0 && !filtrando // a tela inteira é o convite a cadastrar
 
   return (
@@ -92,6 +105,36 @@ export default function ListaCadastros() {
           <Plus /> Cadastrar produto
         </Button>
       </div>
+      {mostrarRascunhos && (
+        <section className="flex flex-col gap-2" aria-label="Rascunhos">
+          <h3 className="text-xs font-semibold text-muted-foreground">Rascunhos ({rascunhos.length})</h3>
+          <ul className="flex flex-col gap-2">
+            {rascunhos.map((r) => {
+              const dono = gestor ? equipe?.find((m) => m.id === r.criado_por)?.nome : undefined
+              return (
+                <li key={r.id}>
+                  <Item asChild variant="outline">
+                    <button type="button" className="text-left" aria-label={`Continuar rascunho ${r.codigo ?? "sem código"}`} onClick={() => navegar(`/cadastro/rascunho/${r.id}`)}>
+                      <ItemMedia className="size-14 overflow-hidden rounded-lg bg-muted text-muted-foreground [&_img]:size-full [&_img]:object-cover">
+                        {r.mini ? <img src={r.mini} alt="" /> : <ImageOff className="size-5" />}
+                      </ItemMedia>
+                      <ItemContent className="gap-0.5">
+                        <ItemTitle className={r.codigo ? "font-mono text-sm font-semibold" : "text-sm font-semibold text-muted-foreground"}>{r.codigo ?? "Sem código"}</ItemTitle>
+                        <ItemDescription className="truncate">{r.nome ?? "Sem nome"}</ItemDescription>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <span className="tabular-nums">{rotuloDia(r.atualizado_em)}, {horaLocal(r.atualizado_em)}</span>
+                          {dono && <span className="flex items-center gap-1.5"><AvatarMembro nome={dono} />{dono}</span>}
+                        </span>
+                      </ItemContent>
+                      <ItemActions><ChevronRight className="size-4 text-muted-foreground" /></ItemActions>
+                    </button>
+                  </Item>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
       <div className="flex gap-3">
         <Numero rotulo="Produtos" valor={resumo?.produtos} />
         <Numero rotulo="Variantes" valor={resumo?.variantes} legenda="sem contar número de anel" />
@@ -119,9 +162,23 @@ export default function ListaCadastros() {
       <FaixaChips>
         <Chips compacto rotulo="Tipo de peça" className="w-max flex-nowrap" opcoes={tipos} valor={categoria} aoMudar={(v) => { setCategoria((v as string) || "todos"); setLimite(POR_PAGINA) }} />
       </FaixaChips>
-      <FaixaChips>
-        <Chips compacto rotulo="Situação" className="w-max flex-nowrap" opcoes={FILTROS} valor={filtro} aoMudar={(v) => { setFiltro((v as string) || "todos"); setLimite(POR_PAGINA) }} />
-      </FaixaChips>
+      {gestor && (
+        <Select value={filtro} onValueChange={(v) => { setFiltro(v); setLimite(POR_PAGINA) }}>
+          <SelectTrigger aria-label="Situação" className="h-11 w-full max-w-72 md:h-9">
+            <SelectValue>Situação: {SITUACOES.find((x) => x.valor === filtro)?.rotulo}</SelectValue>
+          </SelectTrigger>
+          <SelectContent position="popper" align="start">
+            {SITUACOES.map((x) => (
+              <SelectItem key={x.valor} value={x.valor}>
+                <span className="flex flex-col items-start gap-0.5 py-0.5">
+                  <span>{x.rotulo}</span>
+                  {x.explica && <span className="text-xs font-normal text-muted-foreground">{x.explica}</span>}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
 
       {lista.isLoading ? (
         <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[72px] w-full" />)}</div>

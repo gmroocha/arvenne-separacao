@@ -30,9 +30,9 @@ import { codigoModelo } from "@/lib/codigoBase"
 import { candidatosBling, categoriaDoNome, coresDoBling, multiplicadoresDosIrmaos, type NovoValor, type TipoIrmaos } from "@/lib/irmaosBling"
 import { supabase } from "@/lib/supabase"
 import {
-  agruparPorAparencia, atributosParaEnvio, caminhosDaVariacao, chaveFotoPropria, separarFotosSalvas, atributosSalvos, chaveAparencia, CATEGORIAS, codigoJaCadastrado, codigosDerivados, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
+  agruparPorAparencia, atributosParaEnvio, caminhosDaVariacao, chaveFotoPropria, separarFotosSalvas, atributosSalvos, chaveAparencia, CATEGORIAS, codigoEmRascunho, codigoJaCadastrado, codigosDerivados, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
-  useSalvarCadastro, variaPorPedra, variaPorTamanhoPedra, type Atributo, type Grade, type ProdutoAberto,
+  useDescartarRascunho, useSalvarCadastro, useSalvarRascunho, variaPorPedra, variaPorTamanhoPedra, type Atributo, type DadosRascunho, type Grade, type ProdutoAberto, type RascunhoAberto,
 } from "@/lib/cadastro"
 import { chavesDeMedida, detalhesAoAbrir, detalhesDaPeca, localizacaoCompleta, medidasDe, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 import { numeroParaTexto } from "@/lib/formato"
@@ -62,51 +62,60 @@ function Secao({ n, titulo, contagem, acao, children }: { n: number; titulo: str
 
 // Formulário de um produto (novo ou salvo), na ordem do trabalho: código, tipo, variações (com a conferência e as fotos de cada uma logo
 // abaixo), nome, multiplicador, localização, detalhes técnicos, fotos do produto e, por último, a observação. Preço e código vêm do banco; aqui só se digita o multiplicador.
-export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAberto }) {
+// `rascunho`: o formulário guardado pelo botão "Rascunho" (mesmo id e mesmas fotos); abre como um produto novo, com o que já estava preenchido.
+export default function FormularioCadastro({ inicial, rascunho }: { inicial?: ProdutoAberto; rascunho?: RascunhoAberto }) {
   const navegar = useNavigate()
   const gestor = useSouGestor() ?? false
   const eu = useMeuMembro()
   const salvar = useSalvarCadastro()
   const excluir = useExcluirCadastro()
+  const salvarRascunho = useSalvarRascunho()
+  const descartarRascunho = useDescartarRascunho()
   const cores = useCores()
-  const [id] = useState(() => inicial?.produto.id ?? crypto.randomUUID())
+  const rd = rascunho?.rascunho.dados
+  const urlsRascunho = rascunho?.urls ?? {}
+  const [id] = useState(() => inicial?.produto.id ?? rascunho?.rascunho.id ?? crypto.randomUUID())
   const editando = !!inicial
   const somenteVer = !!inicial && !podeEditarProduto(inicial.produto, gestor, eu?.id)
 
-  const [fotos, setFotos] = useState<(FotoRef | null)[]>(() => [0, 1, 2].map((i) => (inicial?.referencias[i] ? { url: inicial.referencias[i].url, caminho: inicial.referencias[i].caminho, enviando: false } : null)))
+  const daUrl = (caminho: string | null | undefined): FotoRef | null => (caminho ? { url: urlsRascunho[caminho] ?? "", caminho, enviando: false } : null)
+  const [fotos, setFotos] = useState<(FotoRef | null)[]>(() => [0, 1, 2].map((i) => (inicial?.referencias[i] ? { url: inicial.referencias[i].url, caminho: inicial.referencias[i].caminho, enviando: false } : daUrl(rd?.fotos?.[i]))))
   // Fotos por APARÊNCIA (3 quadros cada, por chaveAparencia: Cor, Pedra e Personalizada; Tamanho e outras medidas não pedem foto, então Jaspe·P, M e G
   // dividem as mesmas). Peça com aparência tem foto por aparência, a não ser que "Uma foto serve para todas" esteja ligado; peça só com medidas usa as
   // fotos do produto. Produto salvo reabre por aparência só se alguma variação tem fotos; as de cada aparência são as da 1ª variação dela.
   // Uma variação pode ter fotos só dela (chaveFotoPropria), que passam na frente das da aparência (Jaspe·P com foto própria, M e G com as de Jaspe).
   const [fotosVar, setFotosVar] = useState<Record<string, (FotoRef | null)[]>>(() => {
+    if (rd) return Object.fromEntries(Object.entries(rd.fotosVar ?? {}).map(([k, l]) => [k, [0, 1, 2].map((i) => daUrl(l[i]))]))
     const separadas = separarFotosSalvas((inicial?.variacoes ?? []).map((v) => {
       const atributos = atributosSalvos(v, inicial!.produto)
       return { id: idVariacao(atributos), aparencia: chaveAparencia({ atributos }), referencias: v.referencias ?? [] }
     }))
     return Object.fromEntries(Object.entries(separadas).map(([k, refs]) => [k, [0, 1, 2].map((i) => (refs[i] ? { url: inicial!.urls[refs[i]] ?? "", caminho: refs[i], enviando: false } : null))]))
   })
-  const [umaFoto, setUmaFoto] = useState(() => !!inicial && !inicial.variacoes.some((v) => v.referencias?.length))
-  const [codigo, setCodigo] = useState(inicial?.produto.codigo ?? "")
-  const [nome, setNome] = useState(inicial?.produto.nome ?? "")
-  const nomeEditado = useRef(editando)
-  const multEditado = useRef(editando)
-  const [categoria, setCategoria] = useState(inicial?.produto.categoria ?? "")
+  const [umaFoto, setUmaFoto] = useState(() => (rd ? !!rd.umaFoto : !!inicial && !inicial.variacoes.some((v) => v.referencias?.length)))
+  const [codigo, setCodigo] = useState(inicial?.produto.codigo ?? rd?.codigo ?? "")
+  const [nome, setNome] = useState(inicial?.produto.nome ?? rd?.nome ?? "")
+  const nomeEditado = useRef(editando || !!rd?.nome?.trim()) // nome que a pessoa já tem: a conferência do código não troca pelo do Bling
+  const multEditado = useRef(editando || !!rd?.mult?.trim())
+  const [categoria, setCategoria] = useState(inicial?.produto.categoria ?? rd?.categoria ?? "")
   const categoriaRef = useRef(categoria)
   useEffect(() => { categoriaRef.current = categoria }, [categoria])
-  const [observacao, setObservacao] = useState(inicial?.produto.observacao ?? "")
-  const [grade, setGrade] = useState<Grade>(() => (inicial ? gradeDeVariacoes(inicial.variacoes, inicial.produto) : gradeVazia()))
-  const [mult, setMult] = useState(inicial ? numeroParaTexto(inicial.produto.multiplicador) : "")
-  const [proprios, setProprios] = useState<Record<string, string>>(() =>
+  const [observacao, setObservacao] = useState(inicial?.produto.observacao ?? rd?.observacao ?? "")
+  const [grade, setGrade] = useState<Grade>(() => (inicial ? gradeDeVariacoes(inicial.variacoes, inicial.produto) : rd?.grade ?? gradeVazia()))
+  const [mult, setMult] = useState(inicial ? numeroParaTexto(inicial.produto.multiplicador) : rd?.mult ?? "")
+  const [proprios, setProprios] = useState<Record<string, string>>(() => rd?.proprios ?? 
     Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.multiplicador_proprio != null).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)), numeroParaTexto(v.multiplicador_proprio)])))
   // Código completo escrito pela pessoa (o fornecedor não tem variante: cada cor é um código, ex. BRP0091A), por idVariacao.
-  const [codigosProprios, setCodigosProprios] = useState<Record<string, string>>(() =>
+  const [codigosProprios, setCodigosProprios] = useState<Record<string, string>>(() => rd?.codigosProprios ??
     Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.codigo_proprio).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)), v.codigo])))
-  const [cardFechado, setCardFechado] = useState("") // código para o qual o card dos irmãos do Bling já foi atendido
-  const [localizacao, setLocalizacao] = useState(inicial?.produto.localizacao ?? "")
-  const [detalhes, setDetalhes] = useState<DetalhesTexto>(() => (inicial ? detalhesAoAbrir(inicial.produto, inicial.variacoes).geral : {}))
+  // Código para o qual o card dos irmãos do Bling já foi atendido (rascunho que já tem variações não pergunta de novo).
+  const [cardFechado, setCardFechado] = useState(rd?.grade?.grupos?.length ? rd.codigo.trim().toUpperCase() : "")
+  const [localizacao, setLocalizacao] = useState(inicial?.produto.localizacao ?? rd?.localizacao ?? "")
+  const [detalhes, setDetalhes] = useState<DetalhesTexto>(() => (inicial ? detalhesAoAbrir(inicial.produto, inicial.variacoes).geral : rd?.detalhes ?? {}))
   // Medidas por valor de Tamanho, Tamanho da pedra, Espessura ou Comprimento ("P", "45cm · 3mm"); as chaves que saem da grade ficam guardadas.
-  const [porMedida, setPorMedida] = useState<Record<string, DetalhesTexto>>(() => (inicial ? detalhesAoAbrir(inicial.produto, inicial.variacoes).porMedida : {}))
+  const [porMedida, setPorMedida] = useState<Record<string, DetalhesTexto>>(() => (inicial ? detalhesAoAbrir(inicial.produto, inicial.variacoes).porMedida : rd?.porMedida ?? {}))
   const [repetido, setRepetido] = useState<string | null>(null)
+  const [noRascunho, setNoRascunho] = useState<string | null>(null) // nome de quem tem este código num rascunho (aviso; o rascunho não reserva o código)
   const qc = useQueryClient()
   const [bling, setBling] = useState<Bling>("parado")
   const [nomeDoBling, setNomeDoBling] = useState(false)
@@ -122,6 +131,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const [conferindoAoSalvar, setConferindoAoSalvar] = useState(false)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [confirmarSaida, setConfirmarSaida] = useState(false)
+  const [confirmarDescarte, setConfirmarDescarte] = useState(false)
 
   const linhas = useMemo(() => linhasDaGrade(grade, categoria), [grade, categoria])
   const tiradas = useMemo(
@@ -177,7 +187,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     buscandoBling.current = c
     setBlingCodigo(c)
     setRepetido(null)
+    setNoRascunho(null)
     codigoJaCadastrado(c, id).then((p) => c === verificado.current && setRepetido(p?.nome ?? null)).catch(() => {})
+    codigoEmRascunho(c, id).then((n) => c === verificado.current && setNoRascunho(n)).catch(() => {})
     // O Bling só ajuda a preencher nome e multiplicador: se falhar, a pessoa escreve e o cadastro segue.
     setBling("buscando")
     try {
@@ -327,9 +339,31 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     ?? (previa.isError ? "Não consegui montar os códigos das variações. Confira a internet." : null)
     ?? (!previaPronta ? "Montando os códigos das variações…" : null)
 
+  // Rascunho aberto: confere o código que já estava preenchido (avisos do Bling, da Olist e de código repetido).
+  useEffect(() => {
+    if (!rd?.codigo?.trim()) return
+    const t = setTimeout(() => void conferirCodigo(rd.codigo), 0)
+    return () => clearTimeout(t)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const instantaneo = JSON.stringify([fotos.map((f) => f?.caminho ?? null), Object.entries(fotosVar).map(([k, l]) => [k, l.map((f) => f?.caminho ?? null)]), umaFoto, codigo, nome, categoria, observacao, grade, mult, proprios, codigosProprios, detalhes, porMedida, localizacao])
   const [inicialSnap] = useState(instantaneo)
   const sujo = instantaneo !== inicialSnap
+
+  // O formulário como está (o que a pessoa tiver, sem exigir nada): o que o botão "Rascunho" guarda.
+  const dadosDoRascunho = (): DadosRascunho => ({
+    fotos: fotos.map((f) => f?.caminho ?? null),
+    fotosVar: Object.fromEntries(Object.entries(fotosVar).map(([k, l]) => [k, l.map((f) => f?.caminho ?? null)])),
+    umaFoto, codigo, nome, categoria, observacao, grade, mult, proprios, codigosProprios, detalhes, porMedida, localizacao,
+  })
+  const guardarRascunho = () => {
+    setErro(null)
+    if (enviando || salvarRascunho.isPending) return
+    salvarRascunho.mutate({ id, dados: dadosDoRascunho() }, {
+      onSuccess: () => { setConfirmarSaida(false); toast.success("Rascunho salvo"); navegar("/cadastro") },
+      onError: (e) => { setConfirmarSaida(false); setErro(e.message) },
+    })
+  }
 
   async function gravar() {
     setErro(null)
@@ -389,7 +423,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     <form className="mx-auto flex w-full max-w-2xl flex-col gap-8" onSubmit={(e) => { e.preventDefault(); void gravar() }} noValidate>
       <div className="flex items-center gap-1">
         <Button type="button" variant="ghost" size="icon-toque" aria-label="Voltar para a lista" onClick={sair}><ChevronLeft /></Button>
-        <h2 className="min-w-0 flex-1 truncate font-heading text-lg font-semibold">{produto ? <span className="font-mono">{produto.codigo}</span> : "Novo produto"}</h2>
+        <h2 className="min-w-0 flex-1 truncate font-heading text-lg font-semibold">{produto ? <span className="font-mono">{produto.codigo}</span> : rascunho ? "Rascunho" : "Novo produto"}</h2>
         {produto && podeExcluirProduto(produto, gestor, eu?.id) && (
           <Button type="button" variant="ghost" size="icon-toque" className="text-destructive hover:text-destructive" aria-label="Excluir peça" onClick={() => setConfirmarExclusao(true)}><Trash2 /></Button>
         )}
@@ -404,7 +438,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
         <Secao n={1} titulo="Código">
           <div className="flex flex-col gap-1.5">
             <div className="flex gap-2">
-              <Input id="cad-codigo" aria-label="Código" className={`${CAMPO} min-w-0 flex-1 font-mono uppercase`} autoFocus={!editando} autoCapitalize="characters" autoComplete="off" enterKeyHint="send" value={codigo} onChange={(e) => setCodigo(e.target.value)} onBlur={() => void conferirCodigo()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void conferirCodigo(codigo, true) } }} />
+              <Input id="cad-codigo" aria-label="Código" className={`${CAMPO} min-w-0 flex-1 font-mono uppercase`} autoFocus={!editando && !rascunho} autoCapitalize="characters" autoComplete="off" enterKeyHint="send" value={codigo} onChange={(e) => setCodigo(e.target.value)} onBlur={() => void conferirCodigo()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void conferirCodigo(codigo, true) } }} />
               <Button type="button" variant="outline" size="icon-toque" className="lg:size-9" aria-label="Ler código de barras" onClick={() => setLeitorAberto(true)}><ScanBarcode /></Button>
               <Button type="button" size="icon-toque" className="lg:size-9" aria-label="Enviar código" onClick={() => void conferirCodigo(codigo, true)}><ArrowRight /></Button>
             </div>
@@ -417,6 +451,11 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
             {repetido && (
               <p className="flex items-start gap-1.5 text-sm text-warning" role="status">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" /> Este código já está cadastrado no app: {repetido}.
+              </p>
+            )}
+            {noRascunho && (
+              <p className="flex items-start gap-1.5 text-sm text-warning" role="status">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" /> Este código está no rascunho de {noRascunho}.
               </p>
             )}
           </div>
@@ -492,19 +531,48 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           <AlertDescription>{erro}</AlertDescription>
         </Alert>
       )}
+      {rascunho && (
+        <Button type="button" variant="ghost" size="toque" className="self-center text-destructive hover:text-destructive" onClick={() => setConfirmarDescarte(true)}>
+          <Trash2 /> Descartar rascunho
+        </Button>
+      )}
       {!somenteVer && (
         <div className="sticky bottom-0 z-10 -mx-3 -mb-3 flex flex-col gap-2 border-t bg-background px-3 py-3 sm:-mx-4 sm:-mb-4 sm:px-4">
           {falta && <p className="text-center text-xs text-muted-foreground">{falta}</p>}
-          <Button type="submit" size="xl" disabled={salvar.isPending || conferindoAoSalvar || !!falta}>
-            {(salvar.isPending || conferindoAoSalvar) && <Spinner />} {editando ? "Salvar alterações" : "Salvar produto"}
-          </Button>
+          <div className="flex gap-2">
+            {!editando && (
+              <Button type="button" variant="outline" size="xl" disabled={enviando || salvarRascunho.isPending || salvar.isPending} onClick={guardarRascunho}>
+                {salvarRascunho.isPending && <Spinner />} Rascunho
+              </Button>
+            )}
+            <Button type="submit" size="xl" className="flex-1" disabled={salvar.isPending || conferindoAoSalvar || !!falta}>
+              {(salvar.isPending || conferindoAoSalvar) && <Spinner />} {editando ? "Salvar alterações" : "Salvar produto"}
+            </Button>
+          </div>
         </div>
       )}
 
-      <RespDialog aberto={confirmarSaida} aoMudar={setConfirmarSaida} titulo="Sair sem salvar?" descricao="O que você preencheu nesta tela será perdido.">
+      <RespDialog aberto={confirmarSaida} aoMudar={setConfirmarSaida} titulo="Sair sem salvar?"
+        descricao={editando ? "O que você mudou nesta tela será perdido." : "Salve como rascunho para continuar depois, ou saia e perca o que você preencheu."}>
         <div className="flex flex-col gap-2 pt-2 sm:flex-row-reverse sm:justify-start">
-          <Button type="button" variant="destructive" size="toque" onClick={() => navegar("/cadastro")}>Sair sem salvar</Button>
+          {!editando && (
+            <Button type="button" size="toque" disabled={enviando || salvarRascunho.isPending} onClick={guardarRascunho}>
+              {salvarRascunho.isPending && <Spinner />} Salvar rascunho
+            </Button>
+          )}
           <Button type="button" variant="outline" size="toque" onClick={() => setConfirmarSaida(false)}>Continuar editando</Button>
+          <Button type="button" variant="destructive" size="toque" onClick={() => navegar("/cadastro")}>Sair sem salvar</Button>
+        </div>
+      </RespDialog>
+      <RespDialog aberto={confirmarDescarte} aoMudar={setConfirmarDescarte} titulo="Descartar o rascunho?" descricao="Ele sai da lista de rascunhos. Os dados continuam guardados no banco.">
+        <div className="flex flex-col gap-2 pt-2 sm:flex-row-reverse sm:justify-start">
+          <Button type="button" variant="destructive" size="toque" disabled={descartarRascunho.isPending} onClick={() => descartarRascunho.mutate(id, {
+            onSuccess: () => { setConfirmarDescarte(false); toast.success("Rascunho descartado"); navegar("/cadastro") },
+            onError: (e) => { setConfirmarDescarte(false); setErro(e.message) },
+          })}>
+            {descartarRascunho.isPending && <Spinner />} Descartar
+          </Button>
+          <Button type="button" variant="outline" size="toque" onClick={() => setConfirmarDescarte(false)}>Voltar</Button>
         </div>
       </RespDialog>
       <RespDialog aberto={confirmarExclusao} aoMudar={setConfirmarExclusao} titulo={`Excluir ${produto?.codigo ?? "peça"}?`} descricao="A peça sai da lista e do cadastro. Os dados continuam guardados no banco.">
