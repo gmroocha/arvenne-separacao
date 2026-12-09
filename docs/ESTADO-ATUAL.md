@@ -2,7 +2,7 @@
 
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
 
-## Cadastro: salvar como rascunho (09/12/2026) — **migration `20261213130000_cadastro_rascunhos.sql` NÃO aplicada**
+## Cadastro: salvar como rascunho (09/12/2026) — **migration `20261213130000_cadastro_rascunhos.sql` aplicada em 09/12/2026**
 
 - Rodapé do formulário: **"Rascunho"** (contorno) ao lado de **"Salvar produto"** (inalterado: continua exigindo tudo). "Rascunho" guarda o formulário
   como está, sem exigir nada, e volta para `/cadastro` ("Rascunho salvo"). Ao sair com mudanças, o diálogo ganha "Salvar rascunho". Rascunho
@@ -239,7 +239,7 @@
 - **App todo**: `RespDialog` modo `teclado` centraliza na área visível (visualViewport); campos com 16 px no toque (`index.css`, sem zoom do iPhone).
 - Testes: `tests/e2e/cadastro.spec.mjs` (atualizado) e `tests/e2e/cadastro-v3.spec.mjs` (3 grupos com cor nova e personalizada salva/reusada, máscara, piercing, pedras, localização, guia), celular e PC.
 
-## Cadastro v3, parte do banco e das regras (10/12/2026) — migration NÃO aplicada (`20261210090000_cadastro_v3.sql`)
+## Cadastro v3, parte do banco e das regras (10/12/2026) — migration aplicada em 09/12/2026 (`20261210090000_cadastro_v3.sql`)
 
 - **Variações em até 4 grupos:** `cadastro_variacoes.atributos` = `[{grupo, valor, codigo}]` (Cor, Pedra, Tamanho, Comprimento, Espessura, Criança ou nome livre de personalizada; cada nome uma vez). Código final = pai + "-" + códigos na ordem **Pedra, Cor, personalizadas, medidas** (AN335-SF-RD-14 = Safira + Redondo + N°14; dentro de cada família, a ordem enviada). Cor/pedra = sigla de `cadastro_cores` (ou o código digitado, 1 a 6 letras/números); medida = `cadastro_codigo_medida` (a regra de sempre, extraída; decimal com vírgula vira ponto: 0,8mm = 0.8MM); personalizada = código obrigatório 1 a 6 [A-Z0-9]. As colunas antigas continuam preenchidas (`cor`/`codigo_cor` = Cor, senão Pedra; `tamanho` = os demais valores unidos por " / "). O formato antigo (`cor`/`codigo_cor`/`tamanho`, sem `atributos`) ainda salva com a regra de código antiga.
 - **`cadastro_previa(dados)`** com `variacoes: [{atributos:[{grupo, valor, codigo?}]}]` devolve `{ cores: [{grupo:'Cor'|'Pedra', valor, codigo_sugerido, na_lista}], personalizadas: [{grupo, valor, codigo_salvo}], variacoes: [{chave, codigo}] }`. Chave = `grupo=valor` em minúsculas, unidos por `|`, na ordem enviada (`chaveVariacao` em `src/lib/cadastro.ts` é a mesma conta; testada igual). `codigo` null = falta o código de algum valor. Cor/pedra fora da lista ganha sigla livre sugerida (`cadastro_sigla_sugerida`, 2 letras, depois 3, sem repetir entre as novas da mesma chamada). Sem nenhuma variação no formato novo, devolve a resposta antiga (`cadastro_previa_legado`). Medido com volume: 30 variações x 3 atributos em ~20-45 ms no PGlite.

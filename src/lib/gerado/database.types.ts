@@ -544,6 +544,48 @@ export type Database = {
           },
         ]
       }
+      cadastro_rascunhos: {
+        Row: {
+          atualizado_em: string
+          codigo: string | null
+          criado_em: string
+          criado_por: string | null
+          dados: NonNullable<Json>
+          excluido_em: string | null
+          id: string
+          nome: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          codigo?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          dados: NonNullable<Json>
+          excluido_em?: string | null
+          id: string
+          nome?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          codigo?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          dados?: NonNullable<Json>
+          excluido_em?: string | null
+          id?: string
+          nome?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cadastro_rascunhos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "equipe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cadastro_valores_personalizados: {
         Row: {
           codigo: string
@@ -3599,6 +3641,10 @@ export type Database = {
         Returns: Json
       }
       cadastro_chave_texto: { Args: { t: string }; Returns: string }
+      cadastro_codigo_em_rascunho: {
+        Args: { p_codigo: string; p_ignorar?: string }
+        Returns: string
+      }
       cadastro_codigo_filho: {
         Args: { codigo_cor: string; codigo_pai: string; tamanho: string }
         Returns: string
@@ -3630,6 +3676,15 @@ export type Database = {
       }
       cadastro_previa: { Args: { dados: Json }; Returns: Json }
       cadastro_previa_legado: { Args: { dados: Json }; Returns: Json }
+      cadastro_rascunho_descartar: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      cadastro_rascunho_salvar: {
+        Args: { p_dados: Json; p_id: string }
+        Returns: undefined
+      }
+      cadastro_resumo: { Args: Record<PropertyKey, never>; Returns: Json }
       cadastro_salvar: { Args: { dados: Json }; Returns: string }
       cadastro_sem_acento: { Args: { t: string }; Returns: string }
       cadastro_sigla_sugerida: {
