@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Camera, ChevronDown, ChevronRight, RotateCcw, Trash2 } from "lucide-react"
+import { Camera, Check, ChevronDown, ChevronRight, RotateCcw, Trash2 } from "lucide-react"
 import FotosReferencia, { type FotoRef } from "@/components/cadastro/FotosReferencia"
 import RespDialog from "@/components/RespDialog"
 import { Button } from "@/components/ui/button"
@@ -57,6 +57,7 @@ export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, co
   const erroCodigo = linha ? errosCodigo[linha.id] : undefined
   const codigoFinal = (l: LinhaVariacao) => codigosProprios[l.id]?.trim().toUpperCase() || codigosDerivados[l.id] || codigoDe(l.chave)
 
+  const [propriaAberta, setPropriaAberta] = useState<string | null>(null) // medida em que a pessoa pediu fotos diferentes (ainda sem foto)
   const [fotoAberta, setFotoAberta] = useState<string | null>(null) // chave da aparência com a gaveta das fotos aberta
   const temAparencia = linhas.some((l) => chaveAparencia(l) !== "")
   const temMedida = linhas.some((l) => rotuloMedida(l) !== "")
@@ -197,16 +198,37 @@ export default function RevisaoVariacoes({ linhas, codigoDe, codigosProprios, co
         {linha && (
           <div className="flex flex-col gap-4">
             {comFotos && agrupado && (() => {
+              // Padrão: a medida usa as fotos da aparência (mostradas aqui, para não parecer vazia). "Usar fotos diferentes" abre os 3 quadros só dela.
               const k = chaveFotoPropria(linha)
               const n = quantas(k)
-              const aparencia = grupos.find((g) => g.chave === chaveAparencia(linha))?.rotulo ?? ""
+              const chaveAp = chaveAparencia(linha)
+              const aparencia = grupos.find((g) => g.chave === chaveAp)?.rotulo ?? ""
+              const medida = rotuloMedida(linha)
+              const daAparencia = fotosDe(chaveAp).filter((f): f is FotoRef => !!f?.url)
+              if (n === 0 && propriaAberta !== linha.id)
+                return (
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Fotos</Label>
+                    {daAparencia.length ? (
+                      <>
+                        <div className="grid grid-cols-3 gap-2" aria-label={`Fotos de ${aparencia}`}>
+                          {daAparencia.map((f) => <img key={f.url} src={f.url} alt="" className="aspect-[3/4] w-full rounded-lg border object-cover" />)}
+                        </div>
+                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Check className="size-3.5" /> Usando as fotos de {aparencia}.</p>
+                      </>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{aparencia} ainda não tem fotos. Toque em {aparencia} na lista: as fotos valem para todas as medidas.</p>
+                    )}
+                    <Button type="button" variant="outline" size="toque" className="self-start" onClick={() => setPropriaAberta(linha.id)}><Camera /> Usar fotos diferentes para {medida}</Button>
+                  </div>
+                )
               return (
                 <div className="flex flex-col gap-1.5">
                   <Label>Fotos só de {rotuloVariacao(linha)} ({n}/{FOTOS_POR_VARIACAO})</Label>
                   <FotosReferencia key={k} produtoId={produtoId} fotos={fotosDe(k)} aoMudar={(f) => aoMudarFotos(k, f)} />
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">{n ? `Valem só para ${rotuloMedida(linha)}.` : `Vazio = usa as fotos de ${aparencia} (${quantas(chaveAparencia(linha))}/${FOTOS_POR_VARIACAO}).`}</p>
-                    {n > 0 && <Button type="button" variant="ghost" size="toque" className="shrink-0" onClick={() => aoMudarFotos(k, quadrosVazios())}>Usar as de {aparencia}</Button>}
+                    <p className="text-xs text-muted-foreground">Valem só para {medida}.</p>
+                    <Button type="button" variant="ghost" size="toque" className="shrink-0" onClick={() => { aoMudarFotos(k, quadrosVazios()); setPropriaAberta(null) }}>Usar as de {aparencia}</Button>
                   </div>
                 </div>
               )

@@ -1119,9 +1119,12 @@ test("pingente 7 pedras x P/M/G: 7 grupos de fotos, salvas repetidas por tamanho
   // A gaveta de uma medida pode ter fotos só dela (vazio = as da pedra). Jaspe · P ganha 3 fotos próprias; M e G seguem com as de Jaspe.
   await page.getByRole("button", { name: "Jaspe · P", exact: true }).click()
   const gp1 = page.getByRole("dialog")
-  await expect(gp1.getByText("Fotos só de Jaspe · P (0/3)")).toBeVisible()
-  await expect(gp1.getByText("Vazio = usa as fotos de Jaspe (3/3).")).toBeVisible()
+  // Sem foto própria, a gaveta mostra as 3 fotos de Jaspe em uso (não quadros vazios); "Usar fotos diferentes" abre os quadros só do P.
+  await expect(gp1.getByText("Usando as fotos de Jaspe.")).toBeVisible()
+  await expect(gp1.getByLabel("Fotos de Jaspe").locator("img")).toHaveCount(3)
   await cap(page, "gaveta-medida-sem-fotos", info)
+  await gp1.getByRole("button", { name: "Usar fotos diferentes para P" }).click()
+  await expect(gp1.getByText("Fotos só de Jaspe · P (0/3)")).toBeVisible()
   await gp1.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(30), fotoDeTeste(31)])
   await expect(gp1.getByText("Fotos só de Jaspe · P (2/3)")).toBeVisible({ timeout: 15_000 })
   await expect(gp1.getByRole("status", { name: /Enviando/ })).toHaveCount(0, { timeout: 60_000 })
@@ -1152,7 +1155,7 @@ test("pingente 7 pedras x P/M/G: 7 grupos de fotos, salvas repetidas por tamanho
   await expect(page.getByRole("dialog").getByText("Fotos só de Jaspe · P (3/3)")).toBeVisible()
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Jaspe · M", exact: true }).click()
-  await expect(page.getByRole("dialog").getByText("Fotos só de Jaspe · M (0/3)")).toBeVisible()
+  await expect(page.getByRole("dialog").getByText("Usando as fotos de Jaspe.")).toBeVisible()
   expect(sim.bloqueadas).toEqual([])
 })
 
