@@ -354,22 +354,44 @@ export const podeExcluirProduto = (p: Pick<ProdutoCadastro, "criado_por" | "situ
   gestor || (!!meuId && p.criado_por === meuId && ["rascunho", "aguardando_foto"].includes(p.situacao))
 
 export const POR_PAGINA = 30
-export type FiltroLista = { busca: string; situacao: string; limite: number }
+export type FiltroLista = { busca: string; situacao: string; categoria?: string; limite: number }
 
 // Lista de produtos (mais novos primeiro), busca por código ou nome, filtro de situação, "Ver mais" de 30 em 30.
-export function useListaCadastros({ busca, situacao, limite }: FiltroLista) {
+export function useListaCadastros({ busca, situacao, categoria = "", limite }: FiltroLista) {
   return useQuery({
-    queryKey: ["cadastro", "lista", busca, situacao, limite],
+    queryKey: ["cadastro", "lista", busca, situacao, categoria, limite],
     placeholderData: keepPreviousData,
     queryFn: async () => {
       let q = supabase.from("v_cadastro_produtos").select("*").order("criado_em", { ascending: false }).limit(limite + 1)
       if (situacao) q = q.eq("situacao", situacao)
+      if (categoria) q = q.eq("categoria", categoria)
       const termo = busca.trim().replace(/[,()%*\\]/g, " ").trim()
       if (termo) q = q.or(`codigo.ilike.%${termo}%,nome.ilike.%${termo}%,localizacao.ilike.${termo}`)
       const { data, error } = await q
       if (error) throw new Error(msgBanco(error))
       const todos = (data ?? []) as unknown as ProdutoCadastro[]
       return { itens: todos.slice(0, limite), temMais: todos.length > limite }
+    },
+  })
+}
+
+// Números do alto da lista (sempre do total, não mudam com filtro). Tudo é contado no banco (`cadastro_resumo`): "variantes" não conta
+// o número do anel; `por_pessoa` só vem para o gestor (funcionária recebe null).
+export type ResumoCadastro = {
+  produtos: number
+  variantes: number
+  por_categoria: { categoria: string; produtos: number; variantes: number }[]
+  por_pessoa: { membro_id: string; nome: string; produtos: number; variantes: number; hoje: number }[] | null
+}
+export function useResumoCadastro() {
+  return useQuery({
+    queryKey: ["cadastro", "resumo"],
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("cadastro_resumo")
+      if (error) throw new Error(msgBanco(error))
+      return data as unknown as ResumoCadastro
     },
   })
 }

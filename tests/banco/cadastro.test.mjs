@@ -592,10 +592,10 @@ test('detalhes técnicos: aceita os válidos (limpa vazios, vírgula e espaços)
   expect((await one('select count(*)::int as n from cadastro_produtos')).n).toBe(3)
 })
 
-test('cadastro_cores: lista nova (17 cores e 27 pedras ativas), as antigas ficam inativas (nada apagado), siglas e nomes únicos entre as ativas; a equipe lê, só o gestor escreve, ninguém apaga', async () => {
+test('cadastro_cores: lista nova (17 cores e 28 pedras ativas), as antigas ficam inativas (nada apagado), siglas e nomes únicos entre as ativas; a equipe lê, só o gestor escreve, ninguém apaga', async () => {
   await ana()
   const t = await one('select count(*) filter (where ativo and not pedra)::int as cores, count(*) filter (where ativo and pedra)::int as pedras, count(distinct sigla) filter (where ativo)::int as siglas, count(*) filter (where not ativo)::int as inativas, count(*)::int as total from cadastro_cores')
-  expect(t).toEqual({ cores: 17, pedras: 27, siglas: 44, inativas: 15, total: 59 })
+  expect(t).toEqual({ cores: 17, pedras: 28, siglas: 45, inativas: 15, total: 60 })
   const lista = async (...nomes) => (await db.query('select nome, sigla, pedra, grupo, ativo from cadastro_cores where nome = any($1) order by nome', [nomes])).rows
   expect(await lista('Safira', 'Quartzo rosa', 'Azul', 'Pérola', 'Pérola natural', 'Zircônia', 'Turquesa', 'Citrino')).toEqual([
     { nome: 'Azul', sigla: 'AZ', pedra: false, grupo: null, ativo: false },                  // saiu da lista: fica inativa, não some
@@ -609,7 +609,7 @@ test('cadastro_cores: lista nova (17 cores e 27 pedras ativas), as antigas ficam
   // As ordens seguem as listas do plano (cores 1..17; pedras 1..27 por grupo).
   expect((await db.query("select nome from cadastro_cores where ativo and not pedra order by ordem")).rows.map((r) => r.nome).slice(0, 4)).toEqual(['Cristal', 'Furta-cor', 'Safira', 'Água-marinha'])
   expect((await db.query("select grupo, count(*)::int as n from cadastro_cores where ativo and pedra group by grupo order by grupo")).rows).toEqual([
-    { grupo: 'Pedra natural', n: 16 }, { grupo: 'Pérola', n: 4 }, { grupo: 'Sintéticas', n: 7 }]) // Zircônia, Moissanite e Vidro entraram em Sintéticas
+    { grupo: 'Pedra natural', n: 17 }, { grupo: 'Pérola', n: 4 }, { grupo: 'Sintéticas', n: 7 }]) // Zircônia, Moissanite e Vidro entraram em Sintéticas
   await recusa(() => one("insert into cadastro_cores(nome, sigla) values ('Ouro', 'OU')"), /row-level security/)
   expect((await db.query("update cadastro_cores set ativo=false where sigla='SF' returning id")).rows).toHaveLength(0)
   await recusa(() => one('delete from cadastro_cores'), /permission denied/)
@@ -1253,4 +1253,94 @@ test('fotos por variação: até 3 caminhos do próprio produto; sem o campo man
   await recusa(() => salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal', refs(id, 4))] })), /no máximo 3 fotos/)
   await recusa(() => salvar(produto({ id, codigo: 'FV1', referencias: [], variacoes: [cor('Cristal', 'x')] })), /Fotos da variação 1 inválidas/)
   expect((await ler()).map((x) => x.referencias)).toEqual([refs(id, 3, 'c'), [], []])
+})
+
+// ---------------------------------------------------------------------------
+// Números da lista: cadastro_resumo (migration 20261213120000)
+// ---------------------------------------------------------------------------
+const pedra = (nome) => at('Pedra', nome)
+const resumo = async () => (await one('select cadastro_resumo() as r')).r
+const salvarGrade = (codigo, categoria, linhas, extra = {}) => salvar(produto({ codigo, categoria, nome: `Peça ${codigo}`, variacoes: linhas.map((atributos) => ({ atributos })), ...extra }))
+const porCategoria = (r, c) => r.por_categoria.find((x) => x.categoria === c)
+
+test('resumo: anel com 3 pedras x 5 números = 3 variantes; anel só com números = 1; pingente com 3 pedras = 3; peça sem variação = 1', async () => {
+  await gestor()
+  const pedras = ['Jaspe', 'Apatita', 'Malaquita']
+  const numeros = ['N°14', 'N°16', 'N°18', 'N°20', 'N°22']
+  await salvarGrade('RS1', 'ANEL', pedras.flatMap((p) => numeros.map((n) => [pedra(p), at('Tamanho', n)])))
+  await salvarGrade('RS2', 'ANEL', numeros.map((n) => [at('Tamanho', n)]))
+  await salvarGrade('RS3', 'PINGENTE', pedras.map((p) => [pedra(p)]))
+  await salvarGrade('RS4', 'BRINCO', [[]])
+  const r = await resumo()
+  expect(r.produtos).toBe(4)
+  expect(r.variantes).toBe(3 + 1 + 3 + 1)
+  expect(porCategoria(r, 'ANEL')).toEqual({ categoria: 'ANEL', produtos: 2, variantes: 4 })
+  expect(porCategoria(r, 'PINGENTE')).toEqual({ categoria: 'PINGENTE', produtos: 1, variantes: 3 })
+  expect(porCategoria(r, 'BRINCO')).toEqual({ categoria: 'BRINCO', produtos: 1, variantes: 1 })
+  expect(r.por_categoria.map((c) => c.categoria)).toEqual(['ANEL', 'BRINCO', 'PINGENTE']) // só as que têm produto
+})
+
+test('resumo: Tamanho só é ignorado no anel (em outra peça conta); produto excluído e variação tirada não contam', async () => {
+  await gestor()
+  await salvarGrade('RT1', 'COLAR', ['40cm', '45cm', '50cm'].map((t) => [at('Tamanho', t)]))
+  const id = await salvarGrade('RT2', 'PINGENTE', ['Jaspe', 'Apatita'].map((p) => [pedra(p)]))
+  const morto = await salvarGrade('RT3', 'ANEL', ['Jaspe', 'Apatita'].map((p) => [pedra(p)]))
+  expect(await resumo()).toMatchObject({ produtos: 3, variantes: 3 + 2 + 2 })
+  await one('select cadastro_excluir($1)', [morto])
+  expect(await resumo()).toMatchObject({ produtos: 2, variantes: 3 + 2 })
+  // Tira a variação Rubi do pingente (salvar de novo só com Jaspe): a excluída não conta.
+  await salvarGrade('RT2', 'PINGENTE', [[pedra('Jaspe')]], { id })
+  expect(await resumo()).toMatchObject({ produtos: 2, variantes: 3 + 1 })
+})
+
+test('resumo: gestor vê por_pessoa (ordem decrescente, hoje no fuso de São Paulo); funcionária recebe null', async () => {
+  await ana()
+  await salvarGrade('RP1', 'ANEL', [[pedra('Jaspe'), at('Tamanho', 'N°14')], [pedra('Apatita'), at('Tamanho', 'N°14')]])
+  await salvarGrade('RP2', 'BRINCO', [[]])
+  await bia()
+  await salvarGrade('RP3', 'COLAR', [[]])
+  await db.exec('reset role')
+  // Um dos produtos da Ana é antigo (3 dias atrás, em qualquer fuso): não conta em "hoje".
+  await db.exec(`update cadastro_produtos set criado_em = now() - interval '3 days' where codigo = 'RP2'`)
+  await ana()
+  const comoFunc = await resumo()
+  expect(comoFunc.por_pessoa).toBeNull()
+  expect(comoFunc).toMatchObject({ produtos: 3, variantes: 2 + 1 + 1 })
+  await gestor()
+  const r = await resumo()
+  expect(r.por_pessoa.map((x) => [x.nome, x.produtos, x.variantes, x.hoje])).toEqual([['ana', 2, 3, 1], ['bia', 1, 1, 1]])
+  expect(r.por_pessoa[0].membro_id).toBe((await one("select id from equipe where email='ana@arvenne.test'")).id)
+})
+
+test('resumo: anônimo não executa; sem produto devolve zeros e listas vazias', async () => {
+  await db.exec('reset role')
+  await db.exec('set local role anon')
+  await recusa(() => one('select cadastro_resumo()'), /permission denied/)
+  await db.exec('reset role')
+  await gestor()
+  expect(await resumo()).toEqual({ produtos: 0, variantes: 0, por_categoria: [], por_pessoa: [] })
+})
+
+test('volume: cadastro_resumo com 2.000 produtos e 10.000 variações responde em poucos ms (tempo no log)', async () => {
+  await db.exec('reset role')
+  await db.exec(`insert into equipe (nome, email, papel) values ('Vol3', 'vol3@arvenne.test', 'funcionaria'), ('Vol4', 'vol4@arvenne.test', 'funcionaria')`)
+  await db.exec(`insert into cadastro_produtos (codigo, nome, categoria, multiplicador, situacao, criado_por, criado_em)
+    select 'P' || n, 'Produto ' || n, (array['ANEL','BRINCO','COLAR','PINGENTE'])[1 + n % 4], 10, 'rascunho',
+           (select id from equipe where email = case when n % 3 = 0 then 'vol3@arvenne.test' else 'vol4@arvenne.test' end), now() - (n || ' minutes')::interval
+      from generate_series(1, 2000) n`)
+  await db.exec(`insert into cadastro_variacoes (produto_id, codigo, ordem, atributos)
+    select p.id, p.codigo || '-' || k, k, jsonb_build_array(jsonb_build_object('grupo', 'Pedra', 'valor', 'P' || (k % 2), 'codigo', 'X'),
+                                                           jsonb_build_object('grupo', 'Tamanho', 'valor', 'N°' || k, 'codigo', ''))
+      from cadastro_produtos p cross join generate_series(1, 5) k`)
+  await db.exec('analyze cadastro_produtos; analyze cadastro_variacoes')
+  await gestor()
+  await resumo() // aquece
+  const tempos = []
+  for (let i = 0; i < 5; i++) { const t = performance.now(); await resumo(); tempos.push(performance.now() - t) }
+  const r = await resumo()
+  console.log(`cadastro_resumo (2.000 produtos, 10.000 variações): ${tempos.map((x) => x.toFixed(0)).join(', ')} ms`)
+  expect(r.produtos).toBe(2000)
+  // 500 anéis: tamanho ignorado, sobram 2 pedras = 2 cada; os outros 1.500 contam as 5 variações (pedra x tamanho) = 5 cada.
+  expect(r.variantes).toBe(500 * 2 + 1500 * 5)
+  expect(Math.min(...tempos)).toBeLessThan(150)
 })

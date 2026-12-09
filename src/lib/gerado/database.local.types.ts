@@ -1311,6 +1311,7 @@ type Adicoes = {
     cadastro_preco: { Args: { multiplicador: number | null }; Returns: { venda: number | null; custo: number | null }[] }
     cadastro_previa: { Args: { dados: Json | null }; Returns: Json | null }
     cadastro_previa_legado: { Args: { dados: Json | null }; Returns: Json | null }
+    cadastro_resumo: { Args: Record<PropertyKey, never>; Returns: Json | null }
     cadastro_salvar: { Args: { dados: Json | null }; Returns: string | null }
     cadastro_sem_acento: { Args: { t: string | null }; Returns: string | null }
     cadastro_sigla_sugerida: { Args: { nome: string | null; usadas?: (string)[] | null }; Returns: string | null }

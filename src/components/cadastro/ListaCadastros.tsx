@@ -1,17 +1,19 @@
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { ChevronRight, ImageOff, PackagePlus, Plus } from "lucide-react"
+import AvatarMembro from "@/components/AvatarMembro"
 import { Chips } from "@/components/cadastro/Chips"
 import { CampoBusca } from "@/components/comum/CampoBusca"
 import { ErroConsulta } from "@/components/comum/ErroConsulta"
 import { useSombraRolagem } from "@/hooks/use-sombra-rolagem"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { SITUACAO, POR_PAGINA, useListaCadastros, useMiniaturas, type ProdutoCadastro } from "@/lib/cadastro"
+import { CATEGORIAS, SITUACAO, POR_PAGINA, useListaCadastros, useMiniaturas, useResumoCadastro, type ProdutoCadastro } from "@/lib/cadastro"
 import { useDebounce } from "@/lib/useDebounce"
 
 const FILTROS = [
@@ -30,16 +32,44 @@ function rotuloDia(iso: string): string {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
 }
 
-// A página /cadastro: a lista dos produtos cadastrados (mais novos primeiro, por dia), com busca, filtro de situação e "Ver mais".
+const ROTULO_CATEGORIA: Record<string, string> = Object.fromEntries(CATEGORIAS)
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
+
+// Faixa de chips com rolagem lateral e sombra só do lado que tem mais conteúdo (a mesma dos filtros de situação e de tipo).
+function FaixaChips({ children }: { children: React.ReactNode }) {
+  const { aoMontar, style } = useSombraRolagem<HTMLDivElement>()
+  return <div ref={aoMontar} style={style} className="sem-barra -mx-3 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:mx-0 md:px-0">{children}</div>
+}
+
+function Numero({ rotulo, valor, legenda }: { rotulo: string; valor: number | undefined; legenda?: string }) {
+  return (
+    <Card size="sm" className="flex-1" data-testid={`numero-${rotulo.toLowerCase()}`}>
+      <CardContent className="flex flex-col gap-0.5">
+        <span className="text-xs text-muted-foreground">{rotulo}</span>
+        {valor === undefined ? <Skeleton className="h-9 w-16" /> : <span className="text-3xl font-semibold tabular-nums">{valor}</span>}
+        {legenda && <span className="text-[11px] text-muted-foreground">{legenda}</span>}
+      </CardContent>
+    </Card>
+  )
+}
+
+// A página /cadastro: os números (produtos e variantes), quem cadastrou (só gestor), e a lista dos produtos (mais novos primeiro, por dia),
+// com busca, filtro de tipo de peça, filtro de situação e "Ver mais". Os números são sempre do total; quem conta é o banco (`cadastro_resumo`).
 // Tocar abre o produto; quem não pode editar abre só para ver. No celular o "Cadastrar produto" fica fixo no rodapé.
 export default function ListaCadastros() {
-  const { aoMontar: montarFiltros, style: sombraFiltros } = useSombraRolagem<HTMLDivElement>()
   const navegar = useNavigate()
   const [busca, setBusca] = useState("")
   const [filtro, setFiltro] = useState("todos")
+  const [categoria, setCategoria] = useState("todos")
   const [limite, setLimite] = useState(POR_PAGINA)
   const termo = useDebounce(busca, 300)
-  const lista = useListaCadastros({ busca: termo, situacao: filtro === "todos" ? "" : filtro, limite })
+  const lista = useListaCadastros({ busca: termo, situacao: filtro === "todos" ? "" : filtro, categoria: categoria === "todos" ? "" : categoria, limite })
+  const resumo = useResumoCadastro().data
+  const pessoas = resumo?.por_pessoa ?? []
+  const tipos = useMemo(() => [
+    { valor: "todos", rotulo: <>Todos <span className="tabular-nums opacity-70">{resumo?.produtos ?? ""}</span></>, nome: "Todos os tipos" },
+    ...(resumo?.por_categoria ?? []).map((c) => ({ valor: c.categoria, nome: ROTULO_CATEGORIA[c.categoria] ?? c.categoria, rotulo: <>{ROTULO_CATEGORIA[c.categoria] ?? c.categoria} <span className="tabular-nums opacity-70">{c.produtos}</span></> })),
+  ], [resumo])
   const itens = useMemo(() => lista.data?.itens ?? [], [lista.data])
   const minis = useMiniaturas(itens.map((p) => p.id)).data ?? {}
   const grupos = useMemo(() => {
@@ -51,7 +81,7 @@ export default function ListaCadastros() {
     return [...mapa]
   }, [itens])
   const novo = () => navegar("/cadastro/novo")
-  const filtrando = !!termo.trim() || filtro !== "todos"
+  const filtrando = !!termo.trim() || filtro !== "todos" || categoria !== "todos"
   const vazio = !lista.isLoading && !lista.isError && itens.length === 0 && !filtrando // a tela inteira é o convite a cadastrar
 
   return (
@@ -62,10 +92,36 @@ export default function ListaCadastros() {
           <Plus /> Cadastrar produto
         </Button>
       </div>
-      <CampoBusca valor={busca} aoMudar={(v) => { setBusca(v); setLimite(POR_PAGINA) }} placeholder="Buscar por código ou nome" carregando={lista.isFetching && !lista.isLoading} />
-      <div ref={montarFiltros} style={sombraFiltros} className="sem-barra -mx-3 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:mx-0 md:px-0">
-        <Chips compacto rotulo="Situação" className="w-max flex-nowrap" opcoes={FILTROS} valor={filtro} aoMudar={(v) => { setFiltro((v as string) || "todos"); setLimite(POR_PAGINA) }} />
+      <div className="flex gap-3">
+        <Numero rotulo="Produtos" valor={resumo?.produtos} />
+        <Numero rotulo="Variantes" valor={resumo?.variantes} legenda="sem contar número de anel" />
       </div>
+      {pessoas.length > 0 && (
+        <Card size="sm">
+          <CardHeader><CardTitle className="text-sm font-semibold">Quem cadastrou</CardTitle></CardHeader>
+          <CardContent>
+            <ul className="flex flex-col gap-2.5">
+              {pessoas.map((p) => (
+                <li key={p.membro_id} className="flex items-center gap-2.5">
+                  <AvatarMembro nome={p.nome} />
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm font-semibold">{p.nome}</span>
+                    <span className="text-xs tabular-nums text-muted-foreground">{plural(p.produtos, "produto", "produtos")} · {plural(p.variantes, "variante", "variantes")}</span>
+                  </div>
+                  {p.hoje > 0 && <Badge variant="success" className="tabular-nums">+{p.hoje} hoje</Badge>}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+      <CampoBusca valor={busca} aoMudar={(v) => { setBusca(v); setLimite(POR_PAGINA) }} placeholder="Buscar por código ou nome" carregando={lista.isFetching && !lista.isLoading} />
+      <FaixaChips>
+        <Chips compacto rotulo="Tipo de peça" className="w-max flex-nowrap" opcoes={tipos} valor={categoria} aoMudar={(v) => { setCategoria((v as string) || "todos"); setLimite(POR_PAGINA) }} />
+      </FaixaChips>
+      <FaixaChips>
+        <Chips compacto rotulo="Situação" className="w-max flex-nowrap" opcoes={FILTROS} valor={filtro} aoMudar={(v) => { setFiltro((v as string) || "todos"); setLimite(POR_PAGINA) }} />
+      </FaixaChips>
 
       {lista.isLoading ? (
         <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[72px] w-full" />)}</div>
