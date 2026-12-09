@@ -201,7 +201,8 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   const linha = (rotulo) => page.getByRole("button", { name: new RegExp(`^${rotulo}`) })
   await expect(linha("Safira · N°14")).toContainText("AN-100-SF-14")
   await expect(linha("Rubi · N°16")).toContainText("AN-100-RU-16")
-  await expect(linha("Safira · N°14")).toContainText("× 10")
+  await expect(linha("Safira · N°14")).not.toContainText("×") // sem multiplicador próprio: o do produto (× 10) fica no cabeçalho da cor
+  await expect(page.getByRole("button", { name: /^Safira(?! ·)/ })).toContainText("× 10")
   // Multiplicador próprio de uma variação.
   await linha("Safira · N°16").click()
   const gv = gaveta(page, "AN-100-SF-16")
@@ -209,13 +210,12 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await cap(page, "gaveta-multiplicador", info)
   await gv.getByRole("button", { name: "Pronto", exact: true }).click()
   await expect(linha("Safira · N°16")).toContainText("× 12,5")
-  await expect(linha("Safira · N°14")).toContainText("× 10")
-  // Tirar uma variação: sai da lista e fica em "Tiradas".
+  await expect(linha("Safira · N°14")).not.toContainText("×")
+  // Tirar uma variação: sai da lista e fica riscada no cartão da cor, com "Voltar".
   await linha("Rubi · N°12").click()
   await gaveta(page, "AN-100-RU-12").getByRole("button", { name: "Tirar esta variação" }).click()
   await expect(page.getByRole("heading", { name: /Variações \(\d+\)/ })).toContainText("(5)")
-  await page.getByRole("button", { name: "Tiradas (1)" }).click()
-  await expect(page.getByText("Rubi · N°12")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Voltar Rubi · N°12" })).toBeVisible()
   await page.getByRole("button", { name: "Voltar Rubi · N°12" }).click()
   await expect(page.getByRole("heading", { name: /Variações \(\d+\)/ })).toContainText("(6)")
   await linha("Rubi · N°12").scrollIntoViewIfNeeded()

@@ -149,6 +149,38 @@ const minusculo = (x: string) => x.trim().toLowerCase()
 export const chaveVariacao = (atributos: Pick<Atributo, "grupo" | "valor">[]) => atributos.map((a) => `${minusculo(a.grupo)}=${minusculo(a.valor)}`).join("|")
 // Identidade estável da variação: não muda quando a pessoa edita o código nem a ordem dos grupos. Serve para tirar e para multiplicador próprio.
 export const idVariacao = (atributos: Pick<Atributo, "grupo" | "valor">[]) => atributos.map((a) => `${minusculo(a.grupo)}=${minusculo(a.valor)}`).sort().join("|")
+// Fotos (09/12/2026): grupos "de aparência" (Cor, Pedra, Personalizada, Tamanho da pedra e Criança) mudam como a peça é e pedem foto; grupos "de medida"
+// (Tamanho, Comprimento e Espessura) não. Variações com a mesma aparência (Jaspe·P, Jaspe·M, Jaspe·G) dividem as mesmas 3 fotos.
+// `tipo` aceita o nome do grupo como está nos atributos (a Personalizada tem o nome que a pessoa deu).
+export const ehGrupoDeAparencia = (tipo: string): boolean => { const t = tipoDoNome(tipo); return t === "Cor" || t === "Pedra" || t === "Personalizada" || t === "Tamanho da pedra" || t === "Criança" }
+const soAparencia = (l: Pick<LinhaVariacao, "atributos">) => l.atributos.filter((a) => ehGrupoDeAparencia(a.grupo))
+// Chave das fotos de uma variação: idVariacao só dos atributos de aparência ('' quando não há nenhum, ex.: anel só com números).
+export const chaveAparencia = (l: Pick<LinhaVariacao, "atributos">): string => idVariacao(soAparencia(l))
+export type GrupoAparencia = { chave: string; rotulo: string; atributos: Atributo[]; linhas: LinhaVariacao[] }
+// Agrupa as linhas pela aparência, na ordem em que aparecem na grade.
+export function agruparPorAparencia(linhas: LinhaVariacao[]): GrupoAparencia[] {
+  const mapa = new Map<string, GrupoAparencia>()
+  for (const l of linhas) {
+    const chave = chaveAparencia(l)
+    const g = mapa.get(chave)
+    if (g) g.linhas.push(l)
+    else { const atributos = soAparencia(l); mapa.set(chave, { chave, rotulo: atributos.map((a) => a.valor).filter(Boolean).join(" · ") || "Única", atributos, linhas: [l] }) }
+  }
+  return [...mapa.values()]
+}
+// Parte das medidas de uma variação ("P", "N°14 · 2 mm"); vazio quando só há aparência.
+export const rotuloMedida = (l: Pick<LinhaVariacao, "atributos">) => l.atributos.filter((a) => !ehGrupoDeAparencia(a.grupo)).map((a) => a.valor).filter(Boolean).join(" · ")
+// Começo comum de códigos finais (32T2-07J-14 e 32T2-07J-16 -> 32T2-07J), cortado numa divisória; um código só vale inteiro.
+export function prefixoComum(codigos: string[]): string {
+  const l = codigos.filter(Boolean)
+  if (!l.length) return ""
+  if (l.every((c) => c === l[0])) return l[0]
+  let i = 0
+  while (l.every((c) => c[i] !== undefined && c[i] === l[0][i])) i++
+  const comum = l[0].slice(0, i)
+  const corte = comum.lastIndexOf("-")
+  return corte > 0 ? comum.slice(0, corte) : comum
+}
 // "Safira · Redondo · N°14" (a ordem do código).
 export const rotuloVariacao = (l: Pick<LinhaVariacao, "atributos">) => l.atributos.map((a) => a.valor).filter(Boolean).join(" · ") || "Única"
 

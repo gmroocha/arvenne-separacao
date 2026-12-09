@@ -9,6 +9,21 @@
   pedra, Criança, Outra), cada um com o ícone do editor (`ICONES_TIPO` em `src/components/cadastro/iconesTipo.ts`).
 - Faixas com rolagem lateral (`useSombraRolagem`: chips com `linhas`, localização, filtros, FaixaRolavel): no PC, clicar e arrastar com o mouse rola;
   soltar depois de arrastar não marca o item. Teste no e2e do piercing (gaveteiro).
+
+## Cadastro: fotos por aparência, não por variação (09/12/2026) — só front, sem migration
+
+- **Regra (decisão do Gustavo):** grupos "de aparência" pedem foto: Cor, Pedra, Personalizada, Tamanho da pedra e Criança. Grupos "de medida" não: Tamanho,
+  Comprimento e Espessura. Variações com a mesma aparência (Jaspe·P, M, G) dividem as mesmas 3 fotos: pingente com 7 pedras x P/M/G pede 7 grupos de fotos, não 21.
+  Peça só com medidas (anel só com números) usa as fotos do produto (o interruptor "Uma foto serve para todas" nem aparece). O interruptor continua nos outros casos.
+- **Código:** `ehGrupoDeAparencia`, `chaveAparencia`, `agruparPorAparencia`, `rotuloMedida`, `prefixoComum` em `src/lib/cadastro.ts` (testes em `tests/unidade/cadastroAparencia.test.ts`).
+  `fotosVar` em `FormularioCadastro.tsx` é por chave de aparência; ao salvar, cada variação leva as fotos da sua aparência em `referencias` (repetir entre variações é
+  aceito pelo banco, que só proíbe repetir dentro da mesma variação) e o produto fica com as da 1ª aparência. Ao reabrir, as fotos de cada aparência são as da 1ª variação dela.
+  Trava de produto novo: 3 fotos por aparência ("Faltam fotos de Jaspe (0/3).").
+- **Tela** (`RevisaoVariacoes.tsx`): com aparência E medida, um cartão por aparência (miniatura e n/3, bolinha, nome, código-base em mono, × multiplicador; tocar abre as 3 fotos)
+  e chips de medida embaixo (código final, "× 7" se o multiplicador é próprio, tirada riscada com "Voltar"; tocar abre a gaveta da variação, sem fotos). Só aparência: uma linha por
+  variação como antes. Só medidas: linhas sem fotos.
+- Testes: dois e2e novos em `tests/e2e/cadastro-v3.spec.mjs` (7 pedras x P/M/G; anel só com números).
+
 ## Cadastro: números e tipo de peça na lista (09/12/2026) — migration `20261213120000_cadastro_resumo.sql` aplicada em 09/12/2026
 
 - **Banco:** função `cadastro_resumo()` (jsonb, `security invoker`, `stable`; execute só para `authenticated`) devolve `produtos`, `variantes`, `por_categoria`

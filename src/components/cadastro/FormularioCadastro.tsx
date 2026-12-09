@@ -30,7 +30,7 @@ import { codigoModelo } from "@/lib/codigoBase"
 import { candidatosBling, categoriaDoNome, coresDoBling, multiplicadoresDosIrmaos, type NovoValor, type TipoIrmaos } from "@/lib/irmaosBling"
 import { supabase } from "@/lib/supabase"
 import {
-  atributosParaEnvio, atributosSalvos, CATEGORIAS, codigoJaCadastrado, codigosDerivados, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
+  agruparPorAparencia, atributosParaEnvio, atributosSalvos, chaveAparencia, CATEGORIAS, codigoJaCadastrado, codigosDerivados, entradaPrevia, errosDosCodigosProprios, faltaNaGrade, lerDecimal, mascaraMultiplicador, gradeCorDe, gradeDeVariacoes, gradeVazia, idVariacao,
   linhasDaGrade, nomeGradeDe, podeEditarProduto, podeExcluirProduto, rotuloVariacao, trocarCategoria, useCores, useExcluirCadastro, usePrevia,
   useSalvarCadastro, variaPorPedra, variaPorTamanhoPedra, type Atributo, type Grade, type ProdutoAberto,
 } from "@/lib/cadastro"
@@ -74,11 +74,19 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const somenteVer = !!inicial && !podeEditarProduto(inicial.produto, gestor, eu?.id)
 
   const [fotos, setFotos] = useState<(FotoRef | null)[]>(() => [0, 1, 2].map((i) => (inicial?.referencias[i] ? { url: inicial.referencias[i].url, caminho: inicial.referencias[i].caminho, enviando: false } : null)))
-  // Fotos por variação (3 quadros cada, por idVariacao). Peça com variações tem foto por variação, a não ser que "Uma foto serve para todas"
-  // esteja ligado; produto salvo reabre por variação só se alguma variação tem fotos.
-  const [fotosVar, setFotosVar] = useState<Record<string, (FotoRef | null)[]>>(() =>
-    Object.fromEntries((inicial?.variacoes ?? []).filter((v) => v.referencias?.length).map((v) => [idVariacao(atributosSalvos(v, inicial!.produto)),
-      [0, 1, 2].map((i) => (v.referencias[i] ? { url: inicial!.urls[v.referencias[i]] ?? "", caminho: v.referencias[i], enviando: false } : null))])))
+  // Fotos por APARÊNCIA (3 quadros cada, por chaveAparencia: Cor, Pedra e Personalizada; Tamanho e outras medidas não pedem foto, então Jaspe·P, M e G
+  // dividem as mesmas). Peça com aparência tem foto por aparência, a não ser que "Uma foto serve para todas" esteja ligado; peça só com medidas usa as
+  // fotos do produto. Produto salvo reabre por aparência só se alguma variação tem fotos; as de cada aparência são as da 1ª variação dela.
+  const [fotosVar, setFotosVar] = useState<Record<string, (FotoRef | null)[]>>(() => {
+    const m: Record<string, (FotoRef | null)[]> = {}
+    for (const v of inicial?.variacoes ?? []) {
+      if (!v.referencias?.length) continue
+      const k = chaveAparencia({ atributos: atributosSalvos(v, inicial!.produto) })
+      if (k in m) continue
+      m[k] = [0, 1, 2].map((i) => (v.referencias[i] ? { url: inicial!.urls[v.referencias[i]] ?? "", caminho: v.referencias[i], enviando: false } : null))
+    }
+    return m
+  })
   const [umaFoto, setUmaFoto] = useState(() => !!inicial && !inicial.variacoes.some((v) => v.referencias?.length))
   const [codigo, setCodigo] = useState(inicial?.produto.codigo ?? "")
   const [nome, setNome] = useState(inicial?.produto.nome ?? "")
@@ -119,7 +127,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
   const linhas = useMemo(() => linhasDaGrade(grade, categoria), [grade, categoria])
   const tiradas = useMemo(
-    () => linhasDaGrade({ ...grade, removidas: [] }, categoria).filter((l) => grade.removidas.includes(l.id)).map((l) => ({ id: l.id, rotulo: rotuloVariacao(l) })),
+    () => linhasDaGrade({ ...grade, removidas: [] }, categoria).filter((l) => grade.removidas.includes(l.id)).map((l) => ({ id: l.id, rotulo: rotuloVariacao(l), atributos: l.atributos })),
     [grade, categoria],
   )
   const multNumero = mult.trim() ? lerDecimal(mult) : null
@@ -127,10 +135,11 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const porPedra = variaPorPedra(grade)
   const porTamanhoPedra = variaPorTamanhoPedra(grade)
   const temConfira = (linhas.length > 0 && grade.grupos.length > 0) || tiradas.length > 0
-  const comVariacoes = linhas.some((l) => l.atributos.length > 0)
-  const porVariacao = comVariacoes && !umaFoto // cada variação com as próprias fotos; senão vale a foto do produto
+  const temAparencia = linhas.some((l) => chaveAparencia(l) !== "")
+  const porVariacao = temAparencia && !umaFoto // cada aparência com as próprias fotos; senão (só medidas ou interruptor ligado) vale a foto do produto
+  const aparencias = useMemo(() => agruparPorAparencia(linhas), [linhas])
   const enviando = fotos.some((f) => f?.enviando) || Object.values(fotosVar).some((l) => l.some((f) => f?.enviando))
-  const caminhosDe = (l: (typeof linhas)[number]) => (fotosVar[l.id] ?? []).flatMap((f) => (f?.caminho ? [f.caminho] : []))
+  const caminhosDe = (l: Pick<(typeof linhas)[number], "atributos">) => (fotosVar[chaveAparencia(l)] ?? []).flatMap((f) => (f?.caminho ? [f.caminho] : []))
 
   // Prévia dos códigos (debounce de 350 ms sobre o conteúdo, não sobre o objeto).
   const corpo = JSON.stringify(entradaPrevia(codigo, categoria, linhas))
@@ -303,7 +312,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
     ?? det.erro
     ?? (enviando ? "Enviando as fotos…" : null)
     ?? (editando ? null
-      : porVariacao ? (() => { const l = linhas.find((x) => caminhosDe(x).length < FOTOS_POR_VARIACAO); return l ? `Faltam fotos de ${rotuloVariacao(l)} (${caminhosDe(l).length}/${FOTOS_POR_VARIACAO}).` : null })()
+      : porVariacao ? (() => { const g = aparencias.find((x) => caminhosDe(x.linhas[0]).length < FOTOS_POR_VARIACAO); return g ? `Faltam fotos de ${g.rotulo} (${caminhosDe(g.linhas[0]).length}/${FOTOS_POR_VARIACAO}).` : null })()
       : fotos.some((f) => f?.caminho) ? null : "Tire ao menos uma foto.")
     ?? (previa.isError ? "Não consegui montar os códigos das variações. Confira a internet." : null)
     ?? (!previaPronta ? "Montando os códigos das variações…" : null)
@@ -349,7 +358,8 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
           detalhes: det.variantes[i],
           referencias: porVariacao ? caminhosDe(l) : [],
         })),
-        // Por variação, o produto fica com as fotos da 1ª variação (miniatura da lista e fila da foto de IA); senão, com as próprias.
+        // Por aparência, cada variação leva as fotos da sua aparência (repetidas entre os tamanhos; o banco só proíbe repetir dentro da mesma variação)
+        // e o produto fica com as da 1ª aparência (miniatura da lista e fila da foto de IA); senão, com as próprias.
         referencias: porVariacao ? caminhosDe(linhas[0]) : fotos.flatMap((f) => (f?.caminho ? [f.caminho] : [])),
       },
       {
@@ -413,7 +423,7 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
             <>
               <Separator />
               <RevisaoVariacoes linhas={linhas} codigoDe={previa.codigoDe} codigosProprios={codigosProprios} codigosDerivados={derivados} aoMudarCodigo={mudarCodigoProprio} errosCodigo={errosCodigo} multiplicador={mult} proprios={proprios} aoMudarProprio={mudarProprio} aoTirar={tirarLinha} tiradas={tiradas} aoVoltar={voltarLinha}
-                produtoId={id} fotosVar={fotosVar} aoMudarFotos={mudarFotosVar} umaFoto={umaFoto} aoMudarUmaFoto={setUmaFoto} />
+                produtoId={id} fotosVar={fotosVar} aoMudarFotos={mudarFotosVar} umaFoto={umaFoto} aoMudarUmaFoto={setUmaFoto} cores={cores.data ?? []} />
             </>
           )}
         </Secao>

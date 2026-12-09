@@ -779,7 +779,7 @@ test("irmãos no Bling: modelo 32T2-07 (lote 32T2), marcar quais são da peça e
   await expect(codigo(page)).toHaveValue("32T2-07")
   const grupo = page.getByRole("group", { name: "Variação Pedra" })
   await expect(grupo).toContainText("Pedra (2)")
-  const linha = (n) => page.getByRole("button", { name: new RegExp(`^${n}`) })
+  const linha = (n) => page.getByRole("button", { name: new RegExp(`^${n}(?! ·)`) })
   await expect(linha("Jade")).toContainText("32T2-07J")
   await expect(linha("Quartzo rosa")).toContainText("32T2-07Q")
   expect(sim.bloqueadas).toEqual([])
@@ -849,7 +849,7 @@ test("irmãos no Bling: pedra no meio do nome com tamanho no fim vira o grupo Pe
   await expect(page.getByText("Informe o código.")).toHaveCount(0)
   // Multiplicador do Bling: 9,4 no produto e 7 na Sodalita (preço diferente).
   await expect(page.getByLabel("Multiplicador", { exact: true })).toHaveValue("9,4")
-  const linha = (n) => page.getByRole("button", { name: new RegExp(`^${n}`) })
+  const linha = (n) => page.getByRole("button", { name: new RegExp(`^${n}(?! ·)`) })
   await expect(linha("Jaspe")).toContainText("32T2-07J")
   await expect(linha("Sodalita")).toContainText("× 7")
   await expect(linha("Amazonita")).toContainText("× 9,4")
@@ -906,26 +906,26 @@ test("irmãos no Bling: pedra fora da lista vira pedra nova no diálogo e o cód
   await sim.banco.query(`insert into bling_produtos (codigo, codigo_original, nome, preco, situacao, id_bling) values
     ('32T2-07J', '32T2-07J', 'Pingente ponta pedra natural jaspe p', 9.4, 'A', '35'),
     ('32T2-07S', '32T2-07S', 'Pingente ponta pedra natural sodalita p', 9.4, 'A', '37'),
-    ('32T2-07T', '32T2-07T', 'Pingente ponta pedra natural turmalina p', 9.4, 'A', '38'),
+    ('32T2-07T', '32T2-07T', 'Pingente ponta pedra natural cianita p', 9.4, 'A', '38'),
     ('32T2-07TQ', '32T2-07TQ', 'PINGENTE PONTA DE PEDRA NATURAL TURQUESA', 9.4, 'A', '39')`)
   await codigo(page).fill("32t2-07j")
   await codigo(page).press("Enter")
   const card = page.getByRole("group", { name: "O Bling tem outros códigos deste modelo" })
   await expect(card).toBeVisible()
-  // "de pedra" no nome da Turquesa não atrapalha: os três vêm marcados. Tirar a Turquesa (também fora da lista) deixa só a Turmalina a confirmar.
+  // "de pedra" no nome da Turquesa não atrapalha: os três vêm marcados. Tirar a Turquesa (também fora da lista) deixa só a Cianita a confirmar (a Turmalina já está na lista desde 09/12/2026).
   for (const c of ["32T2-07J", "32T2-07S", "32T2-07T", "32T2-07TQ"]) await expect(card.getByRole("checkbox", { name: `${c} é desta peça` })).toBeChecked()
   await card.getByRole("checkbox", { name: "32T2-07TQ é desta peça" }).click()
   await expect(card.getByRole("combobox", { name: "Essas variações são de" })).toHaveText("Pedra") // a maioria é da lista: Pedra já vem sugerida
   await card.getByRole("button", { name: "Criar 3 variações de Pedra" }).click()
-  const novo = page.getByRole("dialog", { name: "Turmalina não está na lista de pedras. Adicionar como pedra nova?" })
+  const novo = page.getByRole("dialog", { name: "Cianita não está na lista de pedras. Adicionar como pedra nova?" })
   await expect(novo).toBeVisible()
-  await expect(novo.getByRole("textbox").first()).toHaveValue("Turmalina")
-  await cap(page, "irmaos-pedra-nova-turmalina", info)
+  await expect(novo.getByRole("textbox").first()).toHaveValue("Cianita")
+  await cap(page, "irmaos-pedra-nova", info)
   await novo.getByRole("button", { name: "Adicionar e criar" }).click()
   const grupo = page.getByRole("group", { name: "Variação Pedra" })
   await expect(grupo).toContainText("Pedra (3)")
-  const linha = (n) => page.getByRole("button", { name: new RegExp(`^${n}`) })
-  await expect(linha("Turmalina")).toContainText("32T2-07T")
+  const linha = (n) => page.getByRole("button", { name: new RegExp(`^${n}(?! ·)`) })
+  await expect(linha("Cianita")).toContainText("32T2-07T")
   await expect(linha("Jaspe")).toContainText("32T2-07J")
 
   // Somar Tamanho: o código do irmão continua na frente (32T2-07J-P), não o montado 32T2-07-J-P.
@@ -933,18 +933,20 @@ test("irmãos no Bling: pedra fora da lista vira pedra nova no diálogo e o cód
   await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho Medida/ }).click()
   await gaveta(page, "Tamanho").getByRole("button", { name: "P", exact: true }).click()
   await gaveta(page, "Tamanho").getByRole("button", { name: "Pronto (1)" }).click()
-  await expect(linha("Jaspe")).toContainText("32T2-07J-P")
-  await expect(linha("Turmalina")).toContainText("32T2-07T-P")
-  await expect(linha("Sodalita")).toContainText("32T2-07S-P")
-  await expect(linha("Jaspe")).not.toContainText("32T2-07-J-P")
+  // Com Tamanho, a Confira vira um cartão por pedra com o chip de cada tamanho (o código final fica no chip).
+  const chip = (n) => page.getByRole("button", { name: `${n} · P`, exact: true })
+  await expect(chip("Jaspe")).toContainText("32T2-07J-P")
+  await expect(chip("Cianita")).toContainText("32T2-07T-P")
+  await expect(chip("Sodalita")).toContainText("32T2-07S-P")
+  await expect(chip("Jaspe")).not.toContainText("32T2-07-J-P")
   await page.getByLabel("Nome", { exact: true }).fill("Pingente Ponta")
   await umaFotoDoProduto(page)
   await page.getByRole("button", { name: "Salvar produto" }).click()
   await expect(toast(page, "32T2-07 salvo")).toBeVisible({ timeout: 15_000 })
   const lidas = (await sim.banco.query("select codigo, codigo_proprio from cadastro_variacoes where excluido_em is null order by codigo")).rows
   expect(lidas).toEqual([{ codigo: "32T2-07J-P", codigo_proprio: true }, { codigo: "32T2-07S-P", codigo_proprio: true }, { codigo: "32T2-07T-P", codigo_proprio: true }])
-  const pedra = (await sim.banco.query("select nome, pedra from cadastro_cores where nome = 'Turmalina'")).rows
-  expect(pedra).toEqual([{ nome: "Turmalina", pedra: true }]) // entrou na lista ao salvar
+  const pedra = (await sim.banco.query("select nome, pedra from cadastro_cores where nome = 'Cianita'")).rows
+  expect(pedra).toEqual([{ nome: "Cianita", pedra: true }]) // entrou na lista ao salvar
   expect(sim.bloqueadas).toEqual([])
 })
 
@@ -1060,4 +1062,97 @@ test("uma foto serve para todas: o produto salvo assim reabre com o interruptor 
   await page.getByRole("button", { name: "Abrir FV-2" }).click()
   await expect(page.getByRole("switch", { name: "Uma foto serve para todas" })).toBeChecked()
   await expect(page.getByRole("button", { name: "Abrir foto 1" })).toBeVisible()
+})
+
+// Fotos por aparência (09/12/2026): Tamanho não muda a aparência. Pingente com 7 pedras x P/M/G pede 7 grupos de fotos (não 21) e cada variação
+// salva as fotos da sua pedra; anel só com números usa as fotos do produto.
+test("pingente 7 pedras x P/M/G: 7 grupos de fotos, salvas repetidas por tamanho", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(300_000)
+  await abrirNovo(page, context, baseURL)
+  await codigo(page).fill("pg-7")
+  await page.getByLabel("Nome", { exact: true }).fill("Pingente Sete Pedras")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("6,4")
+  await tipo(page, "Pingente")
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Pedra/ }).click()
+  const gp = gaveta(page, "Pedras")
+  const pedras = ["Jaspe", "Apatita", "Quartzo rosa", "Ônix", "Ametista", "Jade", "Sodalita"]
+  for (const n of pedras) await gp.getByRole("button", { name: n, exact: true }).click()
+  await gp.getByRole("button", { name: `Pronto (${pedras.length})` }).click()
+  await page.getByRole("button", { name: "Adicionar outra variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho Medida/ }).click()
+  const gt = gaveta(page, "Tamanho")
+  for (const t of ["P", "M", "G"]) await gt.getByRole("button", { name: t, exact: true }).click()
+  await gt.getByRole("button", { name: "Pronto (3)" }).click()
+  await expect(page.getByRole("heading", { name: /Variações \(\d+\)/ })).toContainText("(21)")
+  const salvarBtn = page.getByRole("button", { name: "Salvar produto" })
+  // Um cabeçalho de fotos por pedra (7), não por variação (21).
+  const cab = (n) => page.getByRole("button", { name: new RegExp(`^${n}(?! ·)`) })
+  await expect(page.getByLabel("0 de 3 fotos")).toHaveCount(7)
+  await expect(page.getByText("Faltam fotos de Jaspe (0/3).")).toBeVisible()
+  await page.getByRole("heading", { name: /Variações \(\d+\)/ }).scrollIntoViewIfNeeded()
+  await cap(page, "confira-7-pedras", info, { fullPage: true })
+
+  for (const [i, n] of pedras.entries()) {
+    await cab(n).click()
+    const g = gaveta(page, n)
+    await g.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(i * 3 + 1), fotoDeTeste(i * 3 + 2), fotoDeTeste(i * 3 + 3)])
+    await expect(g.getByText(`Fotos de ${n} (3/3)`)).toBeVisible({ timeout: 15_000 })
+    await expect(g.getByRole("status", { name: /Enviando/ })).toHaveCount(0, { timeout: 60_000 })
+    await g.getByRole("button", { name: "Pronto", exact: true }).click()
+    if (i < pedras.length - 1) await expect(salvarBtn).toBeDisabled()
+  }
+  await expect(page.getByLabel("3 de 3 fotos")).toHaveCount(7)
+  await expect(salvarBtn).toBeEnabled()
+  await page.getByRole("heading", { name: /Variações \(\d+\)/ }).scrollIntoViewIfNeeded()
+  await cap(page, "confira-7-pedras-prontas", info, { fullPage: true })
+
+  // A gaveta de uma medida não tem fotos (só código, multiplicador e tirar).
+  await page.getByRole("button", { name: "Jaspe · P", exact: true }).click()
+  await expect(page.getByText(/Fotos desta variação/)).toHaveCount(0)
+  await expect(page.getByLabel("Multiplicador desta variação")).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await salvarBtn.click()
+  await expect(toast(page, "PG-7 salvo")).toBeVisible({ timeout: 15_000 })
+  const vars = (await sim.banco.query("select codigo, atributos, referencias from cadastro_variacoes where excluido_em is null order by ordem")).rows
+  expect(vars).toHaveLength(21)
+  expect(vars.every((v) => v.referencias.length === 3)).toBe(true)
+  const porPedra = new Map()
+  for (const v of vars) { const k = JSON.stringify(v.referencias); porPedra.set(k, (porPedra.get(k) ?? 0) + 1) }
+  expect([...porPedra.values()]).toEqual([3, 3, 3, 3, 3, 3, 3]) // as 3 fotos se repetem nos 3 tamanhos; 7 conjuntos diferentes
+  expect((await sim.one("select count(*)::int n from cadastro_fotos where excluido_em is null and tipo='referencia'")).n).toBe(3) // o produto fica com as da 1ª pedra
+
+  // Reabre: cada pedra mostra 3/3 (as fotos da 1ª variação dela).
+  await page.getByRole("button", { name: "Abrir PG-7" }).click()
+  await expect(page.getByLabel("3 de 3 fotos")).toHaveCount(7)
+  expect(sim.bloqueadas).toEqual([])
+})
+
+test("anel só com números: sem fotos por variação, vale a foto do produto", async ({ page, context, baseURL }, info) => {
+  test.setTimeout(90_000)
+  await abrirNovo(page, context, baseURL)
+  await codigo(page).fill("an-so")
+  await page.getByLabel("Nome", { exact: true }).fill("Anel Só Números")
+  await page.getByLabel("Multiplicador", { exact: true }).fill("2")
+  await tipo(page, "Anel")
+  await page.getByRole("button", { name: "Adicionar variação" }).click()
+  await gaveta(page, "Que variação?").getByRole("button", { name: /^Tamanho Medida/ }).click()
+  const gt = gaveta(page, "Tamanho")
+  for (const t of ["N°14", "N°16", "N°18"]) await gt.getByRole("button", { name: t, exact: true }).click()
+  await gt.getByRole("button", { name: "Pronto (3)" }).click()
+  await expect(page.getByRole("heading", { name: /Variações \(\d+\)/ })).toContainText("(3)")
+  await expect(page.getByRole("switch", { name: "Uma foto serve para todas" })).toHaveCount(0)
+  await expect(page.getByLabel(/de 3 fotos/)).toHaveCount(0)
+  await page.getByRole("heading", { name: /Variações \(\d+\)/ }).scrollIntoViewIfNeeded()
+  await cap(page, "confira-anel-so-numeros", info, { fullPage: true })
+  const salvarBtn = page.getByRole("button", { name: "Salvar produto" })
+  await expect(page.getByText("Tire ao menos uma foto.")).toBeVisible()
+  await expect(salvarBtn).toBeDisabled()
+  await page.getByLabel("Escolher fotos da galeria").setInputFiles([fotoDeTeste(1)])
+  await expect(salvarBtn).toBeEnabled()
+  await salvarBtn.click()
+  await expect(toast(page, "AN-SO salvo")).toBeVisible({ timeout: 15_000 })
+  expect((await sim.banco.query("select referencias from cadastro_variacoes where excluido_em is null")).rows.every((v) => v.referencias.length === 0)).toBe(true)
+  expect((await sim.one("select count(*)::int n from cadastro_fotos where tipo = 'referencia'")).n).toBe(1)
 })
