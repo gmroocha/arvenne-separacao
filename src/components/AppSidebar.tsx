@@ -44,7 +44,7 @@ export default function AppSidebar() {
       icone: Truck,
       ativo: pathname === "/" || pathname.startsWith("/pedidos/"),
       // Vermelho: pedidos atrasados. Sem atrasados, laranja: pedidos já postados esperando a mensagem de rastreio.
-      badge: contagens?.atrasados || semRastreio?.length,
+      badge: contagens?.atrasados || semRastreio,
       alerta: contagens?.atrasados ? "vermelho" : "laranja",
     },
     { gestor: true, to: "/concluidos", nome: "Concluídos", icone: CheckCheck, ativo: pathname === "/concluidos" },

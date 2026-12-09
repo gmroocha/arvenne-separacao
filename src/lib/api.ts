@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { supabase, chamarFuncao } from "@/lib/supabase"
@@ -8,6 +8,7 @@ import { juntarLidos, lerLinkCarrinho, type LidoCarrinho } from "@/lib/carrinho"
 import { sincronizarEmPartes, type RespostaSync } from "@/lib/sincronizar"
 import { itemDoSite } from "@/lib/itens"
 import { intervaloListas } from "@/lib/tempoReal"
+import { consultaLimitada } from "@/lib/consultaLimitada"
 import { agendarAtualizacaoOperacional } from "@/lib/atualizacaoOperacional"
 import { gravarPeca } from "@/lib/gravarPeca"
 import { enfileirarMarca, type Destino, type RespostaLote } from "@/lib/lotePecas"
@@ -80,20 +81,22 @@ export function usePedidosExpedicao(busca = "") {
   })
 }
 
-// Pedidos do WhatsApp já postados que esperam a mensagem de rastreio (etapa "Enviar rastreio").
+// Quantos pedidos do WhatsApp já postados esperam a mensagem de rastreio (etapa "Enviar rastreio"): selo da barra lateral.
+// Só a contagem direto da tabela (a RLS esconde o que a pessoa não vê): a view da operação calcula acerto, regras e
+// termômetro de cada pedido e era lida a cada aviso do tempo real só para contar.
 export function usePendentesRastreio() {
   return useQuery({
     queryKey: ["pedidos", "rastreio"],
     refetchInterval: intervaloListas,
     queryFn: async ({ signal }) => {
-      const { data, error } = await supabase
-        .from("v_pedidos_operacao")
-        .select("*")
-        .eq("pendente_rastreio", true)
-        .order("status_desde", { ascending: true })
-        .limit(100).abortSignal(signal)
+      const { count, error } = await supabase
+        .from("pedidos")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "enviar_rastreio")
+        .neq("origem", "shopify")
+        .abortSignal(signal)
       if (error) throw error
-      return data as PedidoOperacao[]
+      return count ?? 0
     },
   })
 }
@@ -144,17 +147,26 @@ export function useConcluidos(busca: string) {
   })
 }
 
-// Contagens da barra lateral: vendas em aberto e pedidos da expedição atrasados.
+// Contagens da barra lateral: vendas em aberto e pedidos da expedição atrasados. No máximo uma leitura a cada 15 s por
+// aparelho (toda gravação de pedido invalida a lista; o selo se atualiza no fim do prazo).
 export function useContagens() {
-  return useQuery({
-    queryKey: ["pedidos", "contagem"],
-    refetchInterval: intervaloListas,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("contagens_pedidos")
-      if (error) throw error
-      return data as { emAberto: number; atrasados: number }
-    },
-  })
+  const qc = useQueryClient()
+  const chave = ["pedidos", "contagem"]
+  const limitada = useMemo(
+    () => consultaLimitada(
+      15_000,
+      async () => {
+        const { data, error } = await supabase.rpc("contagens_pedidos")
+        if (error) throw error
+        return data as { emAberto: number; atrasados: number }
+      },
+      () => qc.getQueryData<{ emAberto: number; atrasados: number }>(chave),
+      () => { void qc.invalidateQueries({ queryKey: chave }) },
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [qc],
+  )
+  return useQuery({ queryKey: chave, refetchInterval: intervaloListas, queryFn: limitada })
 }
 
 // Pedidos da expedição (ainda não enviados) para "Somar a um pedido": por número ou nome da cliente.
@@ -320,19 +332,27 @@ export function useRepetidas(selecao: string[] | null = null, habilitado = true,
 }
 
 // Contagem das peças em vários pedidos, só para o selo da barra lateral (não carrega as linhas).
+// No máximo uma leitura a cada 30 s por aparelho (mesmo limitador do selo de pedidos).
 export function useContagemRepetidas() {
-  return useQuery({
-    queryKey: ["repetidas", "contagem"],
-    // Selo da barra lateral: a view é pesada (~100 ms); não precisa voltar a cada peça marcada.
-    staleTime: 60_000,
-    refetchInterval: 120_000,
-    queryFn: async () => {
-      // Só a contagem (função leve): a view completa calcula o prazo de cada peça.
-      const { data, error } = await supabase.rpc("contagem_repetidas")
-      if (error) throw error
-      return data ?? 0
-    },
-  })
+  const qc = useQueryClient()
+  const chave = ["repetidas", "contagem"]
+  const limitada = useMemo(
+    () => consultaLimitada(
+      30_000,
+      async () => {
+        // Só a contagem (função leve): a view completa calcula o prazo de cada peça.
+        const { data, error } = await supabase.rpc("contagem_repetidas")
+        if (error) throw error
+        return data ?? 0
+      },
+      () => qc.getQueryData<number>(chave),
+      () => { void qc.invalidateQueries({ queryKey: chave }) },
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [qc],
+  )
+  // Selo da barra lateral: não precisa voltar a cada peça marcada.
+  return useQuery({ queryKey: chave, staleTime: 60_000, refetchInterval: intervaloListas, queryFn: limitada })
 }
 
 // V33: o Clube mostrava só as 30 mais recentes, sem como ver as outras. "limite" cresce com "Carregar mais".

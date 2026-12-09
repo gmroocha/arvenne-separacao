@@ -11,6 +11,7 @@
 // Regras: falha NUNCA mexe na tabela (só anota o erro); nada é apagado (produto que sumiu ganha `sumiu_em`); se a lista não couber
 // no tempo da função (~150 s), grava o que leu, guarda a página em que parou e a próxima chamada continua dali.
 
+import { soAlteradas } from "./diferenca.ts"
 import { BLING_API, ErroBling, limparCodigo, traduzirErro, type FetchFn } from "./bling.ts"
 
 export const VALIDADE_COPIA = 2 * 60 * 60_000 // a tela só confia na cópia do Bling se foi sincronizada há menos que isso
@@ -27,11 +28,18 @@ const dormir: Esperar = (ms) => new Promise((r) => setTimeout(r, ms))
 export type LinhaBling = { codigo: string; codigo_original: string; nome: string; preco: number; situacao: string; id_bling: string; atualizado_em: string; sumiu_em: null }
 export type EstadoSincronizacao = { pagina_proxima: number; ciclo_inicio: string | null; ciclo_total: number }
 export type AtualizacaoSincronizacao = Partial<EstadoSincronizacao> & { ultima_em?: string; total?: number; duracao_ms?: number; erro?: string | null }
+export type ExistenteBling = { codigo: string; codigo_original: string; nome: string; preco: number | string; situacao: string; id_bling: string; sumiu_em: string | null }
+const CAMPOS_BLING = ["codigo_original", "nome", "preco", "situacao", "id_bling"] as const
 // O que a sincronização precisa do banco (a Edge liga isto ao Supabase com service_role; os testes usam um de mentira).
+// Ciclo de uma passada só (o normal): lê o que existe UMA vez e grava só o que é novo ou mudou; quem saiu recebe sumiu_em pelo código.
+// Ciclo em partes (a lista não coube no tempo da função): cada parte grava tudo com o carimbo `atualizado_em` do ciclo e o fim marca
+// sumiu_em de quem ficou sem o carimbo (`marcarSumidosAntesDe`), porque as linhas iguais das partes anteriores não seriam vistas de outro jeito.
 export type BancoBling = {
   lerEstado(): Promise<EstadoSincronizacao>
+  lerExistentes(): Promise<ExistenteBling[]>
   gravarLote(linhas: LinhaBling[]): Promise<void>
-  marcarSumidos(antesDe: string): Promise<void>
+  marcarSumidos(codigos: string[], quando: string): Promise<void>
+  marcarSumidosAntesDe(antesDe: string): Promise<void>
   gravarSincronizacao(s: AtualizacaoSincronizacao): Promise<void>
 }
 export type Resultado = { completo: boolean; total: number; pagina_proxima: number; paginas: number }
@@ -106,13 +114,30 @@ export async function sincronizarProdutos(
   }
 
   const linhas = [...unicos.values()]
-  for (let i = 0; i < linhas.length; i += LOTE_GRAVACAO) await banco.gravarLote(linhas.slice(i, i + LOTE_GRAVACAO))
+  // Passada única e completa = diferencial. Parte de um ciclo em partes = grava tudo com o carimbo do ciclo (modo antigo).
+  const diferencial = completo && !continua
+  let gravar = linhas
+  let existentes = new Map<string, ExistenteBling>()
+  if (diferencial) {
+    try {
+      existentes = new Map((await banco.lerExistentes()).map((e) => [e.codigo, e]))
+    } catch (e) {
+      await banco.gravarSincronizacao({ erro: (e instanceof Error ? e.message : String(e)).slice(0, 300) })
+      throw e
+    }
+    gravar = soAlteradas(linhas, (l) => existentes.get(l.codigo), CAMPOS_BLING, (e) => e.sumiu_em !== null)
+  }
+  for (let i = 0; i < gravar.length; i += LOTE_GRAVACAO) await banco.gravarLote(gravar.slice(i, i + LOTE_GRAVACAO))
   jaGravados += linhas.length // (código repetido entre as partes pode contar duas vezes; o total final vem do que ficou na tabela)
   if (!completo) {
     await banco.gravarSincronizacao({ pagina_proxima: pagina, ciclo_inicio: inicio, ciclo_total: jaGravados, erro: null })
     return { completo: false, total: jaGravados, pagina_proxima: pagina, paginas }
   }
-  await banco.marcarSumidos(inicio) // quem não foi atualizado neste ciclo saiu do Bling: sumiu_em, nunca delete
+  // Quem não veio neste ciclo saiu do Bling: sumiu_em, nunca delete.
+  if (diferencial) {
+    const sumiram = [...existentes.values()].filter((e) => e.sumiu_em === null && !unicos.has(e.codigo)).map((e) => e.codigo)
+    if (sumiram.length) await banco.marcarSumidos(sumiram, inicio)
+  } else await banco.marcarSumidosAntesDe(inicio)
   await banco.gravarSincronizacao({ ultima_em: new Date(agora()).toISOString(), total: jaGravados, duracao_ms: Math.max(0, agora() - new Date(inicio).getTime()), erro: null, pagina_proxima: 1, ciclo_inicio: null, ciclo_total: 0 })
   return { completo: true, total: jaGravados, pagina_proxima: 1, paginas }
 }

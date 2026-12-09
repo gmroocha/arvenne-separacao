@@ -31,7 +31,9 @@ function bancoDeMentira(estadoInicial: Partial<EstadoSincronizacao> = {}) {
   const banco: BancoBling = {
     lerEstado: async () => ({ pagina_proxima: sinc.pagina_proxima as number, ciclo_inicio: sinc.ciclo_inicio as string | null, ciclo_total: sinc.ciclo_total as number }),
     gravarLote: async (l) => { lotes.push(l.length); for (const x of l) linhas.set(x.codigo, x) },
-    marcarSumidos: async (antesDe) => { for (const l of linhas.values()) if (l.sumiu_em === null && l.atualizado_em < antesDe) l.sumiu_em = "sumiu" },
+    lerExistentes: async () => [...linhas.values()].map((l) => ({ ...l })),
+    marcarSumidos: async (codigos) => { for (const c of codigos) { const l = linhas.get(c); if (l && l.sumiu_em === null) l.sumiu_em = "sumiu" } },
+    marcarSumidosAntesDe: async (antesDe) => { for (const l of linhas.values()) if (l.sumiu_em === null && l.atualizado_em < antesDe) l.sumiu_em = "sumiu" },
     gravarSincronizacao: async (s) => { Object.assign(sinc, s) },
   }
   return { banco, linhas, sinc, lotes }
@@ -145,4 +147,35 @@ test("sincronizar em partes: ciclo parado há mais de 6 h recomeça da página 1
   await sincronizarProdutos(a.f, "t", banco, { esperar: nada, limite: 3, agora: agora("2026-12-12T10:00:00Z"), intervaloMs: 0 })
   expect(a.chamadas[0].pagina).toBe(1)
   expect(sinc.total).toBe(5)
+})
+
+test("sincronizar só grava o que mudou: rodada igual não grava nada; preço novo, produto novo e volta de sumido gravam só esses", async () => {
+  const { banco, linhas, lotes } = bancoDeMentira()
+  const catalogo = cat(6)
+  await sincronizarProdutos(bling(catalogo, 100).f, "t", banco, { esperar: nada, agora: agora("2026-12-12T10:00:00Z") })
+  expect(lotes).toEqual([6]) // primeira vez: tudo é novo
+  // Igual: zero gravação (e o preço do banco pode vir como texto "5.00").
+  lotes.length = 0
+  linhas.get("AB001")!.preco = "5.00" as unknown as number
+  await sincronizarProdutos(bling(catalogo, 100).f, "t", banco, { esperar: nada, agora: agora("2026-12-12T10:30:00Z") })
+  expect(lotes).toEqual([])
+  expect(linhas.get("AB001")!.atualizado_em).toBe("2026-12-12T10:00:00.000Z") // não foi regravada
+  // Um preço mudou, um é novo, um estava sumido e voltou, um saiu do Bling.
+  linhas.get("AB004")!.sumiu_em = "sumiu"
+  const nova = catalogo.filter((p) => p.codigo !== "ab006").map((p) => (p.codigo === "ab002" ? { ...p, preco: 99 } : p)).concat({ codigo: "ab007", nome: "Novo", preco: 3 })
+  await sincronizarProdutos(bling(nova, 100).f, "t", banco, { esperar: nada, agora: agora("2026-12-12T11:00:00Z") })
+  expect(lotes).toEqual([3]) // AB002 (preço), AB004 (voltou), AB007 (novo)
+  expect(linhas.get("AB002")!.preco).toBe(99)
+  expect(linhas.get("AB004")!.sumiu_em).toBeNull()
+  expect(linhas.get("AB007")).toBeTruthy()
+  expect(linhas.get("AB006")!.sumiu_em).toBe("sumiu") // saiu: só marca, nunca apaga
+  expect(linhas.get("AB001")!.sumiu_em).toBeNull()
+})
+
+test("sincronizar: falha ao ler o que já existe não grava nada e anota o erro", async () => {
+  const { banco, linhas, sinc } = bancoDeMentira()
+  banco.lerExistentes = async () => { throw new Error("banco fora") }
+  await expect(sincronizarProdutos(bling(cat(3), 100).f, "t", banco, { esperar: nada })).rejects.toThrow("banco fora")
+  expect(linhas.size).toBe(0)
+  expect(sinc.erro).toBe("banco fora")
 })

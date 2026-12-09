@@ -7,6 +7,7 @@
 // A Shopify é a fonte; o Supabase guarda uma cópia para a busca ser instantânea.
 
 import { admin, cors, exigirEquipe, json } from "../_shared/http.ts";
+import { soAlteradas } from "../_shared/diferenca.ts";
 import { consulta } from "../_shared/shopify.ts";
 
 const CAMPOS = `
@@ -78,12 +79,42 @@ export async function completarVariantes(p: Produto, limite = Date.now() + 90_00
   }
 }
 
-async function gravar(linhas: ReturnType<typeof linha>[]) {
+const CAMPOS_COMPARADOS = ["produto_id", "sku", "produto", "variante", "preco", "vende_sem_estoque", "foto_url", "status"] as const;
+type Existente = { variant_id: number } & Record<(typeof CAMPOS_COMPARADOS)[number], unknown>;
+
+// Só grava o que é novo ou mudou (uma leitura por lote, pela chave): regravar o catálogo inteiro a cada sincronização
+// gerava milhares de versões de linha à toa. `atualizado_em` passa a ser "quando a variante mudou de verdade".
+async function gravar(linhas: ReturnType<typeof linha>[], vistos?: Set<number>) {
   const db = admin();
   for (let i = 0; i < linhas.length; i += 500) {
-    const { error } = await db.from("catalogo_site").upsert(linhas.slice(i, i + 500), { onConflict: "variant_id" });
+    const lote = linhas.slice(i, i + 500);
+    for (const l of lote) vistos?.add(l.variant_id);
+    const { data, error: erroLeitura } = await db.from("catalogo_site")
+      .select(`variant_id, ${CAMPOS_COMPARADOS.join(", ")}`).in("variant_id", lote.map((l) => l.variant_id));
+    if (erroLeitura) throw new Error(erroLeitura.message);
+    const existentes = new Map(((data ?? []) as unknown as Existente[]).map((e) => [e.variant_id, e]));
+    const mudadas = soAlteradas(lote, (l) => existentes.get(l.variant_id), CAMPOS_COMPARADOS);
+    if (!mudadas.length) continue;
+    const { error } = await db.from("catalogo_site").upsert(mudadas, { onConflict: "variant_id" });
     if (error) throw new Error(error.message);
   }
+}
+
+// Sincronização completa: o que está no cache e não veio da Shopify não existe mais lá. Sai do cache (só desta cópia).
+async function apagarOQueSumiu(vistos: Set<number>): Promise<number> {
+  const db = admin();
+  const sumiram: number[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await db.from("catalogo_site").select("variant_id").order("variant_id").range(de, de + 999);
+    if (error) throw new Error(error.message);
+    for (const r of (data ?? []) as { variant_id: number }[]) if (!vistos.has(r.variant_id)) sumiram.push(r.variant_id);
+    if ((data ?? []).length < 1000) break;
+  }
+  for (let i = 0; i < sumiram.length; i += 200) {
+    const { error } = await db.from("catalogo_site").delete().in("variant_id", sumiram.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+  }
+  return sumiram.length;
 }
 
 Deno.serve(async (req) => {
@@ -138,6 +169,7 @@ Deno.serve(async (req) => {
         { consulta: `updated_at:>='${dataDesde}'`, produtos: true },
       ];
     let total = 0;
+    const vistos = new Set<number>();
     for (const f of filtros) {
       let cursor: string | null = null;
       const cursores = new Set<string>();
@@ -183,7 +215,7 @@ Deno.serve(async (req) => {
           pagina = data.productVariants.pageInfo;
         }
         const linhas = variantes.map((n) => linha(n, agora));
-        await gravar(linhas);
+        await gravar(linhas, vistos);
         total += linhas.length;
         if (pagina.hasNextPage && (!pagina.endCursor || cursores.has(pagina.endCursor))) {
           throw new Error("A paginação do catálogo não avançou. Tente atualizar novamente.");
@@ -196,9 +228,7 @@ Deno.serve(async (req) => {
     // Sincronização completa e sem erro: o que não foi tocado não existe mais na Shopify.
     let removidas = 0;
     if (completo) {
-      const { data: apagadas, error } = await admin().from("catalogo_site").delete().lt("atualizado_em", agora).select("variant_id");
-      if (error) throw new Error(error.message);
-      removidas = apagadas?.length ?? 0;
+      removidas = await apagarOQueSumiu(vistos);
     }
     // V23: marca até onde o catálogo inteiro está em dia (início desta leitura), só depois de ler todas
     // as páginas. Leitura avulsa de variantes do carrinho não mexe nesse marcador.

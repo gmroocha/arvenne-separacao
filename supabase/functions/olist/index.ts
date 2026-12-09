@@ -12,7 +12,7 @@
 
 import { admin, comoUsuario, cors, json } from "../_shared/http.ts"
 import { ErroOlist, normalizar, type FetchFn } from "../_shared/olist.ts"
-import { conferirComTabela, sincronizarCatalogo, type BancoOlist } from "../_shared/olist-tabela.ts"
+import { conferirComTabela, sincronizarCatalogo, type BancoOlist, type ExistenteOlist } from "../_shared/olist-tabela.ts"
 
 const f: FetchFn = (url, init) => fetch(url, init)
 export const MAX_CODIGOS = 100
@@ -22,8 +22,19 @@ function bancoOlist(): BancoOlist {
   const sb = admin()
   const ok = (r: { error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message) }
   return {
+    lerExistentes: async () => {
+      const todas: ExistenteOlist[] = []
+      for (let de = 0; ; de += 1000) {
+        const r = await sb.from("olist_produtos").select("codigo, codigo_original, nome, situacao, tipo, id_olist, sumiu_em").order("codigo").range(de, de + 999)
+        if (r.error) throw new Error(r.error.message)
+        todas.push(...(r.data as ExistenteOlist[]))
+        if (r.data.length < 1000) return todas
+      }
+    },
     gravarLote: async (linhas) => ok(await sb.from("olist_produtos").upsert(linhas, { onConflict: "codigo" })),
-    marcarSumidos: async (antesDe) => ok(await sb.from("olist_produtos").update({ sumiu_em: new Date().toISOString() }).is("sumiu_em", null).lt("atualizado_em", antesDe)),
+    marcarSumidos: async (codigos, quando) => {
+      for (let i = 0; i < codigos.length; i += 200) ok(await sb.from("olist_produtos").update({ sumiu_em: quando }).is("sumiu_em", null).in("codigo", codigos.slice(i, i + 200)))
+    },
     gravarSincronizacao: async (s) => ok(await sb.from("olist_sincronizacao").update(s).eq("id", true)),
   }
 }

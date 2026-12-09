@@ -2,6 +2,7 @@
 // Deixa a conferência do cadastro instantânea. A regra de "a Olist é a verdade" continua em olist.ts (ao vivo); aqui só entra a
 // tabela quando está fresca. Falha NUNCA vira "não existe".
 
+import { soAlteradas } from "./diferenca.ts"
 import { carregarCatalogo, conferirCodigos, esquecerCatalogo, normalizar, type Conferencia, type FetchFn, type ProdutoOlist } from "./olist.ts"
 
 export const VALIDADE_TABELA = 30 * 60_000 // tabela sincronizada há menos que isso responde família e variações
@@ -10,10 +11,14 @@ const LOTE_GRAVACAO = 500
 type Esperar = (ms: number) => Promise<unknown>
 
 export type LinhaOlist = { codigo: string; codigo_original: string; nome: string; situacao: string; tipo: string; id_olist: string; atualizado_em: string; sumiu_em: null }
+export type ExistenteOlist = { codigo: string; codigo_original: string; nome: string; situacao: string; tipo: string; id_olist: string; sumiu_em: string | null }
+const CAMPOS_OLIST = ["codigo_original", "nome", "situacao", "tipo", "id_olist"] as const
 // O que a função precisa do banco (a Edge liga isto ao Supabase com service_role; os testes usam um de mentira).
+// A rodada lê o que já existe UMA vez e só grava o que é novo ou mudou; quem saiu da Olist recebe sumiu_em (só esses códigos).
 export type BancoOlist = {
+  lerExistentes(): Promise<ExistenteOlist[]>
   gravarLote(linhas: LinhaOlist[]): Promise<void>
-  marcarSumidos(antesDe: string): Promise<void>
+  marcarSumidos(codigos: string[], quando: string): Promise<void>
   gravarSincronizacao(s: { ultima_em?: string; total?: number; erro: string | null }): Promise<void>
 }
 export type RespostaTabela = { encontrados: ProdutoOlist[]; sincronizado_em: string | null }
@@ -35,8 +40,19 @@ export async function sincronizarCatalogo(f: FetchFn, token: string, banco: Banc
     if (c) unicos.set(c, { codigo: c, codigo_original: p.codigo, nome: p.nome, situacao: p.situacao, tipo: p.tipo, id_olist: p.id, atualizado_em: inicio, sumiu_em: null })
   }
   const linhas = [...unicos.values()]
-  for (let i = 0; i < linhas.length; i += LOTE_GRAVACAO) await banco.gravarLote(linhas.slice(i, i + LOTE_GRAVACAO))
-  await banco.marcarSumidos(inicio) // quem não foi atualizado agora saiu da Olist: sumiu_em, nunca delete
+  let existentes: Map<string, ExistenteOlist>
+  try {
+    existentes = new Map((await banco.lerExistentes()).map((e) => [e.codigo, e]))
+  } catch (e) {
+    await banco.gravarSincronizacao({ erro: (e instanceof Error ? e.message : String(e)).slice(0, 300) })
+    throw e
+  }
+  // Só o que é novo, mudou ou voltou ao catálogo (estava com sumiu_em): o resto já está igual no banco.
+  const mudadas = soAlteradas(linhas, (l) => existentes.get(l.codigo), CAMPOS_OLIST, (e) => e.sumiu_em !== null)
+  for (let i = 0; i < mudadas.length; i += LOTE_GRAVACAO) await banco.gravarLote(mudadas.slice(i, i + LOTE_GRAVACAO))
+  // Quem estava ativo no banco e não veio nesta lista completa saiu da Olist: sumiu_em, nunca delete.
+  const sumiram = [...existentes.values()].filter((e) => e.sumiu_em === null && !unicos.has(e.codigo)).map((e) => e.codigo)
+  if (sumiram.length) await banco.marcarSumidos(sumiram, inicio)
   await banco.gravarSincronizacao({ ultima_em: inicio, total: linhas.length, erro: null })
   return { total: linhas.length }
 }
