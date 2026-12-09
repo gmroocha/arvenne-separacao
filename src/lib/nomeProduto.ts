@@ -43,3 +43,19 @@ export function nomePadrao(s: string): string {
   }
   return saida.join('').replace(/\s{2,}/g, ' ')
 }
+
+// Valores de variação escritos no nome do produto ("Pingente Ponta Pedra Natural Jaspe P" com Jaspe e P nas variações): o nome do Bling costuma vir
+// de uma variação e a pessoa não percebe. Palavra inteira, sem diferença de maiúscula e acento; devolve na ordem dos valores, sem repetir.
+const semAcento = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+export function variacoesNoNome(nome: string, valores: string[]): string[] {
+  const n = ` ${semAcento(nome).replace(/[^\p{L}\p{N}]+/gu, ' ')} `
+  const achados: string[] = []
+  const vistos = new Set<string>()
+  for (const v of valores) {
+    const k = semAcento(v).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    if (!k || vistos.has(k)) continue
+    vistos.add(k)
+    if (n.includes(` ${k} `)) achados.push(v.trim())
+  }
+  return achados
+}

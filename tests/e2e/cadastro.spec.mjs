@@ -156,7 +156,7 @@ test("cadastra um anel: câmera + galeria, Bling, cor e tamanho pela gaveta, mul
   await expect(page.getByRole("status").filter({ hasText: /^\s*Bling/ })).toBeVisible()
   await expect(codigo(page)).toHaveValue("AN-100")
   await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Anel Liso de Prata 925")
-  await expect(page.getByText("Veio do Bling. Confira.")).toBeVisible()
+  await expect(page.getByText("Veio do Bling e pode ter o nome de uma cor ou tamanho. Confira.")).toBeVisible()
   await expect(page.getByLabel("Multiplicador", { exact: true })).toHaveValue("10")
 
   // 3 Tipo de peça; 4 Variações (peça única até adicionar).

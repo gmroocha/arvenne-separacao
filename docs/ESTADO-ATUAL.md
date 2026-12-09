@@ -3,6 +3,15 @@
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
 
 
+## Cadastro: aviso amarelo no nome com variação (09/12/2026) — só front
+
+- Nome com um valor das variações (ex. "Pingente Ponta Pedra Natural Jaspe P" com Jaspe na Pedra) fica com contorno amarelo e o aviso
+  "O nome tem "Jaspe", que é variação. Tire do nome: ele vale para todas." até tirar. Nome vindo do Bling sem variação no texto também fica amarelo
+  ("Veio do Bling e pode ter o nome de uma cor ou tamanho. Confira."). Regra `variacoesNoNome` em `src/lib/nomeProduto.ts` (palavra inteira, sem acento).
+- **Aberto (fotos de IA por variação):** as fotos de referência já ficam certas por variação (`cadastro_variacoes.referencias`) e por produto,
+  mas a geração (Magnific) e o envio à Olist ainda não existem, e `cadastro_fotos` (onde a foto de IA vai) só tem `produto_id`. Ao montar essa
+  etapa: coluna `variacao_id` em `cadastro_fotos`, uma geração por conjunto de referências diferente (Jaspe P, M e G com as mesmas = 1 foto só).
+
 ## Cadastro: foto própria de uma medida (09/12/2026) — só front
 
 - Na Confira por aparência (pedra x P/M/G), tocar no chip da medida (ex. Jaspe · P) mostra "Fotos só de Jaspe · P": vazio = usa as 3 fotos de

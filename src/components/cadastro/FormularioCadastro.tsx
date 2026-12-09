@@ -36,7 +36,7 @@ import {
 } from "@/lib/cadastro"
 import { chavesDeMedida, detalhesAoAbrir, detalhesDaPeca, localizacaoCompleta, medidasDe, type DetalhesTexto } from "@/lib/cadastroDetalhes"
 import { numeroParaTexto } from "@/lib/formato"
-import { nomePadrao } from "@/lib/nomeProduto"
+import { nomePadrao, variacoesNoNome } from "@/lib/nomeProduto"
 import { useDebounce } from "@/lib/useDebounce"
 
 const CAMPO = "h-11 text-base md:text-base lg:h-9 lg:text-sm"
@@ -138,6 +138,9 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
   const aparencias = useMemo(() => agruparPorAparencia(linhas), [linhas])
   const enviando = fotos.some((f) => f?.enviando) || Object.values(fotosVar).some((l) => l.some((f) => f?.enviando))
   const caminhosDe = (l: Pick<(typeof linhas)[number], "id" | "atributos">) => caminhosDaVariacao(fotosVar, l)
+  // Nome com cor, pedra ou tamanho das variações (o do Bling costuma vir de uma variação, ex. "... Jaspe P"): aviso amarelo até tirar.
+  const variacoesNome = useMemo(() => variacoesNoNome(nome, linhas.flatMap((l) => l.atributos.map((a) => a.valor))), [nome, linhas])
+  const avisoNome = variacoesNome.length > 0 || nomeDoBling
   const caminhosDaChave = (k: string) => (fotosVar[k] ?? []).flatMap((f) => (f?.caminho ? [f.caminho] : []))
   const doGrupo = (k: string) => caminhosDaChave(k).length
   const propriasIncompletas = linhas.find((l) => { const n = doGrupo(chaveFotoPropria(l)); return n > 0 && n < FOTOS_POR_VARIACAO })
@@ -437,8 +440,15 @@ export default function FormularioCadastro({ inicial }: { inicial?: ProdutoAbert
 
         <Secao n={4} titulo="Nome">
           <div className="flex flex-col gap-1.5">
-            <Input id="cad-nome" aria-label="Nome" className={CAMPO} autoComplete="off" value={nome} onChange={(e) => { nomeEditado.current = true; setNomeDoBling(false); setNome(e.target.value) }} />
-            {nomeDoBling && <p className="text-xs text-muted-foreground">Veio do Bling. Confira.</p>}
+            <Input id="cad-nome" aria-label="Nome" className={`${CAMPO} ${avisoNome ? "border-warning inset-ring-[0.5px] inset-ring-warning" : ""}`} autoComplete="off" value={nome} onChange={(e) => { nomeEditado.current = true; setNomeDoBling(false); setNome(e.target.value) }} />
+            {avisoNome && (
+              <p className="flex items-start gap-1.5 text-sm text-warning" role="status">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                {variacoesNome.length
+                  ? `O nome tem ${variacoesNome.map((v) => `"${v}"`).join(variacoesNome.length > 2 ? ", " : " e ").replace(/, ([^,]*)$/, " e $1")}, que ${variacoesNome.length > 1 ? "são variações" : "é variação"}. Tire do nome: ele vale para todas.`
+                  : "Veio do Bling e pode ter o nome de uma cor ou tamanho. Confira."}
+              </p>
+            )}
           </div>
         </Secao>
 
