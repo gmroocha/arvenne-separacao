@@ -1,5 +1,10 @@
 # Estado atual (atualizado em 08/12/2026)
 
+## Cadastro: espaço entre chips (09/12/2026) — só front, sem migration
+
+- `Chips.tsx` agora põe `gap-2` explícito (denso `gap-1.5`) em grade, quebra e rolagem; nova prop `quebraNoPc` (pedras quebram linha a partir de lg, 3 linhas com rolagem no celular).
+- Localização sem barra de rolagem e com folga nas pontas; medidas em 3 colunas no PC; gaveta "Variação personalizada" com mais respiro.
+
 ## Cadastro: refinamento do card do Bling, seções e sombras (08/12/2026) — só front, sem migration
 
 - **Card do Bling redesenhado** (`IrmaosBling.tsx`): sem Alert; linhas com código e nome completo (quebra, sem cortar) e selo com o valor reconhecido;

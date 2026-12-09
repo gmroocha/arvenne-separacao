@@ -53,7 +53,7 @@ export default function DetalhesTecnicos({ categoria, variaPorPedra, variaPorTam
   if (campos.length === 0) return <p className="text-sm text-muted-foreground">Escolha o tipo de peça para ver os campos.</p>
   const numeros = [...campos.filter(ehCampoDeMedida), ...visiveis]
   const grade = (v: DetalhesTexto, mudar: (campo: string, texto: string) => void) => (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 lg:grid-cols-3">
       {numeros.map((c) => {
         const t = textoDe(v, c.chave)
         const ruim = !!t.trim() && (lerDecimal(t) ?? 0) <= 0

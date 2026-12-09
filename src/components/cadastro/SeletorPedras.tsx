@@ -31,7 +31,7 @@ export default function SeletorPedras({ grupos, marcadas, aoMudar, opcao }: {
           )
         })}
       </ToggleGroup>
-      <Chips rotulo={atual.grupo} linhas={atual.pedras.length > 6 ? 3 : undefined} opcoes={alfabetica(atual.pedras).map(opcao)} valor={doGrupo(atual)} aoMudar={(v) => aoMudar(atual.pedras, v as string[])} />
+      <Chips rotulo={atual.grupo} linhas={atual.pedras.length > 6 ? 3 : undefined} quebraNoPc opcoes={alfabetica(atual.pedras).map(opcao)} valor={doGrupo(atual)} aoMudar={(v) => aoMudar(atual.pedras, v as string[])} />
     </div>
   )
 }

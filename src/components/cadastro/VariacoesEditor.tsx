@@ -477,8 +477,8 @@ function PassoMedida({ categoria, grupo, aoMudar, salvas }: { categoria: string;
           ))}
         </div>
       )}
-      <div className="flex flex-col gap-2">
-        <div className={cn("grid gap-2", personalizada ? "grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)]" : "grid-cols-1")}>
+      <div className="flex flex-col gap-3">
+        <div className={cn("grid items-end gap-3", personalizada ? "grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)]" : "grid-cols-1")}>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="var-outro">{personalizada ? "Valor" : "Outro valor"}</Label>
             <Input id="var-outro" className="h-11 text-base lg:h-9 lg:text-sm" autoComplete="off" placeholder={personalizada ? "Ex.: Redondo" : "Ex.: 12 ao 14, Único"} value={outro} onChange={(e) => setOutro(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); adicionar() } }} />

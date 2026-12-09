@@ -21,7 +21,7 @@ function Fileira({ rotulo, opcoes, valor, aoMudar, desligada }: { rotulo: string
     <div className="flex min-w-0 flex-col gap-2">
       <span className="text-sm font-medium">{rotulo}</span>
       <ToggleGroup ref={aoMontar} style={style} type="single" variant="outline" spacing={2} aria-label={rotulo} disabled={desligada} value={valor} onValueChange={(v) => v && aoMudar(v)}
-        className="relative -mx-1 flex w-auto justify-start overflow-x-auto overscroll-x-contain px-1 pb-2 snap-x">
+        className="sem-barra relative -mx-4 flex w-auto justify-start gap-2 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 pb-1 snap-x">
         {opcoes.map((o) => (
           <ToggleGroupItem key={o} value={o} aria-label={`${rotulo} ${o}`} className={CARTAO}>{o}</ToggleGroupItem>
         ))}
