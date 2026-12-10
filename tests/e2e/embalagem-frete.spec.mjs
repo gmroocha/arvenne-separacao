@@ -103,6 +103,32 @@ test("termômetro: cartão com a cor do banco e o tempo na etapa, em etapa que n
 })
 
 // Time: metas de tempo por etapa (horas úteis), uma por etapa, salvas ao sair do campo.
+// 10/12/2026 (teste instável no GitHub): o campo que grava sozinho era recriado quando o valor salvo voltava do banco, e o
+// que a pessoa digitava logo depois de salvar sumia. A releitura das metas é atrasada de propósito para pegar o momento.
+test("campo que grava sozinho não apaga o que se digita enquanto o valor salvo volta do banco", async ({ page, context, baseURL }) => {
+  sim = await criarSimulacao({ status: "novo" })
+  await sim.instalar(context, baseURL)
+  let atrasar = false
+  await page.route("**/rest/v1/metas_etapa**", async (route) => {
+    if (atrasar && route.request().method() === "GET") await new Promise((r) => setTimeout(r, 1500))
+    await route.fallback()
+  })
+  await page.goto("/time")
+  const sep = page.getByRole("textbox", { name: "Separação (horas)" })
+  await expect(sep).toHaveValue("2")
+  atrasar = true
+  const releitura = page.waitForResponse((r) => r.url().includes("/rest/v1/metas_etapa") && r.request().method() === "GET")
+  await sep.fill("3,5")
+  await sep.press("Enter")
+  await expect.poll(async () => Number((await sim.one("select meta_horas_uteis from metas_etapa where etapa='separacao'")).meta_horas_uteis)).toBe(3.5)
+  await sep.fill("4")
+  await releitura
+  await expect(sep).toHaveValue("4")
+  await sep.press("Enter")
+  await expect.poll(async () => Number((await sim.one("select meta_horas_uteis from metas_etapa where etapa='separacao'")).meta_horas_uteis)).toBe(4)
+  expect(sim.bloqueadas).toEqual([])
+})
+
 test("Time: metas de tempo por etapa", async ({ page, context, baseURL }, info) => {
   sim = await criarSimulacao({ status: "novo" })
   await sim.instalar(context, baseURL)
