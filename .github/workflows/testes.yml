@@ -40,8 +40,6 @@ jobs:
     name: telas (parte ${{ matrix.parte }} de 3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      SEM_MOLDE: "1" # medição: rodada sem o molde do banco, para comparar
     strategy:
       fail-fast: false
       matrix:
