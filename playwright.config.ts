@@ -7,7 +7,7 @@ export default defineConfig({
   expect: { timeout: 8_000 },
   // Cada teste tem o próprio banco em memória: dá para rodar vários ao mesmo tempo.
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 4,
+  workers: 4, // o GitHub dá 4 processadores para repositório público (10/12/2026)
   retries: 0,
   forbidOnly: true,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",

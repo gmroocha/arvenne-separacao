@@ -1,10 +1,44 @@
-import { readFileSync, readdirSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { PGlite } from "@electric-sql/pglite"
 
 export let db
 export const one = async (sql, args = []) => (await db.query(sql, args)).rows[0]
 
-export async function criarBanco({ ate, antesDe, prepararAntes } = {}) {
+const MIGRATIONS = "supabase/migrations"
+const PASTA_MOLDE = "node_modules/.cache/arvenne-banco"
+
+/**
+ * Banco completo (todas as migrations). Montar do zero leva ~3 s; por isso o primeiro a montar guarda um "molde"
+ * em disco e os seguintes só carregam uma cópia (~0,3 s). O nome do molde é o resumo (hash) das migrations e deste
+ * arquivo: qualquer mudança em migration gera molde novo. Cada chamada continua recebendo um banco só seu.
+ */
+export async function criarBanco(opcoes = {}) {
+  if (opcoes.ate || opcoes.antesDe || process.env.SEM_MOLDE) return montarBanco(opcoes)
+  const resumo = createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url)))
+  for (const f of arquivosMigration()) resumo.update(f).update(readFileSync(`${MIGRATIONS}/${f}`))
+  const caminho = `${PASTA_MOLDE}/${resumo.digest("hex").slice(0, 16)}.tar`
+  if (!existsSync(caminho)) {
+    const banco = await montarBanco()
+    // Sem isto a cópia carregada fica 2-3x mais lenta nas consultas (cada linha lida pela 1ª vez precisa ser marcada).
+    await banco.exec("vacuum freeze analyze")
+    const dados = Buffer.from(await (await banco.dumpDataDir("none")).arrayBuffer())
+    mkdirSync(PASTA_MOLDE, { recursive: true })
+    // Vários processos podem montar ao mesmo tempo: grava num nome próprio e troca de uma vez (nunca fica pela metade).
+    const temporario = `${caminho}.${process.pid}.${Date.now()}`
+    writeFileSync(temporario, dados)
+    renameSync(temporario, caminho)
+    return banco
+  }
+  return PGlite.create({ loadDataDir: new Blob([readFileSync(caminho)]) })
+}
+
+function arquivosMigration() {
+  return readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()
+}
+
+async function montarBanco({ ate, antesDe, prepararAntes } = {}) {
   const banco = new PGlite()
   // Só infraestrutura é simulada. Regras, RLS, funções e gatilhos vêm dos arquivos reais.
   await banco.exec(`create role anon; create role authenticated; create role service_role; create role supabase_read_only_user;
@@ -34,10 +68,10 @@ export async function criarBanco({ ate, antesDe, prepararAntes } = {}) {
       returns bigint language sql as $$ insert into net.chamadas(url,headers,body,timeout_milliseconds) values ($1,$4,$2,$5) returning id $$;
     create schema vault;
     create table vault.decrypted_secrets (id uuid primary key default gen_random_uuid(), name text, decrypted_secret text);`)
-  for (const file of readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort()) {
+  for (const file of arquivosMigration()) {
     if (ate && file.slice(0, 14) > ate) break
     if (antesDe && file.slice(0, 14) === antesDe) await prepararAntes(banco)
-    const sql = readFileSync(`supabase/migrations/${file}`, "utf8")
+    const sql = readFileSync(`${MIGRATIONS}/${file}`, "utf8")
     // PGlite não possui servidor de replicação; os objetos de negócio ficam intactos.
     await banco.exec(sql.replace(/^alter publication .*;$/gm, "")
       .replace(/^create extension if not exists (pg_cron with schema pg_catalog|pg_net with schema extensions);$/gm, ""))

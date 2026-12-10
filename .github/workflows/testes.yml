@@ -26,6 +26,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Molde do banco de teste (montado uma vez, reaproveitado enquanto as migrations não mudam)
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/arvenne-banco
+          key: molde-banco-${{ hashFiles('supabase/migrations/**', 'tests/banco/suporte.mjs') }}
       - run: npm run tipos:conferir
       - run: npm run test:rapido
       - run: npm run test:banco
@@ -46,7 +51,24 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Molde do banco de teste (montado uma vez, reaproveitado enquanto as migrations não mudam)
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/arvenne-banco
+          key: molde-banco-${{ hashFiles('supabase/migrations/**', 'tests/banco/suporte.mjs') }}
+      - name: Versão do Playwright
+        id: pw
+        run: echo "versao=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Navegador de teste guardado
+        id: navegador
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.pw.outputs.versao }}
+      - if: steps.navegador.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.navegador.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - run: npx playwright test --shard=${{ matrix.parte }}/3
       - uses: actions/upload-artifact@v4
         if: failure()
