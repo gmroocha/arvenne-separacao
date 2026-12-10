@@ -129,6 +129,28 @@ test("campo que grava sozinho não apaga o que se digita enquanto o valor salvo 
   expect(sim.bloqueadas).toEqual([])
 })
 
+// Revisão do PR 4 (10/12/2026): o valor mudou no banco enquanto o campo estava selecionado e a pessoa saiu sem digitar.
+// O campo não pode gravar o texto antigo por cima do valor novo.
+test("campo que grava sozinho não desfaz uma mudança do banco quando se sai sem digitar", async ({ page, context, baseURL }) => {
+  sim = await criarSimulacao({ status: "novo" })
+  await sim.instalar(context, baseURL)
+  await page.clock.install()
+  await page.goto("/time")
+  const sep = page.getByRole("textbox", { name: "Separação (horas)" })
+  await expect(sep).toHaveValue("2")
+  await sep.focus()
+  await sim.banco.query("update metas_etapa set meta_horas_uteis=5 where etapa='separacao'")
+  // As metas ficam "velhas" depois de 10 min (useMetasEtapa); voltar para a aba faz o app reler.
+  const releitura = page.waitForResponse((r) => r.url().includes("/rest/v1/metas_etapa") && r.request().method() === "GET")
+  await page.clock.fastForward(11 * 60_000)
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+  await releitura
+  await sep.blur()
+  await expect(sep).toHaveValue("5")
+  expect(Number((await sim.one("select meta_horas_uteis from metas_etapa where etapa='separacao'")).meta_horas_uteis)).toBe(5)
+  expect(sim.bloqueadas).toEqual([])
+})
+
 test("Time: metas de tempo por etapa", async ({ page, context, baseURL }, info) => {
   sim = await criarSimulacao({ status: "novo" })
   await sim.instalar(context, baseURL)

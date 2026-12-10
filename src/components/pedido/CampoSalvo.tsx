@@ -27,7 +27,9 @@ export default function CampoSalvo({ id, rotulo, valor, aoSalvar, mascara, place
   const salvar = () => {
     setEditando(false)
     const limpo = texto.trim() || null
-    if (limpo !== (valor ? formatar(valor) : null)) aoSalvar(limpo)
+    // Compara com o valor de quando a edição começou (`salvo`): se o banco mudou no meio e a pessoa não digitou nada,
+    // não grava o texto antigo por cima do novo.
+    if (limpo !== (salvo ? formatar(salvo) : null)) aoSalvar(limpo)
   }
   return (
     <Field>
