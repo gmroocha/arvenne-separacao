@@ -3,9 +3,15 @@ name: Proteções do app
 # "testar" (rápido: tipos, regras, unidade, banco e dinheiro, montagem do app) é OBRIGATÓRIO para entrar na main.
 # "telas" (testes de tela, em 3 partes ao mesmo tempo) por enquanto só avisa: desde 18/11/2026 a suíte de telas
 # passava do limite de 15 min e era cortada. Quando ficar verde de novo, passa a ser obrigatória também (10/12/2026).
+#
+# Quando roda (10/12/2026): uma vez por PR e uma vez na main (antes rodava duas vezes por envio de branch). Mudança só
+# em documentação (.md, docs/) não roda teste; qualquer outra roda a suíte INTEIRA. Escolher testes "pelo que mudou"
+# erra (os testes de tela abrem o app, não importam o código), e um componente comum mexido em X aparece em Y.
+# Job pulado por "if" conta como verde para a proteção da main.
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -16,7 +22,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  o-que-mudou:
+    runs-on: ubuntu-latest
+    outputs:
+      codigo: ${{ steps.ver.outputs.codigo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: ver
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "codigo=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          arquivos="$(git diff --name-only "$BASE" HEAD)"
+          echo "$arquivos"
+          if [ -z "$arquivos" ] || echo "$arquivos" | grep -qvE '(\.md$|^docs/)'; then codigo=true; else codigo=false; fi
+          echo "Mudou código: $codigo"
+          echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
+
   testar:
+    needs: o-que-mudou
+    if: needs.o-que-mudou.outputs.codigo == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -26,6 +53,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Molde do banco de teste (montado uma vez, reaproveitado enquanto as migrations não mudam)
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/arvenne-banco
+          key: molde-banco-${{ hashFiles('supabase/migrations/**', 'tests/banco/suporte.mjs') }}
       - run: npm run tipos:conferir
       - run: npm run test:rapido
       - run: npm run test:banco
@@ -33,6 +65,8 @@ jobs:
 
   telas:
     name: telas (parte ${{ matrix.parte }} de 3)
+    needs: o-que-mudou
+    if: needs.o-que-mudou.outputs.codigo == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -46,7 +80,24 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Molde do banco de teste (montado uma vez, reaproveitado enquanto as migrations não mudam)
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/arvenne-banco
+          key: molde-banco-${{ hashFiles('supabase/migrations/**', 'tests/banco/suporte.mjs') }}
+      - name: Versão do Playwright
+        id: pw
+        run: echo "versao=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Navegador de teste guardado
+        id: navegador
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.pw.outputs.versao }}
+      - if: steps.navegador.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.navegador.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - run: npx playwright test --shard=${{ matrix.parte }}/3
       - uses: actions/upload-artifact@v4
         if: failure()

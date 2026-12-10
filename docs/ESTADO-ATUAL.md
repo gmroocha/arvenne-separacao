@@ -1,5 +1,14 @@
 # Estado atual (atualizado em 10/12/2026)
 
+## Testes mais rápidos (10/12/2026, PR gmroocha/arvenne-separacao#3)
+
+- **Molde do banco de teste** (`tests/banco/suporte.mjs`): o banco completo é montado uma vez, guardado em
+  `node_modules/.cache/arvenne-banco` (nome = resumo das migrations) e cada teste carrega uma cópia própria. `vacuum freeze
+  analyze` antes de salvar (sem isso a cópia fica 2-3x mais lenta). `SEM_MOLDE=1` volta ao jeito antigo. Medido no GitHub:
+  cada parte de "telas" 10-13,5 min sem molde → 5,5-8 min com molde.
+- GitHub: 3 testes de tela ao mesmo tempo (4 estourava o tempo limite), navegador e molde guardados entre execuções,
+  uma execução por PR (antes duas), e mudança só em `.md`/`docs/` não roda teste. Código sempre roda a suíte inteira.
+
 ## Testes de tela verdes de novo (10/12/2026, PR gmroocha/arvenne-separacao#2)
 
 - **Troca da cliente:** selo "Sem estoque" no tema claro ganhou fundo do tema (contraste 4,08:1 → acima de 4,5:1, V50).

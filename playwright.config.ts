@@ -7,7 +7,9 @@ export default defineConfig({
   expect: { timeout: 8_000 },
   // Cada teste tem o próprio banco em memória: dá para rodar vários ao mesmo tempo.
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 4,
+  // GitHub: 4 processadores (repositório público); com 4 testes ao mesmo tempo o envio de foto e o banco passavam do
+  // tempo limite (10/12/2026). 3 é o máximo estável.
+  workers: process.env.CI ? 3 : 4,
   retries: 0,
   forbidOnly: true,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",

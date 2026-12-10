@@ -67,7 +67,9 @@ A `main` publica o app sozinha (Cloudflare). Por isso ninguém envia direto para
    partes; por enquanto só avisa, porque havia testes de tela quebrados desde 18/11/2026). Só faça o merge com "testar"
    verde **e** nenhuma falha nova em "telas" (compare com a última execução da `main`; falha na tela que você mexeu
    bloqueia). Então `gh pr merge --squash --delete-branch` (a trava pede confirmação na tela: é a hora em que vai para o
-   ar). Depois `git checkout main && git pull`.
+   ar). Depois `git checkout main && git pull`. Mudança só em documentação (`.md`, `docs/`) pula os testes sozinha;
+   qualquer outra roda a suíte inteira (decisão de 10/12/2026: escolher testes "pelo que mudou" deixa passar efeito em
+   outra tela). Leva ~4 min ("testar") e ~8 min ("telas", em paralelo).
 4. Se a mudança depende de migration: aplique a migration **antes** do merge (passos abaixo), nunca depois.
 5. **Deu problema depois de publicado?** `gh pr list --state merged` → `git revert` do commit do PR num branch novo →
    PR → testes → merge. Explique ao Levatti o que aconteceu. Migration não se desfaz com revert: crie uma migration nova
