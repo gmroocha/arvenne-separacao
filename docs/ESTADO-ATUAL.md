@@ -1,5 +1,15 @@
 # Estado atual (atualizado em 10/12/2026)
 
+## Testes de tela verdes de novo (10/12/2026, PR gmroocha/arvenne-separacao#2)
+
+- **Troca da cliente:** selo "Sem estoque" no tema claro ganhou fundo do tema (contraste 4,08:1 → acima de 4,5:1, V50).
+- **Cadastro (bug real):** com várias fotos subindo juntas, uma podia ficar presa em "Enviando" e travar o Salvar. Lista das
+  fotos agora ignora o eco atrasado (`src/lib/listaFotos.ts`, `tests/unidade/listaFotos.test.ts`).
+- Referências visuais da separação atualizadas (quantidade laranja desde 18/11); testes instáveis de `bling.spec` e
+  `celular-largura.spec` corrigidos.
+- **Próxima ação (Gustavo, dono do repositório):** marcar "telas (parte 1/2/3 de 3)" como obrigatórios em Settings →
+  Branches → regra da `main`.
+
 ## Passagem para o Levatti (10/12/2026)
 
 - O **Levatti** passa a ser o responsável pelo app. CLAUDE.md ganhou "Quem cuida do projeto", "Como tratar cada pedido"

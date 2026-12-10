@@ -199,7 +199,10 @@ test("página PDV LR: conectar (volta com code e state), escolher a Arvenne, col
   await page.getByRole("button", { name: "Salvar", exact: true }).click()
   await expect.poll(async () => (await sim.one("select codigo_bling c from bling_codigos where sku='AN-1'")).c).toBe("ANEL-002")
   // O aviso verde de "Código atualizado" fica por cima do botão no celular: clica sem esperar ele sumir.
-  await page.getByRole("button", { name: "Apagar o código lembrado de AN-1" }).dispatchEvent("click")
+  // dispatchEvent não espera: o botão fica desativado até o Salvar anterior terminar, e o clique se perdia (instável no GitHub).
+  const apagar = page.getByRole("button", { name: "Apagar o código lembrado de AN-1" })
+  await expect(apagar).toBeEnabled()
+  await apagar.dispatchEvent("click")
   await expect.poll(async () => (await sim.one("select count(*)::int n from bling_codigos")).n).toBe(0)
   expect(sim.bloqueadas).toEqual([])
 })

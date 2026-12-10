@@ -5,6 +5,7 @@ import RespDialog from "@/components/RespDialog"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { enviarReferencia } from "@/lib/cadastro"
+import { criarListaFotos } from "@/lib/listaFotos"
 import { enviarOriginal } from "@/lib/originais"
 
 // `arquivo` (o File intacto) fica em memória só enquanto a tela está aberta, para "Tentar de novo" mandar a original ao R2.
@@ -14,18 +15,17 @@ export type FotoRef = { url: string; caminho: string | null; enviando: boolean; 
 // preenche os quadros vazios. Tocar numa foto abre a grande, com "Refazer" (câmera nativa de novo) e "Excluir". A foto sobe sozinha: a versão leve para o bucket "referencias" e a original para o R2; refazer
 // manda um arquivo novo (não sobrescreve).
 export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produtoId: string; fotos: (FotoRef | null)[]; aoMudar: (fotos: (FotoRef | null)[]) => void }) {
-  const lista = useRef(fotos)
-  useEffect(() => { lista.current = fotos }, [fotos])
+  const [lista] = useState(() => criarListaFotos(fotos))
+  useEffect(() => lista.receber(fotos), [lista, fotos])
   const camera = useRef<HTMLInputElement>(null)
   const vaga = useRef(0) // o quadro que o toque escolheu
   const [aberta, setAberta] = useState<number | null>(null)
   const trocar = (i: number, f: FotoRef | null) => {
-    lista.current = lista.current.map((x, n) => (n === i ? f : x))
-    aoMudar(lista.current)
+    aoMudar(lista.trocar(i, f))
   }
 
   async function enviar(i: number, arquivo: File) {
-    const anterior = lista.current[i]
+    const anterior = lista.atual()[i]
     if (anterior?.url.startsWith("blob:")) URL.revokeObjectURL(anterior.url)
     const url = URL.createObjectURL(arquivo)
     trocar(i, { url, caminho: null, enviando: true })
@@ -40,12 +40,12 @@ export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produto
   }
   // A foto pode ter mudado de quadro ou sido refeita enquanto a original subia: acha pelo url.
   function marcarOriginal(url: string, falhou: boolean) {
-    const i = lista.current.findIndex((f) => f?.url === url)
+    const i = lista.atual().findIndex((f) => f?.url === url)
     if (i < 0) return
-    trocar(i, { ...lista.current[i]!, originalFalhou: falhou, arquivo: falhou ? lista.current[i]!.arquivo : undefined })
+    trocar(i, { ...lista.atual()[i]!, originalFalhou: falhou, arquivo: falhou ? lista.atual()[i]!.arquivo : undefined })
   }
   async function tentarOriginal(i: number) {
-    const f = lista.current[i]
+    const f = lista.atual()[i]
     if (!f?.arquivo || !f.caminho) return
     trocar(i, { ...f, originalFalhou: false })
     const r = await enviarOriginal(f.caminho, f.arquivo)
@@ -53,7 +53,7 @@ export default function FotosReferencia({ produtoId, fotos, aoMudar }: { produto
   }
   // Preenche as vagas vazias, na ordem; o que passar de 3 fica de fora.
   function adicionar(arquivos: File[]) {
-    const vagas = lista.current.flatMap((f, i) => (f ? [] : [i]))
+    const vagas = lista.atual().flatMap((f, i) => (f ? [] : [i]))
     arquivos.slice(0, vagas.length).forEach((a, k) => void enviar(vagas[k], a))
     if (arquivos.length > vagas.length) toast.info("A peça leva no máximo 3 fotos.")
   }

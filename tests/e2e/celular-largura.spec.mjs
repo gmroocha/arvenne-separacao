@@ -109,8 +109,9 @@ async function conferir(page, onde, problemas) {
   return m
 }
 
+// tap() já rola até o elemento e, se a lista redesenhar no meio (ex.: segundo "Achei"), procura o botão de novo.
+// O scrollIntoViewIfNeeded separado antes falhava com "Element is not attached to the DOM" (instável no GitHub).
 async function toque(loc) {
-  await loc.scrollIntoViewIfNeeded()
   await loc.tap()
 }
 

@@ -211,7 +211,8 @@ function PecaQueFaltou({ p }: { p: Peca }) {
     <div className={cn(CARTAO, "bg-destructive/10 ring-0 border border-destructive/30 inset-ring-[0.5px] inset-ring-destructive/30")}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium text-muted-foreground">Peça do seu pedido</span>
-        <Badge variant="destructive" size="lg">
+        {/* Fundo do tema no claro: vermelho sobre o cartão avermelhado ficava com contraste baixo (V50, 4,08:1). */}
+        <Badge variant="destructive" size="lg" className="bg-background dark:bg-destructive/20">
           <PackageX /> Sem estoque
         </Badge>
       </div>
