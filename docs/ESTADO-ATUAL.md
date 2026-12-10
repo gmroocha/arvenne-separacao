@@ -1,4 +1,25 @@
-# Estado atual (atualizado em 09/12/2026)
+# Estado atual (atualizado em 10/12/2026)
+
+## Passagem para o Levatti (10/12/2026)
+
+- O **Levatti** passa a ser o responsável pelo app. CLAUDE.md ganhou "Quem cuida do projeto", "Como tratar cada pedido"
+  (risco verde/amarelo/vermelho, repetir o pedido, conferir conflito com regras, o que o Claude não faz), as regras
+  gerais que antes estavam só no computador do Gustavo, e "Como uma mudança vai para o ar" (branch → PR → testes verdes →
+  merge; cópia do banco antes de migration; como desfazer).
+- **Travas automáticas:** `.claude/settings.json` + `.claude/hooks/guarda.mjs` (testes em `tests/unidade/guarda.test.mjs`).
+  Barram push na main, push forçado, publicação pelo wrangler, reset/repair do banco, segredos, migration sem cópia recente,
+  escrita direta nas APIs da empresa, leitura de `.env` e edição das próprias travas; pedem confirmação para migration,
+  função Edge, gravação no banco, merge e apagar coisas. Modo "pular permissões" desligado no projeto.
+- Agente `executor-leve` agora vem no projeto; agentes param e reportam quando a guarda barra algo.
+- Roteiro de instalação: [`docs/INSTALACAO-WINDOWS.md`](INSTALACAO-WINDOWS.md).
+- Passagem em dois comandos: `scripts/passagem/preparar-acessos.sh` (Gustavo: colaborador, proteção da `main` com
+  check "testar", segredos da **cópia do banco**, que falhava desde 29/11 por falta deles) e `scripts/passagem/instalar.sh`
+  (Levatti, no Ubuntu do Windows). Convite no Supabase como Developer fica no navegador.
+- **Testes do GitHub divididos (10/12/2026):** a suíte não ficava verde desde 18/11 (os 411 testes de tela passavam do
+  limite de 15 min e eram cortados). Agora `testar` (rápido, obrigatório na `main`) + `telas` (3 partes, 30 min, só avisa).
+  **Aberto:** consertar os testes de tela que falham (ao menos `acessibilidade.spec.mjs` V50 no celular) e tornar
+  `telas` obrigatório na proteção da `main`.
+- O repositório está **público** no GitHub (o CLAUDE.md dizia privado): nada de segredo ou dado de cliente em arquivo.
 
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
 

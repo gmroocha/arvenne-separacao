@@ -12,8 +12,9 @@ arquivos e as decisões: não refaça a investigação, só leia o que precisar 
 inegociáveis) e o topo de docs/ESTADO-ATUAL.md.
 
 Regras de execução:
+- Se a guarda do projeto (hook) barrar um comando, **pare e reporte** o que foi barrado; não tente outro caminho para fazer a mesma coisa.
 - Você está num worktree isolado. Commite só no seu branch. **Proibido:** `git push`, `supabase db push` sem `--dry-run`,
-  `--yes`, deploy, qualquer escrita no banco ou na nuvem. O Opus faz o merge e aplica com o "sim" do Gustavo.
+  `--yes`, deploy, qualquer escrita no banco ou na nuvem. O Opus faz o merge e aplica com o "sim" do Levatti (responsável pelo app desde 10/12/2026).
 - Migration nova sempre com timestamp maior que a última em supabase/migrations/ (nunca edite migration já aplicada).
   Se recriar função ou view, parta da definição mais recente (procure a última migration que a define).
 - `node_modules` não existe no worktree: crie o link `ln -s <checkout principal>/node_modules node_modules` (já ignorado).

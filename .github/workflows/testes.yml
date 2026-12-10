@@ -1,5 +1,9 @@
 name: Proteções do app
 
+# "testar" (rápido: tipos, regras, unidade, banco e dinheiro, montagem do app) é OBRIGATÓRIO para entrar na main.
+# "telas" (testes de tela, em 3 partes ao mesmo tempo) por enquanto só avisa: desde 18/11/2026 a suíte de telas
+# passava do limite de 15 min e era cortada. Quando ficar verde de novo, passa a ser obrigatória também (10/12/2026).
+
 on:
   push:
   pull_request:
@@ -22,12 +26,32 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run tipos:conferir
+      - run: npm run test:rapido
+      - run: npm run test:banco
+      - run: npm run build
+
+  telas:
+    name: telas (parte ${{ matrix.parte }} de 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+      - run: npx playwright test --shard=${{ matrix.parte }}/3
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: falhas-de-tela
+          name: falhas-de-tela-parte-${{ matrix.parte }}
           path: |
             playwright-report/
             test-results/
