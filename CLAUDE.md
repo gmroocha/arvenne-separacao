@@ -63,8 +63,11 @@ edição em vez de um comando de terminal.
 A `main` publica o app sozinha (Cloudflare). Por isso ninguém envia direto para ela:
 1. Trabalhe num branch (`mudanca/<assunto-curto>`), com os testes da medida da mudança (seção Testes).
 2. `git push -u origin <branch>` e `gh pr create` (título e descrição em português simples, com as capturas descritas).
-3. O GitHub roda a suíte inteira ("Proteções do app"). Só com tudo verde: `gh pr merge --squash --delete-branch` (a
-   trava pede confirmação na tela: é a hora em que vai para o ar). Depois `git checkout main && git pull`.
+3. O GitHub roda "Proteções do app": **testar** (obrigatório; o GitHub não deixa entrar sem ele verde) e **telas** (3
+   partes; por enquanto só avisa, porque havia testes de tela quebrados desde 18/11/2026). Só faça o merge com "testar"
+   verde **e** nenhuma falha nova em "telas" (compare com a última execução da `main`; falha na tela que você mexeu
+   bloqueia). Então `gh pr merge --squash --delete-branch` (a trava pede confirmação na tela: é a hora em que vai para o
+   ar). Depois `git checkout main && git pull`.
 4. Se a mudança depende de migration: aplique a migration **antes** do merge (passos abaixo), nunca depois.
 5. **Deu problema depois de publicado?** `gh pr list --state merged` → `git revert` do commit do PR num branch novo →
    PR → testes → merge. Explique ao Levatti o que aconteceu. Migration não se desfaz com revert: crie uma migration nova

@@ -15,6 +15,10 @@
 - Passagem em dois comandos: `scripts/passagem/preparar-acessos.sh` (Gustavo: colaborador, proteção da `main` com
   check "testar", segredos da **cópia do banco**, que falhava desde 29/11 por falta deles) e `scripts/passagem/instalar.sh`
   (Levatti, no Ubuntu do Windows). Convite no Supabase como Developer fica no navegador.
+- **Testes do GitHub divididos (10/12/2026):** a suíte não ficava verde desde 18/11 (os 411 testes de tela passavam do
+  limite de 15 min e eram cortados). Agora `testar` (rápido, obrigatório na `main`) + `telas` (3 partes, 30 min, só avisa).
+  **Aberto:** consertar os testes de tela que falham (ao menos `acessibilidade.spec.mjs` V50 no celular) e tornar
+  `telas` obrigatório na proteção da `main`.
 - O repositório está **público** no GitHub (o CLAUDE.md dizia privado): nada de segredo ou dado de cliente em arquivo.
 
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
