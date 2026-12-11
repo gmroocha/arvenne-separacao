@@ -1,4 +1,12 @@
-# Estado atual (atualizado em 10/12/2026)
+# Estado atual (atualizado em 11/12/2026)
+
+## CLAUDE.md mais enxuto (11/12/2026)
+
+- Revisado com a documentação oficial do Claude Code: arquivo de 241 para ~208 linhas úteis (meta da documentação:
+  menos de 200), mais seções "Economia de contexto" e "Compact instructions" (o que guardar quando a conversa é resumida).
+- Passo a passo de publicar, aplicar migration e desfazer virou a skill `.claude/skills/publicar/` (o CLAUDE.md mantém o
+  resumo e as regras). Detalhe da esteira e do visual foi para `.claude/rules/esteira.md` e `.claude/rules/visual.md`,
+  que carregam sozinhos quando o Claude abre arquivos do app. Nenhuma regra foi removida; só mudou de lugar.
 
 > **Testes de tela obrigatórios (10/12/2026):** a `main` ficou toda verde pela primeira vez desde 18/11 e as 3 partes de
 > "telas" entraram na proteção da `main` junto com "testar". Nenhuma mudança de código entra sem a suíte inteira verde.
