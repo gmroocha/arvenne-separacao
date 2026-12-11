@@ -26,6 +26,7 @@ export async function esperarFilaDoPedido(qc: QueryClient, pedidoId: string, lim
   }
 }
 
+// Muda a etapa do pedido. A tela atualiza antes do banco responder; se falhar, volta ao que era.
 export function useMudarStatus() {
   const qc = useQueryClient()
   return useMutation({
