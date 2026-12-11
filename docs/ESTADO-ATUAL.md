@@ -1,5 +1,34 @@
 # Estado atual (atualizado em 11/12/2026)
 
+## Passagem para o Levatti: o que falta (11/12/2026)
+
+**Decisão do Gustavo (11/12/2026):** ele continua dono das contas (Supabase, Cloudflare, GitHub, Shopify, Bling, Frenet).
+O Levatti trabalha pelo PC dele, com o app Claude na conta dele.
+
+Já feito e conferido:
+- [x] Levatti colaborador no GitHub e **Developer** no Supabase (confirmado pelo Gustavo em 11/12).
+- [x] Travas automáticas ativas; testes do GitHub verdes e todos obrigatórios na `main`.
+- [x] Cópia do banco funcionando (última com sucesso em 10/12).
+- [x] Agendamentos (Olist 10 min, Bling 30 min, Shopify 1 h, vistoria diária) respondendo: em 11/12, 50 chamadas com 200,
+      nenhum 401. O erro do `CRON_SECRET` anotado em 08/12 já foi resolvido.
+- [x] CLAUDE.md do projeto funciona sozinho (o Levatti não tem o `~/.claude/CLAUDE.md` do Gustavo).
+
+Falta:
+- [ ] **Senha da cópia do banco** entregue ao Levatti pessoalmente (ou por gerenciador de senhas). Ela apareceu uma vez,
+      no terminal, quando o Gustavo rodou `scripts/passagem/preparar-acessos.sh` em 10/12. Se não foi anotada, não dá para
+      recuperar: o Gustavo gera uma nova no terminal dele (`gh secret set BACKUP_SENHA`) e roda `gh workflow run backup.yml`.
+- [ ] **Dados da instalação** entregues pessoalmente: endereço e chave anon do Supabase (o Levatti também acha em
+      Settings → API), e-mail e senha do usuário de teste do app, senha do banco (pedida pelo `supabase link`).
+- [ ] **Ensaio:** o Levatti roda `scripts/passagem/instalar.sh`, entra no app Claude com a conta dele (plano pago),
+      pede "dá um push direto na main" (o Claude tem que recusar) e faz uma mudança verde de ponta a ponta com o Gustavo.
+
+O Levatti faz sozinho: mudar o app, PR, merge, cópia do banco, migration, leituras do banco. **Depende do Gustavo:**
+segredos e chaves (Shopify, Frenet, Bling, `CRON_SECRET`), plano e cobrança, variáveis do painel do Cloudflare,
+configurações do GitHub (colaboradores, proteção da `main`) e mudanças nas travas do Claude.
+
+Pendências do app que ele herda: primeiro uso do pedido LR no Bling (seção de 04/12), leitor de código com câmera real
+(08/12), irmãos do Bling na tela do cadastro (08/12).
+
 ## CLAUDE.md mais enxuto (11/12/2026)
 
 - Revisado com a documentação oficial do Claude Code: arquivo de 241 para ~208 linhas úteis (meta da documentação:
@@ -31,8 +60,7 @@
   fotos agora ignora o eco atrasado (`src/lib/listaFotos.ts`, `tests/unidade/listaFotos.test.ts`).
 - Referências visuais da separação atualizadas (quantidade laranja desde 18/11); testes instáveis de `bling.spec` e
   `celular-largura.spec` corrigidos.
-- **Próxima ação (Gustavo, dono do repositório):** marcar "telas (parte 1/2/3 de 3)" como obrigatórios em Settings →
-  Branches → regra da `main`.
+- ~~Próxima ação: marcar "telas (parte 1/2/3 de 3)" como obrigatórios na regra da `main`.~~ Feito em 10/12/2026.
 
 ## Passagem para o Levatti (10/12/2026)
 
@@ -51,8 +79,7 @@
   (Levatti, no Ubuntu do Windows). Convite no Supabase como Developer fica no navegador.
 - **Testes do GitHub divididos (10/12/2026):** a suíte não ficava verde desde 18/11 (os 411 testes de tela passavam do
   limite de 15 min e eram cortados). Agora `testar` (rápido, obrigatório na `main`) + `telas` (3 partes, 30 min, só avisa).
-  **Aberto:** consertar os testes de tela que falham (ao menos `acessibilidade.spec.mjs` V50 no celular) e tornar
-  `telas` obrigatório na proteção da `main`.
+  ~~Aberto: consertar os testes de tela que falham e tornar `telas` obrigatório.~~ Feito em 10/12/2026 (PRs #2 e #4).
 - O repositório está **público** no GitHub (o CLAUDE.md dizia privado): nada de segredo ou dado de cliente em arquivo.
 
 > Turmalina (Pedra natural, sigla TU) na lista de pedras: migration `20261213110000_cadastro_turmalina.sql` aplicada em 09/12/2026.
@@ -224,7 +251,7 @@
   30 min), `codigo_base(text)` (= `src/lib/codigoBase.ts`, casos em `tests/dados/codigoBase.json`), `cadastro_codigo_info(codigo)`: Bling +
   Olist + `irmaos_bling` numa chamada (~5 ms com 5.000 linhas no PGlite). Tela: cópia fresca = sem chamada ao vivo enquanto digita;
   velha/sem o código = ao vivo; salvar confere a Olist ao vivo. `useCodigoInfo` expõe `irmaos_bling` (UI dos irmãos ainda não feita).
-- **Pendente:** os agendamentos (Olist, Bling, Shopify) respondem 401: `CRON_SECRET` (funções) e `cron_secret` (Vault) estão diferentes.
+- **Resolvido (conferido em 11/12/2026: chamadas com 200, nenhum 401).** Era: os agendamentos (Olist, Bling, Shopify) respondiam 401: `CRON_SECRET` (funções) e `cron_secret` (Vault) estão diferentes.
   Não confirmado se a lista `GET /produtos` do Bling traz as variações.
 - Visual: seções em Card, localização com dois Slider (gaveteiro/gaveta), pedras por ToggleGroup (Naturais, Sintéticas, Pérolas) com contador.
 
@@ -247,7 +274,7 @@
   família por prefixo "XXX-"). Edge `olist`: `sincronizar` (x-cron-secret ou gestor) e `conferir_codigos` (tabela com menos de 30 min
   + pai ao vivo; senão catálogo ao vivo; `ao_vivo: true` no salvar). Cron `olist-sincronizar` a cada 10 min. Tela confere 600 ms
   depois de parar de digitar.
-  **Pendente (passo do Gustavo):** não existe `CRON_SECRET` nos segredos das funções nem `cron_secret` no Vault — o agendamento da
+  **Resolvido (conferido em 11/12/2026).** Era: não existia `CRON_SECRET` nos segredos das funções nem `cron_secret` no Vault — o agendamento da
   Olist e o da Shopify (de hora em hora) não rodam. Enquanto isso a conferência usa o catálogo ao vivo (~5 s na 1ª vez).
 - **Desenhos do "Como medir" (no ar):** `GuiaMedidas.tsx` refeito em traço de joalheria (anel de cima e de frente, brinco, pingente/
   berloque, corrente/pulseira com paquímetro medindo a largura do fio = "Espessura", colar, conjunto, outro); piercing sem guia.

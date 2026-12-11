@@ -1,5 +1,8 @@
 # Arvenne Separação — próximos passos
 
+> **Decisão do Gustavo (11/12/2026):** na passagem para o Levatti, o Gustavo continua dono das contas (Supabase,
+> Cloudflare, GitHub, Shopify, Bling, Frenet). Segredos, cobrança e travas ficam com ele; o resto o Levatti faz pelo PC dele.
+
 Anotações do Gustavo, 10/11/2026. A primeira versão (pedidos, separação com foto, peça em falta,
 peças repetidas, catálogo do Clube) já está pronta.
 
