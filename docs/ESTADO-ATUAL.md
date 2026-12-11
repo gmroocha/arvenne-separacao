@@ -1,5 +1,8 @@
 # Estado atual (atualizado em 10/12/2026)
 
+> **Testes de tela obrigatórios (10/12/2026):** a `main` ficou toda verde pela primeira vez desde 18/11 e as 3 partes de
+> "telas" entraram na proteção da `main` junto com "testar". Nenhuma mudança de código entra sem a suíte inteira verde.
+
 ## Testes mais rápidos (10/12/2026, PR gmroocha/arvenne-separacao#3)
 
 - **Molde do banco de teste** (`tests/banco/suporte.mjs`): o banco completo é montado uma vez, guardado em

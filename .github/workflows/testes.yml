@@ -1,8 +1,7 @@
 name: Proteções do app
 
-# "testar" (rápido: tipos, regras, unidade, banco e dinheiro, montagem do app) é OBRIGATÓRIO para entrar na main.
-# "telas" (testes de tela, em 3 partes ao mesmo tempo) por enquanto só avisa: desde 18/11/2026 a suíte de telas
-# passava do limite de 15 min e era cortada. Quando ficar verde de novo, passa a ser obrigatória também (10/12/2026).
+# "testar" (rápido: tipos, regras, unidade, banco e dinheiro, montagem do app) e "telas" (testes de tela, em 3 partes ao
+# mesmo tempo) são OBRIGATÓRIOS para entrar na main (proteção da main, desde 10/12/2026).
 #
 # Quando roda (10/12/2026): uma vez por PR e uma vez na main (antes rodava duas vezes por envio de branch). Mudança só
 # em documentação (.md, docs/) não roda teste; qualquer outra roda a suíte INTEIRA. Escolher testes "pelo que mudou"

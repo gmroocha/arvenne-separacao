@@ -63,10 +63,9 @@ edição em vez de um comando de terminal.
 A `main` publica o app sozinha (Cloudflare). Por isso ninguém envia direto para ela:
 1. Trabalhe num branch (`mudanca/<assunto-curto>`), com os testes da medida da mudança (seção Testes).
 2. `git push -u origin <branch>` e `gh pr create` (título e descrição em português simples, com as capturas descritas).
-3. O GitHub roda "Proteções do app": **testar** (obrigatório; o GitHub não deixa entrar sem ele verde) e **telas** (3
-   partes; por enquanto só avisa, porque havia testes de tela quebrados desde 18/11/2026). Só faça o merge com "testar"
-   verde **e** nenhuma falha nova em "telas" (compare com a última execução da `main`; falha na tela que você mexeu
-   bloqueia). Então `gh pr merge --squash --delete-branch` (a trava pede confirmação na tela: é a hora em que vai para o
+3. O GitHub roda "Proteções do app": **testar** e **telas** (3 partes), **todos obrigatórios** desde 10/12/2026: o
+   GitHub não deixa entrar sem tudo verde. Teste falhou? Descubra se é o app ou o teste e corrija; nunca enfraqueça o
+   teste para passar. Com tudo verde: `gh pr merge --squash --delete-branch` (a trava pede confirmação na tela: é a hora em que vai para o
    ar). Depois `git checkout main && git pull`. Mudança só em documentação (`.md`, `docs/`) pula os testes sozinha;
    qualquer outra roda a suíte inteira (decisão de 10/12/2026: escolher testes "pelo que mudou" deixa passar efeito em
    outra tela). Leva ~4 min ("testar") e ~8 min ("telas", em paralelo).
