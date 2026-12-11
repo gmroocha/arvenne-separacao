@@ -233,6 +233,8 @@ test("foto ampliada tem moldura com espaço e o X fica dentro da foto", async ({
   const foto = dialog.getByRole("img", { name: "Anel corações" })
   await expect(foto).toBeVisible()
   await expect.poll(() => foto.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true)
+  // O diálogo abre crescendo de 95% a 100%: medir antes do fim da animação dava 0,94998 (falha intermitente no GitHub).
+  await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
   const [d, f, x] = await Promise.all([dialog.boundingBox(), foto.boundingBox(), dialog.getByRole("button", { name: "Fechar" }).boundingBox()])
   // Moldura: a foto não encosta na borda do diálogo.
   expect(f.x - d.x).toBeGreaterThanOrEqual(6)
