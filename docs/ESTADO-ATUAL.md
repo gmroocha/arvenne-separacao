@@ -7,6 +7,10 @@
 - Passo a passo de publicar, aplicar migration e desfazer virou a skill `.claude/skills/publicar/` (o CLAUDE.md mantém o
   resumo e as regras). Detalhe da esteira e do visual foi para `.claude/rules/esteira.md` e `.claude/rules/visual.md`,
   que carregam sozinhos quando o Claude abre arquivos do app. Nenhuma regra foi removida; só mudou de lugar.
+- **Defeito achado nos testes do GitHub:** PR só de documentação ficava bloqueado para sempre. O job "telas" (com 3
+  partes) pulado inteiro aparece como "parte ${{ matrix.parte }}", e as partes 1, 2 e 3 obrigatórias nunca chegavam.
+  Agora "telas" sempre roda e só pula os passos (`.github/workflows/testes.yml`). Conferir no próximo PR só de docs que
+  as 3 partes aparecem verdes em segundos.
 
 > **Testes de tela obrigatórios (10/12/2026):** a `main` ficou toda verde pela primeira vez desde 18/11 e as 3 partes de
 > "telas" entraram na proteção da `main` junto com "testar". Nenhuma mudança de código entra sem a suíte inteira verde.

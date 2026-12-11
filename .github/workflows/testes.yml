@@ -6,7 +6,9 @@ name: Proteções do app
 # Quando roda (10/12/2026): uma vez por PR e uma vez na main (antes rodava duas vezes por envio de branch). Mudança só
 # em documentação (.md, docs/) não roda teste; qualquer outra roda a suíte INTEIRA. Escolher testes "pelo que mudou"
 # erra (os testes de tela abrem o app, não importam o código), e um componente comum mexido em X aparece em Y.
-# Job pulado por "if" conta como verde para a proteção da main.
+# Job pulado por "if" conta como verde para a proteção da main, MAS job com matriz pulado inteiro aparece com o nome sem
+# número ("parte ${{ matrix.parte }}") e as partes obrigatórias nunca chegam: o PR fica bloqueado (achado em 11/12/2026,
+# PR #6). Por isso "telas" sempre roda e pula só os passos quando a mudança é só documentação.
 
 on:
   push:
@@ -65,41 +67,52 @@ jobs:
   telas:
     name: telas (parte ${{ matrix.parte }} de 3)
     needs: o-que-mudou
-    if: needs.o-que-mudou.outputs.codigo == 'true'
+    # Sem "if" no job (veja o topo): só os passos são pulados quando a mudança é só documentação.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CODIGO: ${{ needs.o-que-mudou.outputs.codigo }}
     strategy:
       fail-fast: false
       matrix:
         parte: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - if: env.CODIGO != 'true'
+        run: echo "Mudança só em documentação; testes de tela pulados."
+      - if: env.CODIGO == 'true'
+        uses: actions/checkout@v4
+      - if: env.CODIGO == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - if: env.CODIGO == 'true'
+        run: npm ci
       - name: Molde do banco de teste (montado uma vez, reaproveitado enquanto as migrations não mudam)
+        if: env.CODIGO == 'true'
         uses: actions/cache@v4
         with:
           path: node_modules/.cache/arvenne-banco
           key: molde-banco-${{ hashFiles('supabase/migrations/**', 'tests/banco/suporte.mjs') }}
       - name: Versão do Playwright
+        if: env.CODIGO == 'true'
         id: pw
         run: echo "versao=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       - name: Navegador de teste guardado
+        if: env.CODIGO == 'true'
         id: navegador
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.pw.outputs.versao }}
-      - if: steps.navegador.outputs.cache-hit != 'true'
+      - if: env.CODIGO == 'true' && steps.navegador.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
-      - if: steps.navegador.outputs.cache-hit == 'true'
+      - if: env.CODIGO == 'true' && steps.navegador.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      - run: npx playwright test --shard=${{ matrix.parte }}/3
+      - if: env.CODIGO == 'true'
+        run: npx playwright test --shard=${{ matrix.parte }}/3
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() && env.CODIGO == 'true'
         with:
           name: falhas-de-tela-parte-${{ matrix.parte }}
           path: |
