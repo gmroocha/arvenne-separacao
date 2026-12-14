@@ -546,6 +546,12 @@ viria "Há acerto ou devolução pendente" sem o botão Devolvido na tela. Migra
 | --- | --- | --- | --- |
 | V116 | Alta | Na página da troca, a cliente tocava em "Prefiro crédito" ou "Quero este" e via "Este pedido não está com você.". A Fase 2 (`20261126100000`) pôs a conferência de dona do pedido em `troca_carrinho_definir`, que `troca_escolher` (página pública, sem login) também chama; a cliente não é ninguém do Time e era recusada. O teste antigo não pegou porque rodava sem JWT (o banco tratava como "sistema"). | O miolo virou `troca_carrinho_aplicar` (sem GRANT para ninguém); `troca_carrinho_definir` (equipe) confere o pedido e chama o miolo; `troca_escolher` chama o miolo direto (a cliente já é validada pelo token). Migration `20261128100000_troca_cliente_escolhe.sql`, `tests/banco/troca-cliente-anon.test.mjs` (com JWT `role: anon`, igual ao da cliente). |
 
+## Testes de tela que falhavam conforme o dia (V118, 14/12/2026)
+
+| ID | Gravidade | O que acontecia | Correção e proteção |
+| --- | --- | --- | --- |
+| V118 | Baixa | O texto dos avisos amarelos no tema claro tinha contraste 4,4:1 (mínimo 4,5:1). Só apareceu 36 h depois de montado o molde do banco de teste: a verificação diária gravada nele envelheceu, o aviso "A verificação diária está atrasada" surgiu na Expedição simulada e travou todos os PRs, sem mudança no código. | Texto do aviso amarelo sem transparência (`alert.tsx`) e verificação diária renovada ao carregar o molde (`tests/banco/suporte.mjs`). Testes: `tests/e2e/aviso-vistoria-contraste.spec.mjs` e `tests/banco/molde.test.mjs`. |
+
 ## Referências técnicas consultadas
 
 - A distinção entre total atual, recebido, reembolsado e saldo em aberto de V09 foi conferida na
