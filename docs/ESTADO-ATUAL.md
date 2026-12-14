@@ -34,6 +34,10 @@ O Levatti faz sozinho: mudar o app, PR, merge, cópia do banco, migration, leitu
 segredos e chaves (Shopify, Frenet, Bling, `CRON_SECRET`), plano e cobrança, variáveis do painel do Cloudflare,
 configurações do GitHub (colaboradores, proteção da `main`) e mudanças nas travas do Claude.
 
+**14/12/2026:** `scripts/passagem/preparar-acessos.sh` pode rodar de novo sem estragar nada: mantém "testar" e as 3 partes de
+"telas" obrigatórias (antes voltava só para "testar") e não troca a senha da cópia que já existe. Para trocar de propósito,
+`TROCAR_SEGREDOS=1` antes do comando. Teste: `tests/unidade/preparar-acessos.test.mjs` (com um `gh` de mentira).
+
 Pendências do app que ele herda: primeiro uso do pedido LR no Bling (seção de 04/12), leitor de código com câmera real
 (08/12), irmãos do Bling na tela do cadastro (08/12).
 

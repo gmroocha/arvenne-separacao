@@ -31,7 +31,11 @@ export async function criarBanco(opcoes = {}) {
     renameSync(temporario, caminho)
     return banco
   }
-  return PGlite.create({ loadDataDir: new Blob([readFileSync(caminho)]) })
+  const banco = await PGlite.create({ loadDataDir: new Blob([readFileSync(caminho)]) })
+  // O molde pode ter dias; a migration grava a verificação diária com a hora da montagem. Sem isto, depois de 36 h toda
+  // tela simulada mostraria "verificação atrasada" (V118).
+  await banco.exec("update public.vistoria_execucoes set executada_em = now()")
+  return banco
 }
 
 function arquivosMigration() {

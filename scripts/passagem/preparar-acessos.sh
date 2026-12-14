@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Roda UMA VEZ no computador do Gustavo (dono das contas). Dá ao Levatti acesso ao código, protege a main e liga
+# Roda no computador do Gustavo (dono das contas). Dá ao Levatti acesso ao código, protege a main e liga
 # a cópia semanal do banco. Tudo pelo terminal; o único passo no navegador é o convite do Supabase, no fim.
+# Pode rodar de novo: mantém todos os testes obrigatórios e não troca os segredos da cópia que já existem.
+# Para trocar de propósito (senha perdida ou senha do banco nova): TROCAR_SEGREDOS=1 antes do comando.
 set -euo pipefail
 REPO="gmroocha/arvenne-separacao"
 cd "$(dirname "$0")/../.."
@@ -27,7 +29,7 @@ echo
 echo "== 3/5 Proteção da main (só entra com testes verdes) =="
 gh api -X PUT "repos/$REPO/branches/main/protection" --input - >/dev/null <<'JSON'
 {
-  "required_status_checks": { "strict": false, "contexts": ["testar"] },
+  "required_status_checks": { "strict": false, "contexts": ["testar", "telas (parte 1 de 3)", "telas (parte 2 de 3)", "telas (parte 3 de 3)"] },
   "enforce_admins": false,
   "required_pull_request_reviews": { "required_approving_review_count": 0 },
   "restrictions": null
@@ -37,14 +39,26 @@ echo "ok"
 
 echo
 echo "== 4/5 Cópia semanal do banco =="
-echo "Cole o endereço do banco (Supabase → Connect → Connection string → URI → Session pooler,"
-echo "com a senha do banco no lugar de [YOUR-PASSWORD]). Não aparece na tela ao colar; aperte Enter."
-gh secret set SUPABASE_DB_URL --repo "$REPO"
-SENHA="$(openssl rand -base64 24)"
-gh secret set BACKUP_SENHA --repo "$REPO" --body "$SENHA"
-echo
-echo "  >>> SENHA DA CÓPIA DO BANCO: $SENHA"
-echo "  >>> Anote num lugar seguro (sem ela a cópia não abre) e passe ao Levatti pessoalmente."
+# Lista antes do "if": se o GitHub não responder, o script para aqui em vez de achar que o segredo não existe.
+SEGREDOS="$(gh secret list --repo "$REPO" --json name -q '.[].name')"
+falta_segredo() { [ "${TROCAR_SEGREDOS:-}" = "1" ] || ! grep -qx "$1" <<<"$SEGREDOS"; }
+
+if falta_segredo SUPABASE_DB_URL; then
+  echo "Cole o endereço do banco (Supabase → Connect → Connection string → URI → Session pooler,"
+  echo "com a senha do banco no lugar de [YOUR-PASSWORD]). Não aparece na tela ao colar; aperte Enter."
+  gh secret set SUPABASE_DB_URL --repo "$REPO"
+else
+  echo "Endereço do banco já gravado: mantido."
+fi
+if falta_segredo BACKUP_SENHA; then
+  SENHA="$(openssl rand -base64 24)"
+  gh secret set BACKUP_SENHA --repo "$REPO" --body "$SENHA"
+  echo
+  echo "  >>> SENHA DA CÓPIA DO BANCO: $SENHA"
+  echo "  >>> Anote num lugar seguro (sem ela a cópia não abre) e passe ao Levatti pessoalmente."
+else
+  echo "Senha da cópia já gravada: mantida (continua valendo a que você anotou)."
+fi
 echo
 
 echo "== 5/5 Testando a cópia (uns 2 minutos) =="
