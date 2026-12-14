@@ -1,8 +1,9 @@
 // Mantém a tabela catalogo_site (cache do catálogo) alimentada direto pela Admin API da Shopify.
 // Três modos, todos pelo mesmo endereço:
-//   {}                       sincronização completa (botão "Atualizar catálogo" e agendamento diário);
+//   {}                       sincronização completa (catálogo vazio);
 //                            ao final apaga do cache o que não existe mais na Shopify.
-//   { desde: "ISO-8601" }    só variantes alteradas desde essa data (agendamento a cada poucos minutos).
+//   { desde: "ISO-8601" }    só variantes alteradas desde essa data (botão "Atualizar da Shopify" e telas de busca);
+//                            se mudaram produtos demais, vira a sincronização completa.
 //   { variantIds: [...] }    só essas variantes, na hora (carrinho colado). Preço e foto sempre atuais.
 // A Shopify é a fonte; o Supabase guarda uma cópia para a busca ser instantânea.
 
@@ -77,6 +78,19 @@ export async function completarVariantes(p: Produto, limite = Date.now() + 90_00
     p.variants.nodes.push(...data.product.variants.nodes);
     pagina = data.product.variants.pageInfo;
   }
+}
+
+// V117: o incremental lê de 3 em 3 produtos (limite de custo, V46). Depois de uma mudança em massa na Shopify isso
+// passa dos 90 s, o marcador não avança e toda tentativa seguinte falha igual. O catálogo inteiro, lido de 100 em
+// 100 variantes, leva poucos segundos: acima deste número de produtos alterados, ele é o caminho mais rápido.
+const MAX_PRODUTOS_INCREMENTAL = 60;
+async function mudouDemais(dataDesde: string, limite: number): Promise<boolean> {
+  const data = await consulta<{ productsCount: { count: number } | null }>(
+    `query($q: String) { productsCount(query: $q) { count } }`,
+    { q: `updated_at:>='${dataDesde}'` },
+    { limite },
+  );
+  return (data.productsCount?.count ?? 0) > MAX_PRODUTOS_INCREMENTAL;
 }
 
 const CAMPOS_COMPARADOS = ["produto_id", "sku", "produto", "variante", "preco", "vende_sem_estoque", "foto_url", "status"] as const;
@@ -157,8 +171,8 @@ Deno.serve(async (req) => {
       return json({ modo: "variantes", variantes: total, removidas });
     }
 
-    const completo = !desde;
     const dataDesde = desde ? desde.replace(/'/g, "") : null;
+    const completo = !dataDesde || await mudouDemais(dataDesde, limite);
     // Variantes alteradas desde a data. A Shopify só marca a variante como alterada quando ela mesma muda:
     // mudar o título, a foto ou o status do produto altera o produto, não a variante. Por isso o incremental
     // também consulta os produtos alterados e regrava todas as variantes deles.
