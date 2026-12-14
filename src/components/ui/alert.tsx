@@ -11,7 +11,7 @@ const alertVariants = cva(
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
         warning:
-          "border-0 inset-ring-(length:--traco) inset-ring-warning/40 bg-warning/10 text-warning *:data-[slot=alert-description]:text-warning/90 *:[svg]:text-current",
+          "border-0 inset-ring-(length:--traco) inset-ring-warning/40 bg-warning/10 text-warning *:data-[slot=alert-description]:text-warning *:[svg]:text-current",
         success:
           "border-0 inset-ring-(length:--traco) inset-ring-success/40 bg-success/10 text-success *:data-[slot=alert-description]:text-success/90 *:[svg]:text-current",
       },
