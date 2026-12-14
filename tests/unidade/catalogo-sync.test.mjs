@@ -112,14 +112,14 @@ test('só grava o que mudou: sincronização completa repetida não grava nada; 
   expect(r3.removidas).toBe(1)
 })
 
-test('V117: muitos produtos alterados: lê o catálogo inteiro (de 100 em 100) em vez de 3 em 3 produtos até estourar o tempo', async () => {
+test.each([61, 783])('V117: %i produtos alterados: lê o catálogo inteiro (de 100 em 100) em vez de 3 em 3 produtos até estourar o tempo', async (alterados) => {
   sim.banco.clear(); sim.gravado = []; sim.apagado = []; sim.marcador = null; sim.respostas = []
   sim.banco.set(9, { variant_id: 9 }) // não existe mais na Shopify
   const consultas = []
   // Responde pelo tipo da consulta, para o teste não depender da ordem das chamadas.
   const responder = (q, v) => {
     consultas.push({ q, v })
-    if (q.includes('productsCount')) return { productsCount: { count: 783 } }
+    if (q.includes('productsCount')) return { productsCount: { count: alterados } }
     if (q.includes('productVariants(')) return { productVariants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ ...variante(1), product: produto }] } }
     return { products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }
   }
