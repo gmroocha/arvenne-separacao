@@ -1,5 +1,13 @@
 # Estado atual (atualizado em 14/12/2026)
 
+## Atualizar da Shopify voltou a terminar (14/12/2026, V117)
+
+- **Defeito:** o botão "Atualizar da Shopify" carregava e dava erro; a última atualização concluída era de 02/12. Com 783
+  produtos alterados desde então, a leitura de 3 em 3 produtos passava dos 90 s, e cada tentativa recomeçava do mesmo ponto.
+- **Correção:** `catalogo-sync` conta antes os produtos alterados; acima de 60, lê o catálogo inteiro (de 100 em 100
+  variantes, ~8 s medidos na Shopify). A completa também tira da cópia do app as variantes que não existem mais na Shopify.
+- Só a função Edge mudou, sem migration. **Falta publicar** (`catalogo-sync`) e conferir `catalogo_sincronizacao`.
+
 ## Passagem para o Levatti: o que falta (11/12/2026)
 
 **Decisão do Gustavo (11/12/2026):** ele continua dono das contas (Supabase, Cloudflare, GitHub, Shopify, Bling, Frenet).

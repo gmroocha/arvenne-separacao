@@ -31,6 +31,8 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals())
 const chamar = async (corpo) => (await sim.handler(new Request("http://x", { method: "POST", body: JSON.stringify(corpo) }))).json()
 const variante = (id) => ({ legacyResourceId: String(id), sku: `S${id}`, title: "M", price: "10.00", inventoryPolicy: "DENY", image: null })
+// O incremental começa perguntando à Shopify quantos produtos mudaram.
+const contagem = (count) => () => ({ productsCount: { count } })
 const produto = { legacyResourceId: "1", title: "Anel", status: "ACTIVE", featuredMedia: null }
 
 test("V24: variante apagada na Shopify sai do cache; marcador do catálogo não muda", async () => {
@@ -44,6 +46,7 @@ test("V24: variante apagada na Shopify sai do cache; marcador do catálogo não 
 
 test("V26 e V23: produto com mais de 100 variantes lê todas as páginas e só então marca o catálogo", async () => {
   sim.gravado = []; sim.marcador = null
+  sim.respostas.push(contagem(1))
   sim.respostas.push(() => ({ productVariants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }))
   sim.respostas.push(() => ({ products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{
     id: "gid://shopify/Product/1", ...produto,
@@ -65,6 +68,7 @@ test.each([
  ['cursor ausente',{variants:{nodes:[variante(101)],pageInfo:{hasNextPage:true,endCursor:null}}}],
 ])('V46: não avança o marcador do catálogo quando %s na paginação',async(_nome,proxima)=>{
  sim.gravado=[];sim.marcador=null;sim.respostas=[]
+ sim.respostas.push(contagem(1))
  sim.respostas.push(()=>({productVariants:{pageInfo:{hasNextPage:false,endCursor:null},nodes:[]}}))
  sim.respostas.push(()=>({products:{pageInfo:{hasNextPage:false,endCursor:null},nodes:[{
   id:'gid://shopify/Product/1',...produto,variants:{pageInfo:{hasNextPage:true,endCursor:'c1'},nodes:[variante(1)]}
@@ -79,6 +83,7 @@ test.each([
 
 test('V46: incremental não aninha 25 produtos por 100 variantes em uma consulta',async()=>{
  sim.marcador=null;sim.respostas=[]
+ sim.respostas.push(contagem(1))
  sim.respostas.push(()=>({productVariants:{pageInfo:{hasNextPage:false,endCursor:null},nodes:[]}}))
  sim.respostas.push(q=>{
   expect(q).toMatch(/products\(first: 3,/)
@@ -105,4 +110,35 @@ test('só grava o que mudou: sincronização completa repetida não grava nada; 
   expect(sim.gravado.map((l) => [l.variant_id, l.preco])).toEqual([[2, 12.5]])
   expect(sim.apagado).toEqual([3])
   expect(r3.removidas).toBe(1)
+})
+
+test.each([61, 783])('V117: %i produtos alterados: lê o catálogo inteiro (de 100 em 100) em vez de 3 em 3 produtos até estourar o tempo', async (alterados) => {
+  sim.banco.clear(); sim.gravado = []; sim.apagado = []; sim.marcador = null; sim.respostas = []
+  sim.banco.set(9, { variant_id: 9 }) // não existe mais na Shopify
+  const consultas = []
+  // Responde pelo tipo da consulta, para o teste não depender da ordem das chamadas.
+  const responder = (q, v) => {
+    consultas.push({ q, v })
+    if (q.includes('productsCount')) return { productsCount: { count: alterados } }
+    if (q.includes('productVariants(')) return { productVariants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ ...variante(1), product: produto }] } }
+    return { products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }
+  }
+  sim.respostas = Array.from({ length: 5 }, () => responder)
+  const r = await chamar({ desde: '2026-12-02T20:38:53Z' })
+  expect(r).toEqual({ modo: 'completo', variantes: 1, removidas: 1 })
+  expect(consultas.some(({ q }) => q.includes('products(first: 3'))).toBe(false)
+  expect(consultas.find(({ q }) => q.includes('productVariants(')).v.q).toBeNull() // sem filtro de data: tudo
+  expect(sim.apagado).toEqual([9])
+  expect(sim.marcador.modo).toBe('completo') // o marcador avança e a próxima volta a ser rápida
+})
+
+test('V117: poucos produtos alterados: continua incremental e não apaga nada do cache', async () => {
+  sim.banco.clear(); sim.apagado = []; sim.marcador = null; sim.respostas = []
+  sim.banco.set(9, { variant_id: 9 })
+  sim.respostas.push(contagem(60))
+  sim.respostas.push(() => ({ productVariants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }))
+  sim.respostas.push(() => ({ products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }))
+  const r = await chamar({ desde: '2026-12-14T10:00:00Z' })
+  expect(r).toEqual({ modo: 'incremental', variantes: 0, removidas: 0 })
+  expect(sim.apagado).toEqual([])
 })
