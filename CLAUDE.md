@@ -68,7 +68,8 @@ e **barram**: push na `main`, push forçado, `--admin` no merge, publicar pelo w
 `migration repair`, `secrets set`, migration sem cópia do banco das últimas 3 horas, escrita direta (POST/PUT/DELETE) nas
 APIs da empresa, ler `.env`, e editar as próprias travas. **Pedem confirmação na tela**: aplicar migration, publicar função
 Edge, gravar no banco por comando, merge do PR (publica o app), leitura de API externa e apagar pastas ou mudanças.
-O modo "pular permissões" fica desligado. Só o Gustavo muda as travas, à mão, rodando os testes delas.
+O modo "pular permissões" e o automático estão liberados desde 15/12/2026 (decisão do Gustavo); a guarda continua barrando
+o que está acima. Só o Gustavo muda as travas, à mão, rodando os testes delas.
 - Se uma trava barrar algo, não tente contornar (outro comando, outro caminho): explique ao Levatti o que ela protege.
 - Se ela barrar algo inofensivo por engano (ex.: um texto que cita um comando), escreva o arquivo com a ferramenta de
   edição em vez de um comando de terminal.

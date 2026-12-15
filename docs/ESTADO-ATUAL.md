@@ -1,5 +1,15 @@
 # Estado atual (atualizado em 15/12/2026)
 
+## "Pular permissões" liberado (15/12/2026)
+
+- Decisão do Gustavo: a linha `disableBypassPermissionsMode` saiu do `.claude/settings.json` (editada por ele, à mão). Ela
+  desligava "pular permissões" **e** o modo automático para qualquer pessoa no projeto. Agora os dois modos podem ser
+  usados pelo Gustavo e pelo Levatti.
+- Continua valendo: a guarda (`.claude/hooks/guarda.mjs`) e as regras "deny" do `settings.json`. A documentação do Claude
+  Code diz que os ganchos rodam antes de toda ação e que "deny" bloqueia em qualquer modo. **Não diz** se a confirmação
+  na tela ("ask": migration, merge, publicar função) continua aparecendo no modo "pular permissões": conferir no primeiro
+  uso. Até lá, migration e publicação seguem pedindo o "sim" na conversa antes (regra do CLAUDE.md).
+
 ## Atualizar da Shopify voltou a terminar (14/12/2026, V117)
 
 - **Defeito:** o botão "Atualizar da Shopify" carregava e dava erro; a última atualização concluída era de 02/12. Com 783
@@ -85,7 +95,7 @@ Pendências do app que ele herda: primeiro uso do pedido LR no Bling (seção de
 - **Travas automáticas:** `.claude/settings.json` + `.claude/hooks/guarda.mjs` (testes em `tests/unidade/guarda.test.mjs`).
   Barram push na main, push forçado, publicação pelo wrangler, reset/repair do banco, segredos, migration sem cópia recente,
   escrita direta nas APIs da empresa, leitura de `.env` e edição das próprias travas; pedem confirmação para migration,
-  função Edge, gravação no banco, merge e apagar coisas. Modo "pular permissões" desligado no projeto.
+  função Edge, gravação no banco, merge e apagar coisas. Modo "pular permissões" desligado no projeto (liberado em 15/12/2026).
 - Agente `executor-leve` agora vem no projeto; agentes param e reportam quando a guarda barra algo.
 - Roteiro de instalação: [`docs/INSTALACAO-WINDOWS.md`](INSTALACAO-WINDOWS.md).
 - Passagem em dois comandos: `scripts/passagem/preparar-acessos.sh` (Gustavo: colaborador, proteção da `main` com
