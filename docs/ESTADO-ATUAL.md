@@ -1,4 +1,4 @@
-# Estado atual (atualizado em 14/12/2026)
+# Estado atual (atualizado em 15/12/2026)
 
 ## Atualizar da Shopify voltou a terminar (14/12/2026, V117)
 
@@ -6,7 +6,9 @@
   produtos alterados desde então, a leitura de 3 em 3 produtos passava dos 90 s, e cada tentativa recomeçava do mesmo ponto.
 - **Correção:** `catalogo-sync` conta antes os produtos alterados; acima de 60, lê o catálogo inteiro (de 100 em 100
   variantes, ~8 s medidos na Shopify). A completa também tira da cópia do app as variantes que não existem mais na Shopify.
-- Só a função Edge mudou, sem migration. **Falta publicar** (`catalogo-sync`) e conferir `catalogo_sincronizacao`.
+- Só a função Edge mudou, sem migration. **Publicada em 15/12/2026** (`catalogo-sync` versão 16). Conferido no app: a leitura
+  completa terminou em 17 s e a seguinte (incremental) em 1 s; a cópia passou de 2.121 para 1.829 variantes (as que não existem
+  mais na Shopify saíram). A tela mostra 1.670 peças ativas.
 
 ## Passagem para o Levatti: o que falta (11/12/2026)
 
