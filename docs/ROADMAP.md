@@ -1,5 +1,8 @@
 # Arvenne Separação — próximos passos
 
+> **Decisão do Gustavo (15/12/2026):** "pular permissões" e o modo automático liberados no projeto, para ele e para o
+> Levatti (a linha `disableBypassPermissionsMode` saiu do `.claude/settings.json`). A guarda (`guarda.mjs`) continua.
+
 > **Decisão do Gustavo (11/12/2026):** na passagem para o Levatti, o Gustavo continua dono das contas (Supabase,
 > Cloudflare, GitHub, Shopify, Bling, Frenet). Segredos, cobrança e travas ficam com ele; o resto o Levatti faz pelo PC dele.
 
