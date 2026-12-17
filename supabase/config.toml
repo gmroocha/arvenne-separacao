@@ -15,3 +15,8 @@ verify_jwt = false
 # (sem login e sem o segredo certo responde 401; com o segredo, só a ação sincronizar).
 [functions.bling]
 verify_jwt = false
+
+# exportar-pedidos é lida pelo app financeiro (outro projeto, sem login deste app): só leitura, sem dado pessoal.
+# A proteção é a chave do cabeçalho x-chave-exportacao (segredo EXPORTAR_PEDIDOS_CHAVE), conferida no código.
+[functions.exportar-pedidos]
+verify_jwt = false

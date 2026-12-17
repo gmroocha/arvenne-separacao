@@ -1,5 +1,39 @@
 # Estado atual (atualizado em 15/12/2026)
 
+## Função `exportar-pedidos` para o app financeiro (17/12/2026) — NÃO publicada
+
+- **O que é:** função Edge **só de leitura** (`supabase/functions/exportar-pedidos/`). O app financeiro (outro projeto
+  Supabase) puxa dela, todo dia, o frete de cada pedido: `GET /functions/v1/exportar-pedidos?de=AAAA-MM-DD&ate=AAAA-MM-DD`
+  com o cabeçalho `x-chave-exportacao`. Sem migration, sem escrita, **sem dado pessoal** (nada de nome, CPF, telefone,
+  endereço, e-mail nem `token_publico`; a consulta pede só 11 colunas e o JSON é montado campo a campo).
+- **Resposta:** por pedido, `numero`, `shopify_order_id` (texto), `data`, `frete_pago_por`, `frete_tipo`, `frete_cobrado`,
+  `frete_custo`, `frete_original`, `desconto_frete` (dinheiro em texto com 2 casas, `null` quando vazio), `cancelado` e `excluido`.
+- **Período = `pedidos.pedido_em`** (data do pedido na Shopify ou da venda criada no app; sempre preenchida), no fuso
+  America/Sao_Paulo, com o `ate` incluído. Não usa `data_compra` (opcional) nem `pago_em`. Até 400 dias de diferença.
+- **Cancelado** = `status = 'cancelado'`; **excluído** = `excluido_em` preenchido. Os dois entram na resposta marcados.
+- **Erros:** segredo não gravado 500 ("Chave de exportação não configurada"); chave errada ou faltando 401 (comparação em
+  tempo constante); datas inválidas, `de` > `ate` ou mais de 400 dias 400; só GET (405).
+- `verify_jwt = false` só para essa função (`supabase/config.toml`); a proteção é a chave. Lógica em `logica.ts`; testes em
+  `tests/unidade/exportar-pedidos.test.ts` e `exportar-pedidos-edge.test.mjs`.
+- **Nada foi aplicado:** função não publicada, segredo não gravado.
+
+**Para o Gustavo publicar (vermelho: integração e função Edge; o Levatti também precisa do "sim")**
+1. Gere a chave e grave no Supabase **sem ela aparecer no chat**, num terminal só seu:
+   `npx supabase secrets set EXPORTAR_PEDIDOS_CHAVE="$(openssl rand -hex 32)" --project-ref <ref deste projeto>`
+   (a chave nasce dentro do comando e não é impressa). Para o app financeiro, cole a **mesma** chave no segredo de lá (painel,
+   ou `read -s` e `supabase secrets set` no projeto dele). Se for gerar a chave antes para copiar nos dois lugares, use
+   `read -s CHAVE` e `supabase secrets set EXPORTAR_PEDIDOS_CHAVE="$CHAVE"`; nunca digite a chave no chat.
+2. Publique: `npx supabase functions deploy exportar-pedidos --project-ref <ref deste projeto>`.
+3. Teste de fumaça (sem chave deve dar 401): `curl -s -o /dev/null -w "%{http_code}" "<SUPABASE_URL>/functions/v1/exportar-pedidos?de=2026-12-01&ate=2026-12-02"`.
+
+**O que pode quebrar:** quem tiver a chave lê o frete e o número de todos os pedidos (não há dado pessoal, mas é dado do
+negócio): trate como segredo e troque se vazar. Consulta pesada em dia de muito pedido: página de 1.000 linhas com filtro
+por data, no banco Nano; o app financeiro deve puxar uma vez por dia, não em laço. Não afeta o app da separação nem a esteira.
+
+**Como desfazer:** `npx supabase functions delete exportar-pedidos --project-ref <ref>` e
+`npx supabase secrets unset EXPORTAR_PEDIDOS_CHAVE --project-ref <ref>`; tirar o bloco `[functions.exportar-pedidos]` do
+`supabase/config.toml`. Nenhum dado do banco muda, então não há o que restaurar.
+
 ## "Pular permissões" liberado (15/12/2026)
 
 - Decisão do Gustavo: a linha `disableBypassPermissionsMode` saiu do `.claude/settings.json` (editada por ele, à mão). Ela
