@@ -155,6 +155,25 @@ async function menuDaPeca(page, item) {
   await toque(page.getByRole("button", { name: item, exact: true }).or(page.getByRole("menuitem", { name: item, exact: true })).first())
 }
 
+test("menu da peça no celular: a janela que ele abre fica com o foco (o teclado não fecha sozinho)", async ({ page, context, baseURL }) => {
+  await montar(context, baseURL, { status: "novo" })
+  await page.goto(`/pedidos/${sim.pedido.id}`)
+  for (const [opcao, janela] of [["Nota", "Nota da peça"], ["Feedback", "Feedback da peça"]]) {
+    await menuDaPeca(page, opcao)
+    const campo = page.getByRole("dialog", { name: janela }).getByRole("textbox", { name: janela })
+    await expect(campo).toBeVisible()
+    await expect(page.locator("[data-slot=drawer-content]")).toHaveCount(0) // a gaveta terminou de sair: era aqui que o foco voltava para o "…"
+    await expect(campo).toBeFocused() // sem tocar de novo no campo
+    await fechar(page)
+  }
+  // Sem janela nova, fechar o menu devolve o foco ao botão "…" (leitor de tela e teclado).
+  const menu = page.getByRole("button", { name: "Mais opções", exact: true }).first()
+  await toque(menu)
+  await expect(page.locator("[data-slot=drawer-content]")).toBeVisible()
+  await fechar(page)
+  await expect(menu).toBeFocused()
+})
+
 test("celular de verdade: nenhuma tela alarga a página, dá zoom ou quebra os diálogos", async ({ page, context, baseURL }, info) => {
   test.setTimeout(240_000)
   test.skip(info.project.name !== "celular-toque", "só vale com toque e viewport mobile")
