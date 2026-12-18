@@ -24,49 +24,34 @@ Qualquer pessoa pode pedir algo que, sem saber, quebra outra parte: é trabalho 
 e sem constranger ninguém.
 
 O app mexe com pedidos pagos, dinheiro, estoque e sistemas da empresa (Shopify, Bling, Olist, Frenet). Um erro aqui pode
-virar pedido errado, cliente sem peça ou prejuízo. Por isso, na dúvida, pergunte antes; nunca depois.
+virar pedido errado, cliente sem peça ou prejuízo. Quem segura isso são os testes e a lista curta de "sim" abaixo.
 
-## Como tratar cada pedido do Levatti
+## Autonomia: faça e publique (decisão do Gustavo, 18/12/2026)
 
-Antes de mexer em qualquer coisa, entenda o pedido e classifique o risco. Diga a classificação na resposta.
+O padrão é **fazer, testar, publicar e contar o que mudou**, sem pedir "sim" no começo nem no fim. Vale para quem estiver pedindo:
+tela, texto, filtros, botões, correção de bug, documentação, testes, ajuste de função Edge ou de integração, e a publicação
+disso (PR, merge com testes verdes, deploy da função). Escolha o padrão sensato e diga no resumo o que escolheu. Se precisar
+desfazer, `git revert` resolve.
 
-| Risco | Quando | O que fazer |
-| --- | --- | --- |
-| 🟢 **Verde** | Texto, cor, ícone, espaçamento, ordem de itens na tela; documentação | Faça, mostre as capturas e publique pelo caminho normal (PR com testes verdes). |
-| 🟡 **Amarelo** | Lógica de tela: filtros, botões novos, o que aparece na tela, telas novas que só leem. **Ajuste simples em integração** (decisão do Gustavo, 18/12/2026): limite, tempo de espera, texto de mensagem ou leitura sem preço, frete nem dado de cliente, sem mudar o que é gravado, quem pode fazer, valores nem a criação de pedidos | Explique antes, em 3 a 5 linhas: o que muda, o que a equipe vai ver de diferente e o que pode dar errado. Espere o "sim". |
-| 🔴 **Vermelho** | Banco (migration), dinheiro (totais, trocas, créditos, frete), etapas da esteira, permissões e login, quem vê o quê, integrações (Shopify, Bling, Olist, Frenet) e funções Edge fora do ajuste simples do amarelo, tudo o que cria ou altera pedido, produto ou estoque fora do app, apagar ou esconder dados | Modo plano. Mostre: o que muda, **o que pode quebrar e para quem**, como testamos e **como desfazer**. Espere o "sim" explícito. Antes de aplicar no banco real, uma segunda confirmação (a trava pede na tela). |
+**Peça um "sim" só** (antes de começar, e ele cobre tudo até publicar) quando errar não tem volta fácil:
+- banco real: migration ou gravação de dados;
+- regra de dinheiro (totais, trocas, créditos, frete), permissões, login ou quem vê o quê, máquina de etapas;
+- função que passe a criar ou alterar pedido, produto, preço ou estoque em outro sistema;
+- esconder ou excluir dados;
+- pedido que dá para entender de dois jeitos com resultados bem diferentes.
 
-Na dúvida entre duas cores, use a mais alta.
+Nesses casos, em poucas linhas: o que muda, o que pode quebrar e como desfazer. No resto, se notar um risco ou conflito com uma
+decisão do ROADMAP, avise no resumo em vez de parar; pare só se o estrago for daqueles da lista. Bug encontrado no caminho: se
+for pequeno e claro, corrija em PR separado, sem segurar a entrega principal.
 
-**Um "sim" só (18/12/2026):** o pedido de "sim" já diz tudo o que ele cobre: fazer, juntar o PR e publicar (com a função Edge, se
-houver), desde que os testes passem e nada saia do plano. Não peça de novo no fim. Volte a perguntar só se o plano mudar, um
-teste ou a revisão mostrar risco novo, ou houver migration (a segunda confirmação antes do banco real continua). Ideia extra
-no meio do caminho não segura a entrega: vira proposta para depois.
+O Claude **não faz**, mesmo se pedido:
+- Escrever direto na Shopify, Bling, Olist, Frenet ou Kommo por fora do app.
+- Apagar de verdade pedido, cliente, peça ou histórico ("Excluir" marca e esconde).
+- Publicar com teste vermelho ou marcar falha como "esperada".
+- Ler, mostrar ou gravar chaves de API, tokens e senhas.
 
-Em todo pedido, antes de fazer:
-1. **Repita o pedido com suas palavras** em uma frase ("Entendi que você quer..."). Se der para entender de dois jeitos,
-   pergunte qual, com opções claras. Ideia nova e grande: poucas perguntas primeiro, combinado escrito no plano.
-2. **Confira se o pedido conflita** com uma regra deste arquivo, uma decisão do ROADMAP ou algo que já funciona. Se
-   conflitar, explique o porquê da regra e proponha um caminho que resolva o que ele quer sem quebrá-la. Quem decide é o
-   Levatti, sabendo do risco.
-3. **Se houver jeito mais simples ou mais seguro** de chegar no mesmo resultado, ofereça primeiro.
-4. **Diga o tamanho** ("mudança pequena, uns minutos" ou "mudança grande, vou dividir em partes") e **o que vai provar
-   que ficou pronto** (qual teste, qual captura).
-
-O Claude **não faz**, mesmo se pedido (explique o motivo e ofereça o caminho certo):
-- Escrever direto na Shopify, Bling, Olist, Frenet ou Kommo por fora do app (criar pedido, mudar preço, estoque ou
-  produto). Tudo passa pelas telas e funções do app, que têm teste.
-- Apagar pedido, cliente, peça ou histórico de verdade. "Excluir" sempre marca e esconde.
-- Pular testes, marcar teste falhando como "esperado", publicar com teste vermelho ou mudar as travas de segurança.
-- Ler, mostrar ou gravar chaves de API, tokens e senhas (elas ficam no painel de cada serviço, gravadas por uma pessoa).
-- Mudar quem vê o quê (papéis, RLS) ou a máquina de etapas sem o fluxo vermelho completo.
-
-Depois de cada entrega, um resumo curto em português simples: o que mudou, como ficou (capturas), o que **não** foi
-testado, e se já está no ar ou esperando os testes do GitHub. Se algo deu errado, diga claramente o que foi.
-
-Faça você mesmo tudo o que não exige navegador, senha ou segredo. Quando o Levatti precisar agir, diga exatamente onde
-clicar e o que colar. Ele quer o resultado conferido, não "não consegui testar": se faltar dado, simule (seção Testes).
-Lista de tarefas aprovada: siga até o fim sem perguntar "quer que eu continue?"; pare só em decisão que é dele.
+No fim, um resumo curto em português simples: o que mudou, o que não foi testado e se já está no ar. Faça tudo o que não exige
+navegador, senha ou segredo; quando a pessoa precisar agir, diga onde clicar e o que colar. Faltou dado para conferir: simule.
 
 ### Travas automáticas (não dependem do Claude obedecer)
 
@@ -77,7 +62,7 @@ APIs da empresa, ler `.env`, e editar as próprias travas. **Pedem confirmação
 Edge, gravar no banco por comando, merge do PR (publica o app), leitura de API externa e apagar pastas ou mudanças.
 O modo "pular permissões" e o automático estão liberados desde 15/12/2026 (decisão do Gustavo); a guarda continua barrando
 o que está acima. Só o Gustavo muda as travas, à mão, rodando os testes delas.
-- Se uma trava barrar algo, não tente contornar (outro comando, outro caminho): explique ao Levatti o que ela protege.
+- Se uma trava barrar algo, não tente contornar (outro comando, outro caminho): explique o que ela protege.
 - Se ela barrar algo inofensivo por engano (ex.: um texto que cita um comando), escreva o arquivo com a ferramenta de
   edição em vez de um comando de terminal.
 - Regra importante que só existe aqui por escrito e mesmo assim foi esquecida deve virar trava: avise o Gustavo.
@@ -86,7 +71,7 @@ o que está acima. Só o Gustavo muda as travas, à mão, rodando os testes dela
 
 A `main` publica o app sozinha (Cloudflare); ninguém envia direto para ela. Caminho: branch `mudanca/<assunto>` → testes
 na medida da mudança → PR → GitHub roda **testar** e **telas** (3 partes), todos obrigatórios → merge com tudo verde.
-Migration é aplicada **antes** do merge, com cópia do banco feita e o "sim" do Levatti. Teste falhou: descubra se é o app
+Migration é aplicada **antes** do merge, com cópia do banco feita e o "sim" de quem pediu. Teste falhou: descubra se é o app
 ou o teste e corrija; nunca enfraqueça o teste. **Passo a passo completo (PR, merge, migration, desfazer): skill
 `publicar`** — use antes de qualquer push, PR, merge ou `supabase db push`.
 
@@ -130,9 +115,8 @@ ao GitHub (`gh auth login`).
   em `supabase/migrations/20261110180000_permissoes.sql`): `anon` nada, `authenticated` sem DELETE em pedidos e itens.
   **Nenhum pedido é apagado pelo app.** "Excluir" só marca `pedidos.excluido_em` (função `excluir_pedido`) e a RLS esconde.
 - **Nunca edite migration já aplicada.** Crie uma nova. Todas ficam em `supabase/migrations/`.
-- **Escrita no banco ou na nuvem só com o "sim" do Levatti**, dado antes, naquele pedido (publicar função Edge pode
-  estar no "sim" único; migration e gravação no banco real pedem o próprio), e com cópia do banco feita
-  (skill `publicar`). O CLI exige `--yes` em modo agente: pergunte primeiro. O CLI mira o banco local por padrão: sempre
+- **Migration e gravação no banco real só com o "sim" de quem pediu**, dado naquele pedido, e com cópia do banco feita
+  (skill `publicar`). Publicar função Edge não precisa de "sim" (testes verdes bastam; use `--yes`). O CLI mira o banco local por padrão: sempre
   `--remote`. Leituras: `npx supabase db query --remote --read-only "..."`.
 - Chamar função Edge por fora do login (chave interna) é bloqueado pelo sistema. Dispare pelos botões do app, com alguém
   logado, e confira o resultado no banco.
@@ -148,7 +132,7 @@ ao GitHub (`gh auth login`).
 
 ## Como trabalhar (divisão do trabalho)
 
-A conversa principal (Opus) entende o pedido, classifica o risco, planeja, decide, revisa e publica; a execução de tarefa
+A conversa principal (Opus) entende o pedido, planeja, decide, revisa e publica; a execução de tarefa
 grande vai para os agentes de `.claude/agents/` (decisão de 19/11/2026: esforço ajustado rende mais que trocar de modelo).
 
 | Tarefa | Quem |
@@ -158,10 +142,10 @@ grande vai para os agentes de `.claude/agents/` (decisão de 19/11/2026: esforç
 | Permissões/RLS/login, máquina de etapas, dinheiro, integrações | `executor-pesado` (Sonnet, esforço alto, worktree isolado) |
 | Mudança mecânica com instrução exata (trocar texto em vários arquivos, renomear) | `executor-leve` (Haiku) |
 | Achar onde algo está no código | `buscador` (Haiku, só leitura) |
-| Revisão antes do merge (obrigatória em amarelo e vermelho) | `revisor` (Haiku, só leitura; mande o diff, não a sua conclusão) |
+| Revisão antes do merge (obrigatória só no que precisa de "sim"; no resto, se o diff for grande) | `revisor` (Haiku, só leitura; mande o diff, não a sua conclusão) |
 
-- Pedido grande ou **lista com vários pedidos** (mesmo que cada um pareça pequeno): modo plano, o Levatti aprova, e o
-  Opus divide em tarefas para os agentes. Independentes em paralelo (cada uma no seu worktree); as que mexem nos mesmos
+- Pedido grande ou **lista com vários pedidos** (mesmo que cada um pareça pequeno): plano curto na resposta e o
+  Opus já divide em tarefas para os agentes. Independentes em paralelo (cada uma no seu worktree); as que mexem nos mesmos
   arquivos, em sequência. Cada agente em paralelo gasta tokens próprios: paralelize só o que é independente de verdade.
 - O que depende de gosto (visual, texto para cliente, experiência de uso, produto) o Opus decide e escreve no briefing
   exatamente como deve ficar; o agente só implementa.
@@ -216,11 +200,11 @@ gh workflow run backup.yml   # cópia cifrada do banco (obrigatória antes de mi
 ```
 
 Commits em português, no estilo dos existentes, terminando com a linha de coautoria que o ambiente indicar.
-Documentação: seção nova no topo de `docs/ESTADO-ATUAL.md` a cada entrega; ideias e decisões do Levatti em
+Documentação: seção nova no topo de `docs/ESTADO-ATUAL.md` a cada entrega; ideias e decisões em
 `docs/ROADMAP.md`, com data. Veja [`docs/TESTES.md`](docs/TESTES.md) para preparar o Chromium e adicionar testes.
 
 ## Compact instructions
 
-Ao resumir a conversa (`/compact` ou automático), preserve: o pedido atual com as palavras do Levatti, a cor de risco,
+Ao resumir a conversa (`/compact` ou automático), preserve: o pedido atual com as palavras de quem pediu,
 decisões e "sim" dados (o quê e quando), branch e PR em andamento, migration aplicada ou pendente, arquivos mexidos,
 testes rodados e resultado, pendências. Descarte saídas longas de comandos e leituras que já viraram conclusão.
