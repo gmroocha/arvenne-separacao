@@ -8,12 +8,14 @@ description: Passo a passo para levar uma mudança do Arvenne Separação para o
 A `main` publica o app sozinha (Cloudflare). Por isso ninguém envia direto para ela (a trava barra).
 
 1. Trabalhe num branch (`mudanca/<assunto-curto>`), com os testes da medida da mudança (seção Testes do CLAUDE.md).
-2. `git push -u origin <branch>` e `gh pr create` (título e descrição em português simples, com as capturas descritas).
+2. **Revise antes de enviar e envie uma vez só:** commit local → `revisor` (amarelo e vermelho) → correções → push. Cada envio
+   novo cancela e recomeça os testes do GitHub. Depois `git push -u origin <branch>` e `gh pr create` (título e descrição em português simples, com as capturas descritas).
 3. O GitHub roda "Proteções do app": **testar** e **telas** (3 partes), **todos obrigatórios** desde 10/12/2026: o
    GitHub não deixa entrar sem tudo verde. Teste falhou? Descubra se é o app ou o teste e corrija; nunca enfraqueça o
    teste para passar. Com tudo verde: `gh pr merge --squash --delete-branch` (a trava pede confirmação na tela: é a
    hora em que vai para o ar). Depois `git checkout main && git pull`.
-   - Mudança só em documentação (`.md`, `docs/`) pula os testes sozinha; qualquer outra roda a suíte inteira (decisão de
+   - Mudança só em documentação (`.md`, `docs/`) pula os testes sozinha. Só função Edge (`supabase/functions/`), teste de unidade e
+     documentação: roda **testar** e pula **telas** (decisão de 18/12/2026). Qualquer outra roda a suíte inteira (decisão de
      10/12/2026: escolher testes "pelo que mudou" deixa passar efeito em outra tela).
    - Leva ~4 min ("testar") e ~8 min ("telas", em paralelo). Para ler falha de teste, filtre o log (✓/✘/Error) ou mande
      um subagente resumir; não traga o log inteiro para a conversa.

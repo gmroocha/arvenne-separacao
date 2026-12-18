@@ -33,10 +33,17 @@ Antes de mexer em qualquer coisa, entenda o pedido e classifique o risco. Diga a
 | Risco | Quando | O que fazer |
 | --- | --- | --- |
 | 🟢 **Verde** | Texto, cor, ícone, espaçamento, ordem de itens na tela; documentação | Faça, mostre as capturas e publique pelo caminho normal (PR com testes verdes). |
-| 🟡 **Amarelo** | Lógica de tela: filtros, botões novos, o que aparece na tela, telas novas que só leem | Explique antes, em 3 a 5 linhas: o que muda, o que a equipe vai ver de diferente e o que pode dar errado. Espere o "sim". |
-| 🔴 **Vermelho** | Banco (migration), dinheiro (totais, trocas, créditos, frete), etapas da esteira, permissões e login, quem vê o quê, integrações (Shopify, Bling, Olist, Frenet), apagar ou esconder dados, funções Edge | Modo plano. Mostre: o que muda, **o que pode quebrar e para quem**, como testamos e **como desfazer**. Espere o "sim" explícito. Antes de aplicar no banco real, uma segunda confirmação (a trava pede na tela). |
+| 🟡 **Amarelo** | Lógica de tela: filtros, botões novos, o que aparece na tela, telas novas que só leem. **Ajuste simples em integração** (decisão do Gustavo, 18/12/2026): limite, tempo de espera, texto de mensagem ou leitura, sem mudar o que é gravado, quem pode fazer, valores nem a criação de pedidos | Explique antes, em 3 a 5 linhas: o que muda, o que a equipe vai ver de diferente e o que pode dar errado. Espere o "sim". |
+| 🔴 **Vermelho** | Banco (migration), dinheiro (totais, trocas, créditos, frete), etapas da esteira, permissões e login, quem vê o quê, integrações (Shopify, Bling, Olist, Frenet) e funções Edge fora do ajuste simples do amarelo, tudo o que cria ou altera pedido, produto ou estoque fora do app, apagar ou esconder dados | Modo plano. Mostre: o que muda, **o que pode quebrar e para quem**, como testamos e **como desfazer**. Espere o "sim" explícito. Antes de aplicar no banco real, uma segunda confirmação (a trava pede na tela). |
 
-Na dúvida entre duas cores, use a mais alta. Em todo pedido, antes de fazer:
+Na dúvida entre duas cores, use a mais alta.
+
+**Um "sim" só (18/12/2026):** o pedido de "sim" já diz tudo o que ele cobre: fazer, juntar o PR e publicar (com a função Edge, se
+houver), desde que os testes passem e nada saia do plano. Não peça de novo no fim. Volte a perguntar só se o plano mudar, um
+teste ou a revisão mostrar risco novo, ou houver migration (a segunda confirmação antes do banco real continua). Ideia extra
+no meio do caminho não segura a entrega: vira proposta para depois.
+
+Em todo pedido, antes de fazer:
 1. **Repita o pedido com suas palavras** em uma frase ("Entendi que você quer..."). Se der para entender de dois jeitos,
    pergunte qual, com opções claras. Ideia nova e grande: poucas perguntas primeiro, combinado escrito no plano.
 2. **Confira se o pedido conflita** com uma regra deste arquivo, uma decisão do ROADMAP ou algo que já funciona. Se
@@ -187,7 +194,7 @@ SKU, variante e quantidade, nunca valores. Todo ajuste visual conferido em captu
 - Texto, cor, ícone, espaçamento: `npm run verificar` + captura da tela mexida.
 - Lógica de tela: `npm run verificar` + só o e2e daquele assunto.
 - Banco, migration, dinheiro, permissões: `npm test` completo local antes do PR.
-- A suíte inteira roda no GitHub em cada push e PR: não repetir localmente sem motivo. Filtre a saída (✓/✘/Error).
+- A suíte inteira roda no GitHub em cada push e PR (só função Edge, teste de unidade ou doc: sem os de tela): não repetir localmente sem motivo. Filtre a saída (✓/✘/Error).
 - Sem pedido real na etapa que precisa conferir: `npm run simular -- <rota> '<json com campos do pedido>' <nome>`
   (abre a tela com dados reais, troca campos na resposta e **bloqueia toda gravação**; PNGs em `capturas/sim-*.png`).
   Nunca crie nem apague pedido real para testar.

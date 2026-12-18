@@ -1,5 +1,14 @@
 # Estado atual (atualizado em 15/12/2026)
 
+## Mudanças mais rápidas (18/12/2026)
+
+- O GitHub pula os testes de tela quando a mudança é só em `supabase/functions/`, `tests/unidade/` ou documentação (a espera
+  cai de 8 a 10 para ~3 minutos). Qualquer outro arquivo roda tudo. `tests/unidade/telas-sem-edge.test.mjs` falha se o app ou
+  os testes de tela passarem a usar código dessas pastas.
+- Regras novas no CLAUDE.md (amarelo para ajuste simples em integração, um "sim" só) e na skill `publicar` (revisar antes de
+  enviar, enviar uma vez). Travas automáticas sem mudança.
+- **Desfazer:** reverter o commit.
+
 ## Função `exportar-pedidos` para o app financeiro (17/12/2026) — NÃO publicada
 
 - **O que é:** função Edge **só de leitura** (`supabase/functions/exportar-pedidos/`). O app financeiro (outro projeto
