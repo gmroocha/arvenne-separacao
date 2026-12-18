@@ -33,7 +33,7 @@ Antes de mexer em qualquer coisa, entenda o pedido e classifique o risco. Diga a
 | Risco | Quando | O que fazer |
 | --- | --- | --- |
 | 🟢 **Verde** | Texto, cor, ícone, espaçamento, ordem de itens na tela; documentação | Faça, mostre as capturas e publique pelo caminho normal (PR com testes verdes). |
-| 🟡 **Amarelo** | Lógica de tela: filtros, botões novos, o que aparece na tela, telas novas que só leem. **Ajuste simples em integração** (decisão do Gustavo, 18/12/2026): limite, tempo de espera, texto de mensagem ou leitura, sem mudar o que é gravado, quem pode fazer, valores nem a criação de pedidos | Explique antes, em 3 a 5 linhas: o que muda, o que a equipe vai ver de diferente e o que pode dar errado. Espere o "sim". |
+| 🟡 **Amarelo** | Lógica de tela: filtros, botões novos, o que aparece na tela, telas novas que só leem. **Ajuste simples em integração** (decisão do Gustavo, 18/12/2026): limite, tempo de espera, texto de mensagem ou leitura sem preço, frete nem dado de cliente, sem mudar o que é gravado, quem pode fazer, valores nem a criação de pedidos | Explique antes, em 3 a 5 linhas: o que muda, o que a equipe vai ver de diferente e o que pode dar errado. Espere o "sim". |
 | 🔴 **Vermelho** | Banco (migration), dinheiro (totais, trocas, créditos, frete), etapas da esteira, permissões e login, quem vê o quê, integrações (Shopify, Bling, Olist, Frenet) e funções Edge fora do ajuste simples do amarelo, tudo o que cria ou altera pedido, produto ou estoque fora do app, apagar ou esconder dados | Modo plano. Mostre: o que muda, **o que pode quebrar e para quem**, como testamos e **como desfazer**. Espere o "sim" explícito. Antes de aplicar no banco real, uma segunda confirmação (a trava pede na tela). |
 
 Na dúvida entre duas cores, use a mais alta.
@@ -130,7 +130,8 @@ ao GitHub (`gh auth login`).
   em `supabase/migrations/20261110180000_permissoes.sql`): `anon` nada, `authenticated` sem DELETE em pedidos e itens.
   **Nenhum pedido é apagado pelo app.** "Excluir" só marca `pedidos.excluido_em` (função `excluir_pedido`) e a RLS esconde.
 - **Nunca edite migration já aplicada.** Crie uma nova. Todas ficam em `supabase/migrations/`.
-- **Escrita no banco ou na nuvem só com o "sim" do Levatti**, dado antes, naquele pedido, e com cópia do banco feita
+- **Escrita no banco ou na nuvem só com o "sim" do Levatti**, dado antes, naquele pedido (publicar função Edge pode
+  estar no "sim" único; migration e gravação no banco real pedem o próprio), e com cópia do banco feita
   (skill `publicar`). O CLI exige `--yes` em modo agente: pergunte primeiro. O CLI mira o banco local por padrão: sempre
   `--remote`. Leituras: `npx supabase db query --remote --read-only "..."`.
 - Chamar função Edge por fora do login (chave interna) é bloqueado pelo sistema. Dispare pelos botões do app, com alguém

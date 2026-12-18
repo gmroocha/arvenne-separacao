@@ -6,7 +6,7 @@ name: Proteções do app
 # Quando roda (10/12/2026): uma vez por PR e uma vez na main (antes rodava duas vezes por envio de branch). Mudança só
 # em documentação (.md, docs/) não roda teste. Desde 18/12/2026 (decisão do Gustavo), mudança SÓ em função Edge
 # (supabase/functions/), teste de unidade e documentação roda "testar" e pula "telas": os testes de tela simulam as funções
-# e não passam pelo código delas (tests/unidade/telas-sem-edge.test.mjs garante). Um arquivo fora dessa lista basta para rodar
+# (scripts/simulacao) e não passam pelo código delas, então rodá-los não pegaria erro nelas (tests/unidade/telas-sem-edge.test.mjs garante). Um arquivo fora dessa lista basta para rodar
 # a suíte INTEIRA. Escolher testes "pelo que mudou"
 # erra (os testes de tela abrem o app, não importam o código), e um componente comum mexido em X aparece em Y.
 # Job pulado por "if" conta como verde para a proteção da main, MAS job com matriz pulado inteiro aparece com o nome sem

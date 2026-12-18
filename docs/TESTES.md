@@ -17,7 +17,7 @@ documentação pula os testes de tela lá):
 | Texto, cor, espaçamento, ícone | `npm run verificar` (~1 min) + captura da tela mexida |
 | Lógica de tela (etapas, cliques, cache) | `npm run verificar` + o arquivo de tela do assunto (`npx playwright test tests/e2e/<arquivo>.spec.mjs`) |
 | Função Edge (`supabase/functions/`) | `npm run verificar` + o teste de unidade da função |
-| SQL, migration, dinheiro | `npm test` completo aqui antes do push (inclui `conservacao.test.mjs`) |
+| SQL, migration, dinheiro (inclusive função Edge que mexe em preço, total ou frete) | `npm test` completo aqui antes do push (inclui `conservacao.test.mjs`) |
 
 Os testes de tela rodam 4 ao mesmo tempo (2 no GitHub); cada um tem o próprio banco em memória.
 
