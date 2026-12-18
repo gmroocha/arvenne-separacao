@@ -34,6 +34,15 @@ por data, no banco Nano; o app financeiro deve puxar uma vez por dia, não em la
 `npx supabase secrets unset EXPORTAR_PEDIDOS_CHAVE --project-ref <ref>`; tirar o bloco `[functions.exportar-pedidos]` do
 `supabase/config.toml`. Nenhum dado do banco muda, então não há o que restaurar.
 
+## Mudanças mais rápidas (18/12/2026)
+
+- O GitHub pula os testes de tela quando a mudança é só em `supabase/functions/`, `tests/unidade/` ou documentação (a espera
+  cai de 8 a 10 para ~3 minutos). Qualquer outro arquivo roda tudo. `tests/unidade/telas-sem-edge.test.mjs` falha se o app ou
+  os testes de tela passarem a usar código dessas pastas.
+- Regras novas no CLAUDE.md (amarelo para ajuste simples em integração, um "sim" só) e na skill `publicar` (revisar antes de
+  enviar, enviar uma vez). Travas automáticas sem mudança.
+- **Desfazer:** reverter o commit.
+
 ## "Pular permissões" liberado (15/12/2026)
 
 - Decisão do Gustavo: a linha `disableBypassPermissionsMode` saiu do `.claude/settings.json` (editada por ele, à mão). Ela

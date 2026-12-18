@@ -1,5 +1,10 @@
 # Arvenne Separação — próximos passos
 
+> **Decisão do Gustavo (18/12/2026), para as mudanças andarem mais rápido:** (1) mudança só em função Edge, teste de unidade ou
+> documentação pula os testes de tela no GitHub; (2) ajuste simples em integração (limite, espera, mensagem, leitura) passa
+> de vermelho para amarelo; (3) um "sim" só vale para fazer, juntar e publicar, se nada sair do plano. As travas
+> automáticas, e o vermelho para dinheiro, banco, permissões e criação de pedidos, continuam iguais.
+
 > **Decisão do Gustavo (15/12/2026):** "pular permissões" e o modo automático liberados no projeto, para ele e para o
 > Levatti (a linha `disableBypassPermissionsMode` saiu do `.claude/settings.json`). A guarda (`guarda.mjs`) continua.
 
