@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest"
 import {
   alterarItens, aplicarCodigos, basicAuth, buscarContatos, buscarPedido, buscarPedidoPorNumero, buscarProdutos, corpoAtualizacao, corpoPedido, criarPedido,
-  dataHoje, ErroBling, juntarItens, limparCodigo, observacaoPedido, podeAlterar, precisaRenovar, renovarToken, totalDasLinhas, totalDoJunto, traduzirErro,
+  dataHoje, juntarItens, limparCodigo, observacaoPedido, podeAlterar, precisaRenovar, renovarToken, totalDasLinhas, totalDoJunto, traduzirErro,
   trocarCodigo, urlAutorizar, type FetchFn,
 } from "../../supabase/functions/_shared/bling.ts"
 
@@ -91,14 +91,41 @@ describe("produtos e contatos", () => {
     expect(achados.get("co-3")).toBeUndefined()
   })
 
-  test("mais de 100 códigos viram lotes (no máximo 3 chamadas) e passar disso é recusado antes de chamar", async () => {
-    const codigos = Array.from({ length: 250 }, (_, n) => `C${n}`)
-    const { f, chamadas } = falso([() => ({ corpo: { data: [] } }), () => ({ corpo: { data: [] } }), () => ({ corpo: { data: [] } })])
-    await buscarProdutos(f, "t", codigos)
-    expect(chamadas).toHaveLength(3)
+  const codigosAte = (n: number) => Array.from({ length: n }, (_, i) => `C${i}`)
+  const produtosDe = (c: Chamada) => ({ corpo: { data: new URL(c.url).searchParams.getAll("codigos[]").map((codigo) => ({ id: Number(codigo.slice(1)) + 1, codigo, nome: codigo, preco: 1 })) } })
+
+  test("1000 códigos viram 10 lotes de 100, com pausa entre eles, e todos são achados; 1001 é recusado antes de chamar", async () => {
+    const { f, chamadas } = falso(Array.from({ length: 10 }, () => produtosDe))
+    const pausas: number[] = []
+    const achados = await buscarProdutos(f, "t", codigosAte(1000), async (ms) => { pausas.push(ms) })
+    expect(chamadas).toHaveLength(10)
+    expect(chamadas.every((c) => new URL(c.url).searchParams.getAll("codigos[]").length === 100)).toBe(true)
+    expect(achados.size).toBe(1000)
+    expect(achados.get("c999")?.id).toBe(1000)
+    expect(pausas).toHaveLength(10) // 9 entre os lotes e uma no fim, antes da próxima conversa com o Bling
+    expect(Math.min(...pausas)).toBeGreaterThanOrEqual(334) // 3 chamadas por segundo no máximo
     const vazio = falso([])
-    await expect(buscarProdutos(vazio.f, "t", Array.from({ length: 301 }, (_, n) => `C${n}`))).rejects.toBeInstanceOf(ErroBling)
+    await expect(buscarProdutos(vazio.f, "t", codigosAte(1001))).rejects.toThrow(/máximo 1000/)
     expect(vazio.chamadas).toHaveLength(0)
+  })
+
+  test("até 100 códigos não espera nada", async () => {
+    const pausas: number[] = []
+    await buscarProdutos(falso([produtosDe]).f, "t", codigosAte(100), async (ms) => { pausas.push(ms) })
+    expect(pausas).toEqual([])
+  })
+
+  test("429: espera e tenta o mesmo lote mais uma vez; se insistir, devolve o erro em português", async () => {
+    const ocupado = () => ({ status: 429, corpo: { error: { type: "TOO_MANY_REQUESTS" } } })
+    const pausas: number[] = []
+    const esperar = async (ms: number) => { pausas.push(ms) }
+    const volta = falso([ocupado, produtosDe])
+    expect((await buscarProdutos(volta.f, "t", ["C1"], esperar)).size).toBe(1)
+    expect(volta.chamadas[1].url).toBe(volta.chamadas[0].url)
+    expect(pausas).toHaveLength(1)
+    const insiste = falso([ocupado, ocupado])
+    await expect(buscarProdutos(insiste.f, "t", ["C1"], esperar)).rejects.toThrow(/esperar um pouco/)
+    expect(insiste.chamadas).toHaveLength(2)
   })
 
   test("contatos: pesquisa por nome/CNPJ e esconde os excluídos", async () => {

@@ -1,4 +1,16 @@
-# Estado atual (atualizado em 15/12/2026)
+# Estado atual (atualizado em 18/12/2026)
+
+## Pedido da LR com até 1000 SKUs (18/12/2026) — função `bling` NÃO publicada
+
+- O limite por pedido de venda no Bling passou de 300 para **1000 linhas** (`MAX_LINHAS` em `_shared/bling.ts`). A conferência
+  vai em até 10 lotes de 100 códigos, com pausa entre eles (o Bling aceita 3 chamadas por segundo); se ele pedir para
+  esperar (429), cada lote é tentado mais uma vez.
+- "Adicionar a pedido existente" também para em 1000 linhas (as que já estavam mais as novas) e explica o motivo na tela.
+- Se a leitura dos códigos lembrados falhar, a função para com erro, em vez de seguir sem eles.
+- Sem migration. **Não conferido:** se o Bling aceita 1000 itens num pedido só (a documentação não fala em limite); conferir
+  no primeiro pedido grande. Se recusar, a mensagem do Bling aparece na tela.
+- **Próxima ação:** depois do merge, publicar a função (`npx supabase functions deploy bling`), com o "sim" do Levatti.
+- **Desfazer:** reverter o commit e publicar a função de novo.
 
 ## Função `exportar-pedidos` para o app financeiro (17/12/2026) — NÃO publicada
 

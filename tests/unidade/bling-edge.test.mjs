@@ -523,3 +523,52 @@ test('sincronizar: gestor pode, funcionária não; Bling com erro não mexe na t
   expect(sim.tabelas.bling_sincronizacao[0].erro).toMatch(/com problema/)
   expect(sim.tabelas.bling_sincronizacao[0].ultima_em).toBeNull()
 })
+
+// ---- pedido grande: até 1000 SKUs ------------------------------------------------------------------------------------
+// As pausas entre lotes rodam num relógio de mentira: o teste não espera de verdade.
+async function semEsperar(fn) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    let fim = false
+    const p = fn().finally(() => { fim = true })
+    while (!fim) { await vi.advanceTimersByTimeAsync(500); await new Promise((r) => setImmediate(r)) }
+    return await p
+  } finally { vi.useRealTimers() }
+}
+const skusAte = (n) => Array.from({ length: n }, (_, i) => ({ sku: `S${i}`, qtd: 1 }))
+const ROTA_PRODUTOS = (u) => ({ corpo: { data: u.searchParams.getAll('codigos[]').map((codigo) => ({ id: 1000 + Number(codigo.replace(/\D/g, '')), codigo, nome: codigo, preco: 2 })) } })
+
+test('pedido com 1000 SKUs: confere todos (código lembrado do último lote incluído) e gera num pedido só; 1001 é recusado sem chamar o Bling', async () => {
+  vi.stubGlobal('fetch', blingFalso({ ...ROTAS, 'GET /Api/v3/produtos': ROTA_PRODUTOS }))
+  sim.tabelas.bling_codigos.push({ sku: 'S999', codigo_bling: 'LR-999' })
+  const r = await semEsperar(async () => ler(await chamar({ acao: 'preparar', itens: skusAte(1000) })))
+  expect(r.status).toBe(200)
+  expect(r.linhas).toHaveLength(1000)
+  expect(r.linhas.every((l) => l.achou)).toBe(true)
+  expect(r.linhas[999]).toMatchObject({ sku: 'S999', codigo: 'LR-999', lembrado: true })
+  expect(r.total).toBe(2000)
+
+  const g = await semEsperar(async () => ler(await chamar({ acao: 'gerar', itens: r.linhas })))
+  expect(g).toMatchObject({ status: 200, ok: true, total: 2000 })
+  const posts = sim.bling.filter((c) => c.metodo === 'POST')
+  expect(posts).toHaveLength(1)
+  expect(JSON.parse(posts[0].corpo).itens).toHaveLength(1000)
+
+  sim.bling = []
+  const demais = await ler(await chamar({ acao: 'preparar', itens: skusAte(1001) }))
+  expect(demais.status).toBe(400)
+  expect(demais.erro).toMatch(/máximo 1000/)
+  expect(sim.bling).toHaveLength(0)
+})
+
+test('adicionar: se o pedido do Bling passaria de 1000 linhas, avisa ao ver e recusa ao adicionar, sem alterar nada', async () => {
+  const cheio = () => PEDIDO_BLING({ itens: Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, codigo: `X${i}`, descricao: 'X', quantidade: 1, valor: 1, produto: { id: 5000 + i } })) })
+  vi.stubGlobal('fetch', blingComPedido(cheio()).f)
+  const itens = [{ sku: 'BR-2', codigo: 'BR-2', qtd: 1, valor: 8 }]
+  const visto = await ler(await chamar({ acao: 'ver_pedido', numero: '1234', itens }))
+  expect(visto).toMatchObject({ status: 200, pode_alterar: false })
+  expect(visto.motivo).toMatch(/1001 linhas/)
+  const r = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens }))
+  expect(r.status).toBe(409)
+  expect(alteracoes()).toHaveLength(0)
+})

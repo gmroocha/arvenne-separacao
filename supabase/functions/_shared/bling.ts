@@ -36,8 +36,9 @@ export const BLING_AUTORIZAR = "https://www.bling.com.br/Api/v3/oauth/authorize"
 export const BLING_TOKEN = `${BLING_API}/oauth/token`
 export const MARGEM_RENOVAR_MS = 5 * 60 * 1000 // renova quando faltam menos de 5 min
 export const LOTE_CODIGOS = 100 // o Bling lista até 100 por página
-export const MAX_LOTES = 3 // limite do Bling: 3 chamadas por segundo
-export const MAX_LINHAS = LOTE_CODIGOS * MAX_LOTES
+export const MAX_LINHAS = 1000 // peças (linhas) num pedido da LR; são até 10 lotes de códigos, com pausa entre eles
+export const PAUSA_LOTES_MS = 400 // o Bling aceita 3 chamadas por segundo
+const ESPERA_429_MS = 1500 // o Bling pediu para esperar: uma nova tentativa depois disso
 
 export type Linha = { sku?: string | null; codigo: string; qtd: number; valor?: number | null }
 export type ProdutoBling = { id: number; codigo: string; nome: string; preco: number }
@@ -49,6 +50,8 @@ export type Conexao = {
 export type Tokens = { access_token: string; refresh_token: string; expira_em: string }
 export type Resposta = { ok: boolean; status: number; json: unknown }
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>
+type Esperar = (ms: number) => Promise<unknown>
+const dormir: Esperar = (ms) => new Promise((r) => setTimeout(r, ms))
 
 export class ErroBling extends Error {
   status: number
@@ -184,20 +187,29 @@ export function exigir(r: Resposta): unknown {
 
 type ListaProdutos = { data?: { id?: number; codigo?: string; nome?: string; preco?: number }[] }
 
-// Busca os produtos pelos códigos, no máximo MAX_LOTES chamadas. Devolve por código (minúsculo) o que o Bling tem.
-export async function buscarProdutos(f: FetchFn, token: string, codigos: string[]): Promise<Map<string, ProdutoBling>> {
+// Busca os produtos pelos códigos, em lotes de 100 com pausa entre eles. Devolve por código (minúsculo) o que o Bling tem.
+// Só leitura, por isso pode repetir: se o Bling pedir para esperar (429), tenta cada lote mais uma vez.
+export async function buscarProdutos(f: FetchFn, token: string, codigos: string[], esperar: Esperar = dormir): Promise<Map<string, ProdutoBling>> {
   const unicos = [...new Set(codigos.map(limparCodigo).filter(Boolean))]
   if (unicos.length > MAX_LINHAS) throw new ErroBling(`O pedido tem peças demais para uma vez só (máximo ${MAX_LINHAS} códigos diferentes).`, 400)
   const achados = new Map<string, ProdutoBling>()
   for (let i = 0; i < unicos.length; i += LOTE_CODIGOS) {
     const lote = unicos.slice(i, i + LOTE_CODIGOS)
     const consulta: [string, string][] = [["limite", String(LOTE_CODIGOS)], ["criterio", "2"], ...lote.map((c) => ["codigos[]", c] as [string, string])]
-    const j = exigir(await chamar(f, token, "GET", "/produtos", { consulta })) as ListaProdutos | null
+    if (i > 0) await esperar(PAUSA_LOTES_MS)
+    let r = await chamar(f, token, "GET", "/produtos", { consulta })
+    if (r.status === 429) {
+      await esperar(ESPERA_429_MS)
+      r = await chamar(f, token, "GET", "/produtos", { consulta })
+    }
+    const j = exigir(r) as ListaProdutos | null
     for (const p of j?.data ?? []) {
       if (typeof p.id !== "number" || !p.codigo) continue
       achados.set(limparCodigo(p.codigo).toLowerCase(), { id: p.id, codigo: limparCodigo(p.codigo), nome: p.nome ?? p.codigo, preco: Number(p.preco ?? 0) })
     }
   }
+  // Quem chama costuma falar com o Bling logo em seguida (criar ou ler o pedido): deixa a conta de chamadas zerar.
+  if (unicos.length > LOTE_CODIGOS) await esperar(1000)
   return achados
 }
 
@@ -291,6 +303,12 @@ export function podeAlterar(p: Pick<PedidoBling, "situacaoId" | "notaFiscalId">)
   if (p.situacaoId !== SITUACAO_EM_ABERTO)
     return { pode: false, motivo: `Este pedido está como "${nomeSituacao(p.situacaoId)}" no Bling. Só pedido "Em aberto" pode receber peças.` }
   return { pode: true, motivo: null }
+}
+
+// O pedido que já existe mais as peças novas também respeita o limite de linhas.
+export function cabeNoPedido(linhas: number): { pode: boolean; motivo: string | null } {
+  if (linhas <= MAX_LINHAS) return { pode: true, motivo: null }
+  return { pode: false, motivo: `Com estas peças o pedido ficaria com ${linhas} linhas. O máximo é ${MAX_LINHAS}. Gere um pedido novo com o restante.` }
 }
 
 // Linha depois de juntar: `antes` é a quantidade que já estava no pedido (null = linha nova).

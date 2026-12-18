@@ -24,8 +24,8 @@
 
 import { admin, comoUsuario, cors, json } from "../_shared/http.ts"
 import {
-  alterarItens, aplicarCodigos, buscarContatos, buscarPedido, buscarPedidoPorNumero, buscarProdutos, corpoAtualizacao, corpoPedido, criarPedido,
-  dataHoje, ErroBling, juntarItens, limparCodigo, linhasDoJunto, MAX_LINHAS, nomeSituacao, observacaoPedido, podeAlterar, precisaRenovar,
+  alterarItens, aplicarCodigos, buscarContatos, buscarPedido, buscarPedidoPorNumero, buscarProdutos, cabeNoPedido, corpoAtualizacao, corpoPedido, criarPedido,
+  dataHoje, ErroBling, juntarItens, limparCodigo, linhasDoJunto, LOTE_CODIGOS, MAX_LINHAS, nomeSituacao, observacaoPedido, podeAlterar, precisaRenovar,
   renovarToken, totalDasLinhas, totalDoJunto, trocarCodigo, urlAutorizar, type Conexao, type FetchFn, type PedidoBling, type ProdutoBling,
 } from "../_shared/bling.ts"
 import { sincronizarProdutos, type BancoBling, type ExistenteBling } from "../_shared/bling-tabela.ts"
@@ -116,8 +116,11 @@ async function ultimoGerado(sb: Admin, pedido: PedidoApp | null): Promise<Anteri
 async function resolverLinhas(sb: Admin, token: string, linhas: LinhaOk[], usarMapa: boolean) {
   const skus = [...new Set(linhas.map((l) => l.sku).filter((s): s is string => !!s))]
   const mapa: Record<string, string> = {}
-  if (skus.length) {
-    const { data } = await sb.from("bling_codigos").select("sku, codigo_bling").in("sku", skus)
+  // Em partes: a lista vai no endereço da consulta, e 1000 SKUs de uma vez não caberiam. Falha para tudo: seguir sem os
+  // códigos lembrados poderia pôr a peça errada no pedido.
+  for (let i = 0; i < skus.length; i += LOTE_CODIGOS) {
+    const { data, error } = await sb.from("bling_codigos").select("sku, codigo_bling").in("sku", skus.slice(i, i + LOTE_CODIGOS))
+    if (error) throw new Error(error.message)
     for (const r of (data ?? []) as { sku: string; codigo_bling: string }[]) mapa[r.sku] = r.codigo_bling
   }
   const comCodigo = aplicarCodigos(linhas, usarMapa ? mapa : {})
@@ -375,8 +378,9 @@ Deno.serve(async (req) => {
 
       // Sempre o estado de agora no Bling (não o que a tela viu): o pedido pode ter sido atendido ou faturado nesse meio tempo.
       const bling = "blingId" in alvo ? await buscarPedido(f, token, alvo.blingId) : await buscarPedidoPorNumero(f, token, alvo.numero)
-      const permissao = podeAlterar(bling)
       const junto = juntarItens(bling.itens, novas)
+      const situacao = podeAlterar(bling)
+      const permissao = situacao.pode ? cabeNoPedido(junto.length) : situacao
 
       if (acao === "ver_pedido") {
         const { data: con } = await sb.from("bling_conexao").select("contato_id").eq("id", true).maybeSingle()
