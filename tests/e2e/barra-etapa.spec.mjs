@@ -56,6 +56,8 @@ test("V95: Concluir etapa confirma, marca o que falta, avança e mostra 'Etapa S
   await expect(confirmar).toContainText("3 peças ainda não foram achadas") // AN-1 e PC-02 e PC-03 (PC-01 já foi achada)
   await expect(confirmar).toContainText("o pedido vai para Conferência")
   await confirmar.getByRole("button", { name: "Voltar", exact: true }).click()
+  // Espera o diálogo sair: durante a animação o único "Concluir etapa" acessível é o dele, e o clique abaixo concluiria direto.
+  await expect(confirmar).toHaveCount(0)
   expect(await status()).toBe("separacao") // voltar não muda nada
   await page.getByRole("button", { name: "Concluir etapa", exact: true }).click()
   await confirmar.getByRole("button", { name: "Concluir etapa", exact: true }).click()
