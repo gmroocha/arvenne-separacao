@@ -1,5 +1,11 @@
 # Estado atual (atualizado em 18/12/2026)
 
+## Celular: a janela aberta pelo menu "…" fica com o foco (18/12/2026)
+
+- Ao escolher Nota ou Feedback no menu "…" da peça, o foco voltava sozinho para o botão cerca de meio segundo depois e o
+  teclado fechava. Corrigido em `src/components/MenuAcoes.tsx` (vale para todos os menus "…" do celular); teste em
+  `tests/e2e/celular-largura.spec.mjs`.
+
 ## Pedido da LR com até 1000 SKUs — função `bling` publicada em 18/12/2026 (versão 12)
 
 - O limite por pedido de venda no Bling passou de 300 para **1000 linhas** (`MAX_LINHAS` em `_shared/bling.ts`). A conferência

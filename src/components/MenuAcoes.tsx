@@ -26,6 +26,12 @@ type Props = {
   titulo?: string // título da gaveta no celular
 }
 
+// A gaveta devolve o foco ao botão "…" quando termina de sair (~0,5 s). Se a ação abriu outra janela (Nota, Feedback...),
+// isso tirava o foco do campo e fechava o teclado do celular: com outra janela aberta, o foco fica nela.
+const manterFocoNaJanelaNova = (e: Event) => {
+  if (document.activeElement?.closest('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) e.preventDefault()
+}
+
 // Menu de ações: lista suspensa no PC, gaveta de baixo com botões grandes no celular.
 export default function MenuAcoes({ grupos, gatilho, titulo = "Ações" }: Props) {
   const celular = useIsMobile()
@@ -36,7 +42,7 @@ export default function MenuAcoes({ grupos, gatilho, titulo = "Ações" }: Props
     return (
       <Drawer open={aberto} onOpenChange={setAberto}>
         <DrawerTrigger asChild>{gatilho}</DrawerTrigger>
-        <DrawerContent>
+        <DrawerContent onCloseAutoFocus={manterFocoNaJanelaNova}>
           <DrawerHeader className="text-left">
             <DrawerTitle>{titulo}</DrawerTitle>
             <DrawerDescription className="sr-only">{titulo}</DrawerDescription>
