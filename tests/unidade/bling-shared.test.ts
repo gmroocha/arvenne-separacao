@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest"
 import {
   alterarItens, aplicarCodigos, basicAuth, buscarContatos, buscarPedido, buscarPedidoPorNumero, buscarProdutos, corpoAtualizacao, corpoPedido, criarPedido,
-  dataHoje, juntarItens, limparCodigo, observacaoPedido, podeAlterar, precisaRenovar, renovarToken, totalDasLinhas, totalDoJunto, traduzirErro,
+  dataHoje, juntarItens, LIMITE_GRAVAR_MS, limparCodigo, observacaoPedido, podeAlterar, precisaRenovar, renovarToken, totalDasLinhas, totalDoJunto, traduzirErro,
   trocarCodigo, urlAutorizar, type FetchFn,
 } from "../../supabase/functions/_shared/bling.ts"
 
@@ -265,6 +265,28 @@ describe("adicionar a pedido que já existe", () => {
   test("erro do Bling no PATCH vira mensagem em português", async () => {
     const { f } = falso([() => ({ status: 400, corpo: { error: { fields: [{ element: "itens[0].quantidade", msg: "inválida" }] } } })])
     await expect(alterarItens(f, "t", 1, { itens: [] })).rejects.toThrow(/itens\[0\]\.quantidade: inválida/)
+  })
+})
+
+describe("gravação sem resposta clara", () => {
+  // Bling mudo: a promessa só termina quando o tempo máximo da gravação corta a chamada.
+  const mudo: FetchFn = (_url, init) => new Promise((_, recusar) => {
+    init?.signal?.addEventListener("abort", () => recusar(init.signal?.reason))
+  })
+  test("Bling mudo: desiste no tempo máximo e avisa que pode ter gravado", async () => {
+    await expect(criarPedido(mudo, "t", {}, 20)).rejects.toThrow(/pode ter sido criado/)
+    await expect(alterarItens(mudo, "t", 1, { itens: [] }, 20)).rejects.toThrow(/podem ter sido adicionadas/)
+  })
+  test("sem informar, o tempo máximo já vem ligado e cabe na vida da função Edge", async () => {
+    const { f, chamadas } = falso([() => ({ corpo: null })])
+    await alterarItens(f, "t", 1, { itens: [] })
+    expect(chamadas[0].init?.signal).toBeInstanceOf(AbortSignal)
+    expect(LIMITE_GRAVAR_MS).toBeLessThan(120_000)
+  })
+  test("login vencido (401) não gravou: continua pedindo para reconectar", async () => {
+    const vencido = () => ({ status: 401, corpo: null })
+    await expect(criarPedido(falso([vencido]).f, "t", {})).rejects.toMatchObject({ reconectar: true, status: 409 })
+    await expect(alterarItens(falso([vencido]).f, "t", 1, { itens: [] })).rejects.toMatchObject({ reconectar: true, status: 409 })
   })
 })
 

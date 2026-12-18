@@ -38,6 +38,7 @@ export const MARGEM_RENOVAR_MS = 5 * 60 * 1000 // renova quando faltam menos de 
 export const LOTE_CODIGOS = 100 // o Bling lista até 100 por página
 export const MAX_LINHAS = 1000 // peças (linhas) num pedido da LR; são até 10 lotes de códigos, com pausa entre eles
 export const PAUSA_LOTES_MS = 400 // o Bling aceita 3 chamadas por segundo
+export const LIMITE_GRAVAR_MS = 90_000 // gravação sem resposta: desiste antes de a função Edge morrer (~150 s), para o aviso chegar à tela
 const ESPERA_429_MS = 1500 // o Bling pediu para esperar: uma nova tentativa depois disso
 
 export type Linha = { sku?: string | null; codigo: string; qtd: number; valor?: number | null }
@@ -169,13 +170,14 @@ export const trocarCodigo = (f: FetchFn, id: string, segredo: string, code: stri
 export const renovarToken = (f: FetchFn, id: string, segredo: string, refresh: string, agora: number) =>
   pedirToken(f, id, segredo, { grant_type: "refresh_token", refresh_token: refresh }, agora)
 
-export async function chamar(f: FetchFn, token: string, metodo: "GET" | "POST" | "PUT" | "PATCH", caminho: string, opcoes: { consulta?: [string, string][]; corpo?: unknown } = {}): Promise<Resposta> {
+export async function chamar(f: FetchFn, token: string, metodo: "GET" | "POST" | "PUT" | "PATCH", caminho: string, opcoes: { consulta?: [string, string][]; corpo?: unknown; limiteMs?: number } = {}): Promise<Resposta> {
   const url = new URL(`${BLING_API}${caminho}`)
   for (const [k, v] of opcoes.consulta ?? []) url.searchParams.append(k, v)
   const r = await f(url.toString(), {
     method: metodo,
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(opcoes.corpo ? { "Content-Type": "application/json" } : {}) },
     body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined,
+    ...(opcoes.limiteMs ? { signal: AbortSignal.timeout(opcoes.limiteMs) } : {}),
   })
   return { ok: r.ok, status: r.status, json: await lerJson(r) }
 }
@@ -224,10 +226,10 @@ export async function buscarContatos(f: FetchFn, token: string, pesquisa: string
 
 // Gravação sem resposta clara (conexão caiu ou erro 5xx): o Bling pode ter gravado mesmo assim. Nunca repete sozinho e não
 // convida a tentar de novo, porque repetir pode duplicar; a pessoa confere no Bling antes.
-async function gravar(f: FetchFn, token: string, metodo: "POST" | "PATCH", caminho: string, corpo: unknown, seIncerto: string): Promise<unknown> {
+async function gravar(f: FetchFn, token: string, metodo: "POST" | "PATCH", caminho: string, corpo: unknown, seIncerto: string, limiteMs = LIMITE_GRAVAR_MS): Promise<unknown> {
   let r: Resposta
   try {
-    r = await chamar(f, token, metodo, caminho, { corpo })
+    r = await chamar(f, token, metodo, caminho, { corpo, limiteMs })
   } catch (e) {
     console.error("bling gravar", e instanceof Error ? e.message : e)
     throw new ErroBling(seIncerto, 502)
@@ -237,9 +239,9 @@ async function gravar(f: FetchFn, token: string, metodo: "POST" | "PATCH", camin
 }
 
 // Cria o pedido e lê o número (a criação só devolve o id).
-export async function criarPedido(f: FetchFn, token: string, corpo: unknown): Promise<{ id: number; numero: string | null }> {
+export async function criarPedido(f: FetchFn, token: string, corpo: unknown, limiteMs?: number): Promise<{ id: number; numero: string | null }> {
   const j = (await gravar(f, token, "POST", "/pedidos/vendas", corpo,
-    "O Bling não respondeu a tempo e o pedido pode ter sido criado. Confira no Bling da LR antes de tentar de novo.")) as { data?: { id?: number } } | null
+    "O Bling não respondeu a tempo e o pedido pode ter sido criado. Confira no Bling da LR antes de tentar de novo.", limiteMs)) as { data?: { id?: number } } | null
   const id = j?.data?.id
   if (typeof id !== "number") throw new ErroBling("O Bling não devolveu o número do pedido. Confira no Bling da LR antes de tentar de novo.", 502)
   let numero: string | null = null
@@ -368,7 +370,7 @@ export const linhasDoJunto = (junto: ItemJunto[]) => junto.map(({ item, antes })
 
 export const totalDoJunto = (junto: ItemJunto[]) => totalDasLinhas(junto.map(({ item }) => ({ qtd: item.quantidade, valor: item.valor })))
 
-export async function alterarItens(f: FetchFn, token: string, id: number, corpo: unknown): Promise<void> {
+export async function alterarItens(f: FetchFn, token: string, id: number, corpo: unknown, limiteMs?: number): Promise<void> {
   await gravar(f, token, "PATCH", `/pedidos/vendas/${id}`, corpo,
-    "O Bling não respondeu a tempo e as peças podem ter sido adicionadas. Confira o pedido no Bling da LR antes de tentar de novo.")
+    "O Bling não respondeu a tempo e as peças podem ter sido adicionadas. Confira o pedido no Bling da LR antes de tentar de novo.", limiteMs)
 }
