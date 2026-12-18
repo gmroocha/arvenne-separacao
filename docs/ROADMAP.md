@@ -1,5 +1,9 @@
 # Arvenne Separação — próximos passos
 
+> **Decisão do Gustavo (18/12/2026), mais autonomia:** saem as cores de risco e o "sim" para cada mudança. O Claude faz, testa e
+> publica direto; pede "sim" só para banco real, dinheiro, permissões, máquina de etapas, criação ou alteração em outros
+> sistemas e exclusão de dados. Substitui os itens (2) e (3) da decisão abaixo.
+
 > **Decisão do Gustavo (18/12/2026), para as mudanças andarem mais rápido:** (1) mudança só em função Edge, teste de unidade ou
 > documentação pula os testes de tela no GitHub; (2) ajuste simples em integração (limite, espera, mensagem, leitura) passa
 > de vermelho para amarelo; (3) um "sim" só vale para fazer, juntar e publicar, se nada sair do plano. As travas

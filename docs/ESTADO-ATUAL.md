@@ -1,6 +1,6 @@
 # Estado atual (atualizado em 18/12/2026)
 
-## Pedido da LR com até 1000 SKUs (18/12/2026) — função `bling` NÃO publicada
+## Pedido da LR com até 1000 SKUs — função `bling` publicada em 18/12/2026 (versão 12)
 
 - O limite por pedido de venda no Bling passou de 300 para **1000 linhas** (`MAX_LINHAS` em `_shared/bling.ts`). A conferência
   vai em até 10 lotes de 100 códigos, com pausa entre eles (o Bling aceita 3 chamadas por segundo); se ele pedir para
@@ -11,7 +11,7 @@
 - Se a leitura dos códigos lembrados falhar, a função para com erro, em vez de seguir sem eles.
 - Sem migration. **Não conferido:** se o Bling aceita 1000 itens num pedido só (a documentação não fala em limite); conferir
   no primeiro pedido grande. Se recusar, a mensagem do Bling aparece na tela.
-- **Próxima ação:** depois do merge, publicar a função (`npx supabase functions deploy bling`), com o "sim" do Levatti.
+- Conferido no ar: a função responde e a sincronização das 12:30 rodou sem erro.
 - **Desfazer:** reverter o commit e publicar a função de novo.
 
 ## Função `exportar-pedidos` para o app financeiro (17/12/2026) — NÃO publicada
@@ -53,8 +53,8 @@ por data, no banco Nano; o app financeiro deve puxar uma vez por dia, não em la
 - O GitHub pula os testes de tela quando a mudança é só em `supabase/functions/`, `tests/unidade/` ou documentação (a espera
   cai de 8 a 10 para ~3 minutos). Qualquer outro arquivo roda tudo. `tests/unidade/telas-sem-edge.test.mjs` falha se o app ou
   os testes de tela passarem a usar código dessas pastas.
-- Regras novas no CLAUDE.md (amarelo para ajuste simples em integração, um "sim" só) e na skill `publicar` (revisar antes de
-  enviar, enviar uma vez). Travas automáticas sem mudança.
+- CLAUDE.md: o Claude faz, testa e publica direto; "sim" só para a lista curta de lá (as cores de risco saíram no mesmo dia). Na skill `publicar`: revisar antes de
+  enviar, enviar uma vez. Travas automáticas sem mudança.
 - **Desfazer:** reverter o commit.
 
 ## "Pular permissões" liberado (15/12/2026)
