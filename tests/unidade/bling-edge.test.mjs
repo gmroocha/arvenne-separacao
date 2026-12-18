@@ -584,3 +584,23 @@ test('códigos lembrados: se a leitura falha no meio das partes, para tudo e nad
   }
   expect(sim.bling).toHaveLength(0)
 })
+
+test('gerar e adicionar: Bling sem resposta ou com erro 5xx ao gravar avisa que pode ter gravado, sem repetir nem registrar', async () => {
+  const semResposta = () => { throw new TypeError('connection reset') }
+  for (const falha of [semResposta, { status: 504, corpo: null }]) {
+    sim.bling = []
+    vi.stubGlobal('fetch', blingFalso({ ...ROTAS, 'POST /Api/v3/pedidos/vendas': falha }))
+    const g = await ler(await chamar({ acao: 'gerar', pedido_id: PEDIDO, itens: [{ sku: 'BR-2', codigo: 'BR-2', qtd: 1, valor: 8 }] }))
+    expect(g.status).toBe(502)
+    expect(g.erro).toMatch(/pode ter sido criado\. Confira no Bling da LR antes de tentar de novo/)
+    expect(sim.bling.filter((c) => c.metodo === 'POST')).toHaveLength(1)
+
+    vi.stubGlobal('fetch', blingFalso({ ...ROTAS, 'GET /Api/v3/pedidos/vendas/555': { corpo: { data: PEDIDO_BLING() } }, 'PATCH /Api/v3/pedidos/vendas/555': falha }))
+    const a = await ler(await chamar({ acao: 'adicionar', pedido_id: PEDIDO, bling_id: 555, itens: pecas }))
+    expect(a.status).toBe(502)
+    expect(a.erro).toMatch(/podem ter sido adicionadas\. Confira o pedido no Bling/)
+    expect(alteracoes()).toHaveLength(1)
+  }
+  expect(sim.tabelas.bling_pedidos).toHaveLength(0)
+  expect(sim.escritasUsuario).toHaveLength(0)
+})

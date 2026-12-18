@@ -6,6 +6,8 @@
   vai em até 10 lotes de 100 códigos, com pausa entre eles (o Bling aceita 3 chamadas por segundo); se ele pedir para
   esperar (429), cada lote é tentado mais uma vez.
 - "Adicionar a pedido existente" também para em 1000 linhas (as que já estavam mais as novas) e explica o motivo na tela.
+- Se o Bling não responder ao criar o pedido ou ao adicionar peças, a mensagem avisa que pode ter gravado e pede para
+  conferir no Bling antes de tentar de novo. É só aviso: a trava automática contra duplicado fica para depois.
 - Se a leitura dos códigos lembrados falhar, a função para com erro, em vez de seguir sem eles.
 - Sem migration. **Não conferido:** se o Bling aceita 1000 itens num pedido só (a documentação não fala em limite); conferir
   no primeiro pedido grande. Se recusar, a mensagem do Bling aparece na tela.

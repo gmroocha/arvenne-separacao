@@ -222,9 +222,24 @@ export async function buscarContatos(f: FetchFn, token: string, pesquisa: string
     .map((c) => ({ id: c.id as number, nome: c.nome ?? "", documento: c.numeroDocumento ?? "" }))
 }
 
+// Gravação sem resposta clara (conexão caiu ou erro 5xx): o Bling pode ter gravado mesmo assim. Nunca repete sozinho e não
+// convida a tentar de novo, porque repetir pode duplicar; a pessoa confere no Bling antes.
+async function gravar(f: FetchFn, token: string, metodo: "POST" | "PATCH", caminho: string, corpo: unknown, seIncerto: string): Promise<unknown> {
+  let r: Resposta
+  try {
+    r = await chamar(f, token, metodo, caminho, { corpo })
+  } catch (e) {
+    console.error("bling gravar", e instanceof Error ? e.message : e)
+    throw new ErroBling(seIncerto, 502)
+  }
+  if (r.status >= 500) throw new ErroBling(seIncerto, 502)
+  return exigir(r)
+}
+
 // Cria o pedido e lê o número (a criação só devolve o id).
 export async function criarPedido(f: FetchFn, token: string, corpo: unknown): Promise<{ id: number; numero: string | null }> {
-  const j = exigir(await chamar(f, token, "POST", "/pedidos/vendas", { corpo })) as { data?: { id?: number } } | null
+  const j = (await gravar(f, token, "POST", "/pedidos/vendas", corpo,
+    "O Bling não respondeu a tempo e o pedido pode ter sido criado. Confira no Bling da LR antes de tentar de novo.")) as { data?: { id?: number } } | null
   const id = j?.data?.id
   if (typeof id !== "number") throw new ErroBling("O Bling não devolveu o número do pedido. Confira no Bling da LR antes de tentar de novo.", 502)
   let numero: string | null = null
@@ -354,5 +369,6 @@ export const linhasDoJunto = (junto: ItemJunto[]) => junto.map(({ item, antes })
 export const totalDoJunto = (junto: ItemJunto[]) => totalDasLinhas(junto.map(({ item }) => ({ qtd: item.quantidade, valor: item.valor })))
 
 export async function alterarItens(f: FetchFn, token: string, id: number, corpo: unknown): Promise<void> {
-  exigir(await chamar(f, token, "PATCH", `/pedidos/vendas/${id}`, { corpo }))
+  await gravar(f, token, "PATCH", `/pedidos/vendas/${id}`, corpo,
+    "O Bling não respondeu a tempo e as peças podem ter sido adicionadas. Confira o pedido no Bling da LR antes de tentar de novo.")
 }
