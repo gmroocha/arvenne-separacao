@@ -15,6 +15,7 @@ function consulta(banco, tabela, onEscrever) {
   }
   const executar = () => {
     const alvo = (banco[tabela] ??= [])
+    if (q.op === 'select' && sim.falhaSelect?.[tabela]?.()) return { data: null, error: { message: 'falha de leitura' } }
     if (q.op === 'select') return { data: linhas().map((l) => ({ ...l })), error: null }
     if (q.op === 'update') {
       const r = linhas(); r.forEach((l) => Object.assign(l, q.dados)); onEscrever?.(['update', tabela, q.dados])
@@ -89,7 +90,7 @@ beforeAll(async () => {
 })
 afterAll(() => { vi.unstubAllGlobals() })
 beforeEach(() => {
-  sim.gestor = true; sim.bling = []; sim.escritasUsuario = []; sim.falhaInsert = {}
+  sim.gestor = true; sim.bling = []; sim.escritasUsuario = []; sim.falhaInsert = {}; sim.falhaSelect = {}
   sim.rpcs = { membro_atual: 'm1' }
   sim.tabelas = {
     bling_conexao: [{ id: true, access_token: 'tok', refresh_token: 'ref', expira_em: mais(5), contato_id: 77, contato_nome: 'Arvenne', estado_oauth: null, estado_expira: null }],
@@ -571,4 +572,15 @@ test('adicionar: se o pedido do Bling passaria de 1000 linhas, avisa ao ver e re
   const r = await ler(await chamar({ acao: 'adicionar', numero: '1234', itens }))
   expect(r.status).toBe(409)
   expect(alteracoes()).toHaveLength(0)
+})
+
+test('códigos lembrados: se a leitura falha no meio das partes, para tudo e nada é conferido nem criado no Bling', async () => {
+  for (const acao of ['preparar', 'gerar']) {
+    let leituras = 0
+    sim.falhaSelect = { bling_codigos: () => ++leituras === 2 }
+    const r = await ler(await chamar({ acao, itens: skusAte(250) }))
+    expect(r.status, acao).toBe(500)
+    expect(leituras, acao).toBe(2)
+  }
+  expect(sim.bling).toHaveLength(0)
 })
